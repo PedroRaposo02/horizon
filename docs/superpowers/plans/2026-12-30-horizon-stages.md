@@ -74,6 +74,7 @@ If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of 
 - [ ] Our wallpapers: the renderer takes the layout. The hole may lie on either display or over the border.
 - [ ] Other animated ones: Wallpaper Engine's stretching, or the same on each as today. He chooses.
 - [ ] The picker opens at the outer left edge and the new wallpaper grows over both.
+- [ ] A game or video in full screen on one display: nothing of ours moves there, its part of the wallpaper rests, the other display goes on. Measured.
 
 **Done when** a straight line through both displays looks straight to him and nothing jumps in size at the border.
 
