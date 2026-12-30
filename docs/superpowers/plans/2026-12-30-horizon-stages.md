@@ -13,9 +13,9 @@ No code. This tells us whether the wallpapers are light enough and whether we li
 - [x] `git remote -v`: `origin` is his fork, `upstream` is 1iFabi/vitral. On the branch `horizon`.
 - [x] Rust and the MSVC build tools are there. If not, say what to install and wait.
 - [x] Tests and the `fast` build pass, before any change. Note failures that were there already. (30 December 2026: 307 passed, none failed, 26 ignored by upstream because they need a desktop or are run by hand.)
-- [ ] `wallpapers\install.ps1`. All six show in Wallpaper Engine.
+- [x] `wallpapers\install.ps1`. All six show in Wallpaper Engine.
 - [ ] With each playing: GPU use in Task Manager on the empty desktop, at 30 fps and Quality "Balanced". Write the numbers below.
-- [ ] Wallpaper Engine's performance settings: pause for full-screen programs.
+- [x] Wallpaper Engine's performance settings: pause for full-screen programs.
 - [ ] Vitral with `--home C:\horizon-dev --try`: Win + Shift + F takes no keys in this mode, so open the picker in Settings. Choosing a wallpaper in Wallpaper Engine itself does not change the colours in this mode either: `keep` is not running. Choose each of the six. The UI changes colour.
 - [ ] Both displays: a bar on each, the wallpaper on each, panels open on the display where he clicks. Note what is wrong.
 - [ ] GPU use with the glass kinds `live`, `wallpaper` and `liquid`.
@@ -24,11 +24,11 @@ No code. This tells us whether the wallpapers are light enough and whether we li
 
 | | Wallpaper alone | + live | + wallpaper | + liquid |
 |---|---|---|---|---|
-| GPU % | | | | |
+| GPU % (GTX, Ember, OMEN Full, laptop Balanced) | 14.9 | | | |
 
 Readings on the GTX, busiest engine, average of 15 s, desktop in front, both displays at 1080p and 30 fps:
 
-- 30 December 2026, Ember, one display at Full and one at Balanced: 14.9% in all. The pages took 8.8% (Full) and 4.2% (Balanced), Windows' own drawing 2%. The Intel graphics had 10.7%, all of it Windows' own drawing.
+- 30 December 2026, Ember, the OMEN at Full and the laptop at Balanced (he keeps it like that): 14.9% in all. The pages took 8.8% (Full) and 4.2% (Balanced), Windows' own drawing 2%. The Intel graphics had 10.7%, all of it Windows' own drawing.
 
 If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of gas (`L` in the `disk` function of `engine.js`), before anything else.
 
