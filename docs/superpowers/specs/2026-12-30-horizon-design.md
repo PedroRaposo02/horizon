@@ -18,6 +18,8 @@ Pedro saw a black hole simulation and wants his Windows to feel like that: riced
 - One wallpaper across both displays, in their real sizes and positions, and the picker's animation running over both.
 - The UI itself has to feel like space, not only the wallpaper. Vitral as it comes is "very basic" to him (30 December 2026).
 - The corners of the UI and of the tiled windows have to match: round islands over hard-edged windows look wrong.
+- The name is Horizon everywhere he sees one. He does not like "Vitral".
+- Different looks to choose from in Settings.
 - He would love tiling with the feel of Hyprland. How is still open, see "Tiling".
 
 ## Goals
@@ -157,6 +159,10 @@ Horizon would be the only bar, which the earlier try did not have. Try it first,
 ### Black hole touches
 
 More than touches, since 30 December 2026: the theme of the whole UI. Whole directions are drawn first, each with tiled windows beside the islands, so that corners, gaps and borders are judged together. He picks one before any of it is built.
+
+Drawn on 30 December 2026: Orbit (soft, no outline), Cockpit (nearly square, thin lines in the wallpaper's colour), Eclipse (black, small corners, light over one side). He wants to choose between looks in Settings, so a look is a named set of values (corners, gaps, glass, edge, clock, marker of the dock), and `theme.toml` changes single ones of them.
+
+The white outline goes. He likes the music on the desktop and not the rest, because only that one is drawn without an edge: `Glass::bare` in `compose/src/glass.rs`, and `glow.w` in `liquid.hlsl`. The edge becomes one of the values of a look.
 
 After the rest works, one at a time, and he picks: a thin glowing ring around the clock or the user button that fills with the minute or the CPU, a dock marker like a photon ring, a panel that opens as if it came out of the horizon, the disk running hotter with music or load (the wallpapers have a `heat` setting for that). Show him a sketch before building any of them.
 

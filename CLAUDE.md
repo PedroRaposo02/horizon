@@ -10,6 +10,7 @@ Read the first two before any work. Tick a stage's boxes in the plan when they a
 
 ## Working with Pedro
 
+- The product is called **Horizon**, in answers and in everything he sees. "Vitral" only for upstream, its files and its credits.
 - Short, direct answers. He writes in English and Portuguese, mixed. Answer in the language he used.
 - He is a developer (Python/Django, Next.js, Docker, some Tauri), and new to this codebase. Say where things are when you change them.
 - Never say something was built, run or seen if it was not. You cannot judge how glass looks: build it, tell him exactly what to look at, and wait for his answer.
