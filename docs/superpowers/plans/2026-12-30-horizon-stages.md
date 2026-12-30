@@ -1,0 +1,76 @@
+# Horizon: stages
+
+Each stage works alone and ends with Pedro trying it. Before a stage with code, read the files it names, write a short detailed plan (superpowers:writing-plans if it is there) and show it to him. Say so if the code is not as described here.
+
+## Stage 0: it runs, with nothing changed
+
+No code. This tells us whether the wallpapers are light enough and whether we like the shell.
+
+- [ ] `git remote -v`: `origin` is his fork, `upstream` is 1iFabi/vitral. On the branch `horizon`.
+- [ ] Rust and the MSVC build tools are there. If not, say what to install and wait.
+- [ ] Tests and the `fast` build pass, before any change. Note failures that were there already.
+- [ ] `wallpapers\install.ps1`. All six show in Wallpaper Engine.
+- [ ] With each playing: GPU use in Task Manager on the empty desktop, at 30 fps and Quality "Balanced". Write the numbers below.
+- [ ] Wallpaper Engine's performance settings: pause for full-screen programs.
+- [ ] Vitral with `--home C:\horizon-dev --try`: Win + Shift + F takes no keys in this mode, so open the picker in Settings. Choosing a wallpaper in Wallpaper Engine itself does not change the colours in this mode either: `keep` is not running. Choose each of the six. The UI changes colour.
+- [ ] GPU use with the glass kinds `live`, `wallpaper` and `liquid`.
+
+**Done when** Pedro has seen it and the numbers are here:
+
+| | Wallpaper alone | + live | + wallpaper | + liquid |
+|---|---|---|---|---|
+| GPU % | | | | |
+
+If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of gas (`L` in the `disk` function of `engine.js`), before anything else.
+
+## Stage 1: it is ours
+
+- [ ] It never updates itself from upstream. `REPO` is in `core/src/release.rs`, the switch is `general.updates` in `core/src/config.rs`, the rest is in `shell/src/update.rs`. The smallest safe change; tests that name the repository follow.
+- [ ] About or `--version` says it is Horizon and which upstream version it comes from.
+- [ ] A copy installed for daily use and one for trying things do not share settings.
+
+**Done when** the tests pass and no path can fetch upstream's program.
+
+## Stage 2: exact colours
+
+- [ ] `vitral.json` read in `core`, in a new file, with tests: right, missing, broken, only `accent`, bad colour, very large file.
+- [ ] `walls::Live` knows its theme, so that the picker (`fan.rs`, `take`) sends the exact colour at once.
+- [ ] The reading of the screen (`jobs::wallpaper`) uses the theme of the project that Wallpaper Engine shows now, and only guesses without one. `platform/src/wallpaper.rs` already knows which project that is (`engine_set`).
+- [ ] It also holds after a change made in Wallpaper Engine itself and after a restart.
+- [ ] `second` and `surface` reach the palette. Without them everything looks as before: a test compares `Palette::new` before and after.
+- [ ] A colour fixed in Settings still wins.
+
+**Done when** all six give their own colours, Ember is gold and Ivory nearly white, and a wallpaper without the file behaves as before.
+
+## Stage 3: the colours move
+
+- [ ] Measure how long `restyle` takes on his PC, with a panel open and closed.
+- [ ] Choose the way (see the design) and show him the numbers.
+- [ ] Mixing in OKLCH, the shorter way around, with a test that it does not go grey between two colours.
+- [ ] A new change in the middle of one starts from what is on the screen.
+- [ ] Nothing runs once it has arrived. With animations off it jumps.
+
+**Done when** going from Ember to Abyss looks smooth to Pedro and the idle numbers of stage 0 have not moved.
+
+## Stage 4: `theme.toml`
+
+- [ ] Reading and checking in `core`, in a new file, with tests for every wrong kind of value.
+- [ ] Applied at the start and as soon as the file is saved. Editors save in different ways (rename, write twice): wait for a short pause.
+- [ ] A mistake keeps the last good look and says which line.
+- [ ] Without the file, one is written with every option as a comment. Never write over his.
+- [ ] A `docs/theme.md` with each option, in one line.
+
+**Done when** he changes the opacity and the roundness in his editor and sees it on saving, with no build and no restart.
+
+## Stage 5: black hole touches
+
+- [ ] Sketches of two or three ideas from the design. He picks one.
+- [ ] Build that one, with a switch in `theme.toml`. Measure. Then ask about the next.
+
+If it is the disk that follows music or load: Wallpaper Engine can be told a setting from the command line (`-control applyProperties`, https://help.wallpaperengine.io/en/functionality/cli.html). That starts a process each time, so only on real changes, every few seconds at most.
+
+## Stage 6: every day
+
+- [ ] The release build, installed with his yes, starting with Windows if he wants that.
+- [ ] A day of normal use and one game. Fix what annoys him before anything new.
+- [ ] A short note on how to go back: `--restore`, `--uninstall`, `install.ps1 -Remove`.

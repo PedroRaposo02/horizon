@@ -1,0 +1,112 @@
+# Horizon: design
+
+Written 30 December 2026 with Pedro, against Vitral 2.3.3 (commit `6df56be`). Facts about the code were read from that commit. Check them again if upstream has moved.
+
+## Why
+
+Pedro saw a black hole simulation and wants his Windows to feel like that: riced like Hyprland, dynamic and beautiful, clean opaque glass, not heavy, and still able to do everything Windows does. An earlier attempt with Komorebi and YASB was never finished and ended as a mess. So this is one program and one set of wallpapers, built in stages that each work alone.
+
+## Decided by Pedro
+
+- A personal fork of Vitral, because he wants control and easy changes.
+- Moving wallpapers for Vitral's own picker, different from each other in shape and in colour.
+- Changing the wallpaper changes the colours of the whole UI.
+- The clean, opaque glass look of Vitral's screenshots.
+- Built with Claude Code from these files.
+
+## Goals
+
+1. Pick a wallpaper, and within a second or two the desktop has moved smoothly to its colours.
+2. Changing the look takes one text file and no build.
+3. Upstream's updates can still be merged.
+4. Idle desktop: wallpaper and shell together under about 15% of the GTX 1650 Ti, and nearly nothing in a full-screen game. The number is a target, not a measurement.
+
+## Not now
+
+Tiling windows, a lock screen, publishing the fork, other computers. **It has failed if** it is heavy, if it breaks games, or if he stops changing it because that is too much work.
+
+## What exists already
+
+**In this package, finished:** six wallpapers in `wallpapers/`: Ember (gold), Abyss (blue), Nocturne (violet, with jets), Verdigris (green, ringed, close up), Eclipse (red, over a planet), Ivory (warm white, from above). One WebGL2 renderer, one set of numbers per wallpaper.
+
+Checked on Linux with software rendering: all six draw, move, resize, pause and take their settings without errors, and Vitral's own `Live::read` accepts them. **Not checked:** Windows, Wallpaper Engine itself, and speed on the real graphics card.
+
+**In Vitral, already working:** the picker lists projects from `wallpaper_engine\projects\myprojects`, plays them through Wallpaper Engine and takes a colour. So goal 1 mostly works before any change to the code.
+
+**What is missing:**
+
+- The colour is guessed. The picker sends one from the small preview, then `jobs::wallpaper` reads the screen and may send another. With Vitral's own code Ember comes out salmon (`#e66c41`) and not gold, and Ivory sand (`#d3b370`) and not near-white.
+- There is one seed colour. Everything else is derived from its hue.
+- The colours jump. `App::restyle` rebuilds every surface at once.
+- Changes by hand to `config.toml` are only read at the start, and the program writes that file itself.
+
+## Approaches considered
+
+| | For | Against |
+|---|---|---|
+| Vitral as it is, plus wallpapers | Nothing to maintain | No exact colours, only its own settings |
+| **A fork of Vitral (chosen)** | Full control, the glass exists | Rust, merging upstream |
+| A new shell in Tauri | A stack he knows | Months, heavier, that glass is hard in a web view |
+
+## Design
+
+### Exact colours: `vitral.json`
+
+A wallpaper may have a `vitral.json` beside its `project.json`. The six have one:
+
+```json
+{ "accent": "#f2a65a", "second": "#7fa8e8", "surface": "#17100b" }
+```
+
+- `accent`: the seed. Required. `second`: a companion for rings, graphs and the music bar. `surface`: the body of the glass. Both optional.
+- A missing file, a wrong one or an invalid colour means the guess, as today. It is a separate file because Wallpaper Engine may rewrite `project.json`.
+- It has to win on every path: the colour the picker sends early, the reading of the screen afterwards, a change made in Wallpaper Engine itself (`wallpaper::keep`), and a restart.
+- A colour that the user fixed in Settings still wins over everything.
+
+### Smooth change
+
+From the old colours to the new over about 600 ms, in OKLCH so that it does not pass through grey. `restyle` is expensive, so calling it on every frame is probably wrong. Measure it first. Then either a few steps, or animate only the brushes that hold colours. If Windows' animations are off, it jumps.
+
+### `theme.toml`: the file to play with
+
+In the data folder, beside `config.toml`. Only Pedro writes it; the program only reads it, and applies it as soon as it is saved. Anything missing keeps Vitral's own value. A mistake keeps the last good look and shows a short message with the line.
+
+First version (names are a proposal):
+
+```toml
+[glass]
+kind = "live"        # liquid | live | wallpaper | solid
+opacity = 0.6        # 0.3 clear, 0.95 nearly solid
+rim = 1.0            # light along the edge
+shadow = true
+
+[shape]
+roundness = 1.0      # times Vitral's own
+gap = 1.0
+
+[colour]
+follow = "wallpaper" # or "#rrggbb"
+second = true        # use the wallpaper's second colour
+strength = 1.0       # how much colour the glass takes
+
+[motion]
+speed = 1.0
+colour_ms = 600
+```
+
+Watch the folder with a notification from Windows, not by looking again and again.
+
+### Which glass
+
+`live` is frosted and blurred by Windows, the closest to the opaque look he asked for. Start with it at 0.6. The clear liquid kind redraws whenever something near it moves, which over a moving wallpaper is always. `wallpaper` uses one blurred still picture: the cheapest, but the glass does not move. Measure all three on his PC before settling.
+
+### Black hole touches
+
+After the rest works, one at a time, and he picks: a thin glowing ring around the clock or the user button that fills with the minute or the CPU, a dock marker like a photon ring, a panel that opens as if it came out of the horizon, the disk running hotter with music or load (the wallpapers have a `heat` setting for that). Show him a sketch before building any of them.
+
+## Risks
+
+- **Wallpaper Engine pauses** when a window is maximised, depending on its settings. That is wanted.
+- **Updates:** Vitral can update itself from upstream, which would replace the fork. It is off by default. Stage 1 makes sure.
+- **Defender** may block an unsigned program. See `CLAUDE.md`.
+- **The glass and the colours in a merge:** upstream changes these often. New files, few touched lines.
