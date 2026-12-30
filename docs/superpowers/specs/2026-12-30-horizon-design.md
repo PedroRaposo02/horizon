@@ -107,6 +107,10 @@ Watch the folder with a notification from Windows, not by looking again and agai
 
 ### Which glass
 
+Reported in stage 0, with `liquid`: Settings glitches with another window in front of it and the wallpaper behind, and is too transparent to read at 0.3. Likely cause, read from the code and not yet proven: `compose/src/liquid.rs` takes the picture of the whole screen without our own windows, so what lies in front of Settings is bent into its glass as well. Also, changes right under the glass are drawn at most every 80 ms (`ECHO`), slower than a wallpaper at 30 fps.
+
+Proposed: `liquid` for the bar and the music, which look good to him. Settings and other windows that lie among his own get `live` and a more solid tint, whatever the rest uses.
+
 Seen in stage 0: with "Transparency effects" off in Windows every kind is one solid colour (`App::solid` in `shell/src/app.rs`). `live` at 0.6 did not look like glass to him over Ember; probably because blurred black under a dark tint is only dark.
 
 `live` is frosted and blurred by Windows, the closest to the opaque look he asked for. Start with it at 0.6. The clear liquid kind redraws whenever something near it moves, which over a moving wallpaper is always. `wallpaper` uses one blurred still picture: the cheapest, but the glass does not move. Measure all three on his PC before settling.
@@ -160,7 +164,7 @@ Horizon would be the only bar, which the earlier try did not have. Try it first,
 
 More than touches, since 30 December 2026: the theme of the whole UI. Whole directions are drawn first, each with tiled windows beside the islands, so that corners, gaps and borders are judged together. He picks one before any of it is built.
 
-Drawn on 30 December 2026: Orbit (soft, no outline), Cockpit (nearly square, thin lines in the wallpaper's colour), Eclipse (black, small corners, light over one side). He wants to choose between looks in Settings, so a look is a named set of values (corners, gaps, glass, edge, clock, marker of the dock), and `theme.toml` changes single ones of them.
+Drawn on 30 December 2026: Orbit (soft, no outline), Cockpit (nearly square, thin lines in the wallpaper's colour), Eclipse (black, small corners, light over one side). He wants all three in Settings, to change between whenever he likes, so a look is a named set of values (corners, gaps, glass, edge, clock, marker of the dock), and `theme.toml` changes single ones of them.
 
 The white outline goes. He likes the music on the desktop and not the rest, because only that one is drawn without an edge: `Glass::bare` in `compose/src/glass.rs`, and `glow.w` in `liquid.hlsl`. The edge becomes one of the values of a look.
 

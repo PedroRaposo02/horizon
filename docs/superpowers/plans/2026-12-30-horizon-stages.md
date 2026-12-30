@@ -62,6 +62,7 @@ Not decided yet how. The design has the two ways.
 
 - [ ] It never updates itself from upstream. `REPO` is in `core/src/release.rs`, the switch is `general.updates` in `core/src/config.rs`, the rest is in `shell/src/update.rs`. The smallest safe change; tests that name the repository follow.
 - [ ] The name he sees is Horizon everywhere: `APP` in `core/src/lib.rs`, and the texts that spell it out. Names inside the code stay, for merging. About and `--version` say which version of Vitral it comes from, and the licence and credits stay.
+- [ ] Settings can be read over any wallpaper, and does not glitch under another window (see "Which glass" in the design).
 - [ ] No white outline: every piece of glass like the music on the desktop (`Glass::bare`).
 - [ ] A copy installed for daily use and one for trying things do not share settings.
 
@@ -109,7 +110,7 @@ Not decided yet how. The design has the two ways.
 
 ## Stage 8: black hole touches
 
-- [ ] Looks to choose from in Settings, beginning with the one he likes most from the drawings, cut into steps that each work alone.
+- [ ] Orbit, Cockpit and Eclipse to choose from in Settings, changed at once and without a restart. One after the other, each works alone.
 - [ ] Build that one, with a switch in `theme.toml`. Measure. Then ask about the next.
 
 If it is the disk that follows music or load: Wallpaper Engine can be told a setting from the command line (`-control applyProperties`, https://help.wallpaperengine.io/en/functionality/cli.html). That starts a process each time, so only on real changes, every few seconds at most.
