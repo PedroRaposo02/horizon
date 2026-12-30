@@ -937,9 +937,7 @@ impl Surface {
         if matches!(what, What::Menu(_)) {
             glass.over()?;
         }
-        if *what == What::Music {
-            glass.bare();
-        }
+        glass.bare();
         glass.style(style, &ground(cx, what))?;
         glass.as_card(views::depth(what, r) * cx.scale, views::radius(what, r).min(r.h / 2.0) * cx.scale)?;
         glass.shade(cx.st.cfg.look.shadow)?;

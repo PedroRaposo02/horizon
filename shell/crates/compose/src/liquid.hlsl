@@ -70,7 +70,7 @@ float4 ps_glass(VSOut i) : SV_TARGET {
     if (d > 1.5) discard;
     // Flat and clear in the middle; the edge is narrow and round, and pulls in what lies far inside.
     float half_side = min(size.x, size.y) * 0.5;
-    float deep = min(half_side * 0.72, 20.0 * scale);
+    float deep = min(half_side * 0.9, 20.0 * scale);
     // Rounder than the outline, or the bend would have a crease along the diagonal of every corner.
     float soft = max(radius, deep) * 1.2;
     float e = max(0.75 * scale, 0.75);
@@ -79,7 +79,7 @@ float4 ps_glass(VSOut i) : SV_TARGET {
     float2 n = len > 1e-4 ? g / len : float2(0.0, 1.0);
     float x = saturate(-d / deep);
     float bend = 1.0 - sqrt((2.0 - x) * x);
-    float2 way = n * bend * min(half_side * 1.5, 56.0 * scale);
+    float2 way = n * bend * min(half_side * 2.4, 56.0 * scale);
     float2 q = p - way;
     // Every colour bends a little differently.
     float2 prism = way * 0.06;
