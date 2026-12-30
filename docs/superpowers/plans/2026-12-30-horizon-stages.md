@@ -6,6 +6,16 @@ Pedro has two displays. Every stage is tried on both before it is done.
 
 Order changed by Pedro on 30 December 2026: the wallpaper across both displays and tiling come before any change to Vitral.
 
+Changed again the same day: the looks (stage 8), the shortcuts and the notification area come now, then tiling (stage 2).
+
+Done ahead of their stage:
+
+- [x] Orbit, Cockpit and Eclipse in Settings > Appearance, with corners, edges and refraction to set one by one (`core/src/skin.rs`, `shapes/src/skin.rs`, `shell/src/views/look.rs`). Pedro has not judged them yet.
+- [x] Win + Ctrl + V opens the volume of each app. Tried only in tests: the try-out mode takes no keys.
+- [ ] Which other Windows shortcuts he uses still work with the Windows taskbar hidden.
+- [ ] The notification area with his own programs. The try-out mode has none, since the Windows taskbar keeps them.
+- [x] Spotify goes before browsers and other players (`platform/src/media.rs`).
+
 ## Stage 0: it runs, with nothing changed
 
 No code. This tells us whether the wallpapers are light enough and whether we like the shell.
@@ -48,7 +58,7 @@ Only in `wallpapers/`, no code of Vitral. A setting of our wallpapers in Wallpap
 
 ## Stage 2: tiling
 
-Not decided yet how. The design has the two ways.
+GlazeWM is what we try first. Its settings are in `tiling/glazewm.yaml`; it is not installed yet. Its corners follow the look by hand for now. If he keeps it, Horizon writes them.
 
 - [ ] Pedro chooses which tiling program to try. Nothing is installed without his yes.
 - [ ] It runs on both displays: windows stay on their display, no key is taken twice, games and full screen are left alone.
