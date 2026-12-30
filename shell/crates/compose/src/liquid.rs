@@ -6,7 +6,7 @@
 //! Each screen has a thread that sleeps until something on that screen changes, takes over just the parts
 //! that did, and draws again only if one of them is near glass. Without glass on show it lets go of the
 //! screen altogether, so a game or a video has it to itself.
-use crate::gfx::Gfx;
+use crate::{front, gfx::Gfx};
 use smooth_motion::Animated;
 use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
@@ -39,6 +39,8 @@ pub struct Pane {
     pub lit: (f32, f32),
     /// Without the light around its edge; only clear glass can do that.
     pub bare: bool,
+    /// Its window, if others can lie over it; 0 if it is always in front.
+    pub under: isize,
 }
 /// A piece of glass right now.
 #[derive(Clone, Copy, Debug)]
@@ -49,10 +51,11 @@ pub(crate) struct Place {
     /// Where it is lit, and how brightly.
     glow: (f32, f32, f32),
     bare: bool,
+    under: isize,
 }
 impl Place {
     pub(crate) fn new(r: Rect, radius: f32, rainbow: bool) -> Place {
-        Place { r, radius, rainbow, glow: (0.0, 0.0, 0.0), bare: false }
+        Place { r, radius, rainbow, glow: (0.0, 0.0, 0.0), bare: false, under: 0 }
     }
 }
 impl Pane {
@@ -61,6 +64,7 @@ impl Pane {
         Place {
             glow: (self.lit.0, self.lit.1, self.glow.value(now)),
             bare: self.bare,
+            under: self.under,
             ..Place::new(rect(px - w * self.anchor.0, py - h * self.anchor.1, w, h), r, self.rainbow)
         }
     }
@@ -73,6 +77,7 @@ impl Pane {
             && self.turns == o.turns
             && self.lit == o.lit
             && self.bare == o.bare
+            && self.under == o.under
             && self.glow.target() == o.glow.target()
             && self.values.iter().zip(&o.values).all(|(a, b)| a.target() == b.target())
     }
@@ -128,7 +133,7 @@ impl Liquid {
             brush.SetVerticalAlignmentRatio(0.0)?;
             leave_out(show);
             let (tx, rx) = channel();
-            let worker = Worker { lens, swap, output, dup: None, offset: (x - corner.0, y - corner.1), rects: vec![], moves: vec![], drawn: vec![], fresh: true };
+            let worker = Worker { lens, swap, output, dup: None, offset: (x - corner.0, y - corner.1), corner, rects: vec![], moves: vec![], holes: vec![], known: vec![], stirred: false, drawn: vec![], fresh: true };
             std::thread::Builder::new().name("liquid".into()).spawn(move || worker.run(rx)).map_err(|_| Error::from(E_FAIL))?;
             Ok(Liquid { tx, brush, sent: Default::default() })
         }
@@ -148,6 +153,10 @@ impl Liquid {
 /// screens still show it. Windows does not document this; where it refuses, the window has to stay out
 /// of every picture, or the glass would see itself.
 pub fn leave_out(h: isize) {
+    let ok = leave_out_if(h, true);
+    eprintln!("liquid: {}", if ok { "left out of duplication only" } else { "left out of every capture" });
+}
+fn leave_out_if(h: isize, out: bool) -> bool {
     let h = HWND(h as _);
     const EXCLUDED_FROM_DDA: u32 = 24;
     #[repr(C)]
@@ -159,12 +168,12 @@ pub fn leave_out(h: isize) {
     type Set = unsafe extern "system" fn(HWND, *mut Data) -> i32;
     unsafe {
         let set = GetModuleHandleW(w!("user32.dll")).ok().and_then(|l| GetProcAddress(l, s!("SetWindowCompositionAttribute")));
-        let mut on = 1i32;
+        let mut on = out as i32;
         let ok = set.is_some_and(|f| std::mem::transmute::<_, Set>(f)(h, &mut Data { attr: EXCLUDED_FROM_DDA, data: &mut on as *mut i32 as _, size: 4 }) != 0);
         if !ok {
-            let _ = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE);
+            let _ = SetWindowDisplayAffinity(h, if out { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE });
         }
-        eprintln!("liquid: {}", if ok { "left out of duplication only" } else { "left out of every capture" });
+        ok
     }
 }
 
@@ -223,6 +232,10 @@ pub(crate) struct Lens {
     /// The desktop under the window, always up to date.
     behind: ID3D11Texture2D,
     behind_view: ID3D11ShaderResourceView,
+    /// The same for glass that other windows can lie over: while they do, it stays as it was there.
+    clean: Option<(ID3D11Texture2D, ID3D11ShaderResourceView)>,
+    /// Our windows that are left out of the picture now.
+    out: Vec<isize>,
     /// Half as wide and high.
     soft: [Target; 2],
     w: u32,
@@ -318,6 +331,8 @@ impl Lens {
                 raster: raster.ok_or(E_FAIL)?,
                 behind_view: view(d, &behind)?,
                 behind,
+                clean: None,
+                out: vec![],
                 soft: [soft()?, soft()?],
                 w,
                 h,
@@ -367,20 +382,30 @@ impl Lens {
             c.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
             let base = Params { canvas: [self.w as f32, self.h as f32], scale: self.scale, dark: dark as u8 as f32, tint: [tint.r, tint.g, tint.b, 1.0], more: [bend, 0.0, 0.0, 0.0], ..Default::default() };
             let [a, b] = &self.soft;
-            for Place { r, radius, rainbow, glow, bare } in panes {
+            for Place { r, radius, rainbow, glow, bare, under } in panes {
+                let behind = self.clean.as_ref().filter(|_| *under != 0).map_or(&self.behind_view, |c| &c.1);
                 let whole = cut(*r, 1.0, self.w, self.h, 1.0);
                 if empty(&whole) {
                     continue;
                 }
-                let near = cut(*r, 44.0 * self.scale, self.w, self.h, 2.0);
+                // Its picture is an old one: only colours of it, or it would go on showing what has long gone.
+                let old = *under != 0 && !self.out.contains(under);
+                let near = cut(*r, if old { 120.0 } else { 44.0 } * self.scale, self.w, self.h, 2.0);
                 let (x, y) = (2.0 * self.scale / self.w as f32, 2.0 * self.scale / self.h as f32);
                 // A panel has more to read on it than an island, so what is behind it is softer.
                 let large = ((r.w.min(r.h) / self.scale - 60.0) / 120.0).clamp(0.0, 1.0);
                 let (one, two) = if early { (0.8, 1.7) } else { (0.35 + 0.4 * large, 0.5 + 0.8 * large) };
-                for (from, to, dir) in [(&self.behind_view, &a.0, [x * one, 0.0]), (&a.1, &b.0, [0.0, y * one]), (&b.1, &a.0, [x * two, 0.0]), (&a.1, &b.0, [0.0, y * two])] {
+                for (from, to, dir) in [(behind, &a.0, [x * one, 0.0]), (&a.1, &b.0, [0.0, y * one]), (&b.1, &a.0, [x * two, 0.0]), (&a.1, &b.0, [0.0, y * two])] {
                     self.pass(to, [from, from], &self.blur, Params { blur_dir: dir, ..base }, near, 2.0);
                 }
-                self.pass(to, [&b.1, &self.behind_view], glass, Params { origin: [r.x, r.y], size: [r.w, r.h], radius: *radius, turn: if *rainbow { turn } else { -1.0 }, glow: [glow.0 - r.x, glow.1 - r.y, glow.2, *bare as u8 as f32], ..base }, whole, 1.0);
+                if old {
+                    for wide in [2.0, 4.0, 7.0] {
+                        for (from, to, dir) in [(&b.1, &a.0, [x * wide, 0.0]), (&a.1, &b.0, [0.0, y * wide])] {
+                            self.pass(to, [from, from], &self.blur, Params { blur_dir: dir, ..base }, near, 2.0);
+                        }
+                    }
+                }
+                self.pass(to, [&b.1, if old { &b.1 } else { behind }], glass, Params { origin: [r.x, r.y], size: [r.w, r.h], radius: *radius, turn: if *rainbow { turn } else { -1.0 }, glow: [glow.0 - r.x, glow.1 - r.y, glow.2, *bare as u8 as f32], ..base }, whole, 1.0);
             }
             c.PSSetShaderResources(0, Some(&[None, None]));
             c.OMSetRenderTargets(None, None);
@@ -395,8 +420,16 @@ struct Worker {
     dup: Option<IDXGIOutputDuplication>,
     /// Where the window starts on its monitor.
     offset: (i32, i32),
+    /// Where the monitor starts on the desktop.
+    corner: (i32, i32),
     rects: Vec<RECT>,
     moves: Vec<DXGI_OUTDUPL_MOVE_RECT>,
+    /// Where the picture for glass under other windows stands still.
+    holes: Vec<RECT>,
+    /// Those of our windows that a whole picture has been taken without.
+    known: Vec<isize>,
+    /// The screen has changed since we last looked who lies over us.
+    stirred: bool,
     /// Where glass was in the last picture.
     drawn: Vec<RECT>,
     fresh: bool,
@@ -429,7 +462,13 @@ impl Worker {
                 Err(RecvTimeoutError::Timeout) => {}
             }
             if panes.is_empty() {
+                self.leave(vec![]);
                 continue;
+            }
+            if wanted || std::mem::take(&mut self.stirred) {
+                let now = Instant::now();
+                let places: Vec<_> = panes.iter().map(|p| p.at(now)).collect();
+                wanted |= self.step_aside(&places);
             }
             if self.dup.is_none() {
                 if Instant::now() < again {
@@ -488,6 +527,41 @@ impl Worker {
         }
     }
 
+    /// Be left out of the picture where nothing lies over us, and only there; see `front`.
+    fn step_aside(&mut self, panes: &[Place]) -> bool {
+        let ours = panes.iter().filter(|p| p.under != 0);
+        let (x, y) = (self.corner.0 + self.offset.0, self.corner.1 + self.offset.1);
+        self.known.retain(|h| panes.iter().any(|p| p.under == *h));
+        let mut out = vec![];
+        for p in ours {
+            let r = cut(p.r, 0.0, self.lens.w, self.lens.h, 1.0);
+            // A new one needs one picture of what is behind it in any case.
+            if !self.known.contains(&p.under) || !front::covered(p.under, &RECT { left: r.left + x, top: r.top + y, right: r.right + x, bottom: r.bottom + y }) {
+                out.push(p.under);
+            }
+        }
+        let other = out != self.lens.out;
+        self.leave(out);
+        other
+    }
+    fn leave(&mut self, out: Vec<isize>) {
+        if out == self.lens.out {
+            return;
+        }
+        let was = std::mem::replace(&mut self.lens.out, out);
+        was.iter().filter(|h| !self.lens.out.contains(h)).for_each(|h| _ = leave_out_if(*h, false));
+        let mut new = false;
+        for h in self.lens.out.iter().filter(|h| !was.contains(h)) {
+            leave_out_if(*h, true);
+            new = true;
+        }
+        if new {
+            // Only a whole new picture is sure to be without them.
+            unsafe { drop(windows::Win32::Graphics::Dwm::DwmFlush()) };
+            self.dup = None;
+        }
+    }
+
     /// Wait for the desktop to change and bring our copy of it up to date.
     fn take(&mut self, patience: u32, panes: &[Place]) -> Result<Seen> {
         let Some(dup) = self.dup.clone() else { return Ok(Seen::Nothing) };
@@ -497,6 +571,7 @@ impl Worker {
                 Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => return Ok(Seen::Nothing),
                 r => r?,
             }
+            self.stirred = true;
             let seen = self.copy(&dup, &info, res, panes);
             dup.ReleaseFrame()?;
             seen
@@ -526,6 +601,7 @@ impl Worker {
         let k = self.lens.scale;
         let around: Vec<_> = panes.iter().map(|p| (cut(p.r, REACH * k, self.lens.w, self.lens.h, 1.0), cut(p.r, 40.0 * k, self.lens.w, self.lens.h, 1.0))).collect();
         let mut seen = Seen::Nothing;
+        let mut parts = vec![];
         for r in changed {
             let r = RECT { left: r.left.max(all.left), top: r.top.max(all.top), right: r.right.min(all.right), bottom: r.bottom.min(all.bottom) };
             if empty(&r) {
@@ -534,14 +610,56 @@ impl Worker {
             let from = D3D11_BOX { left: r.left as u32, top: r.top as u32, front: 0, right: r.right as u32, bottom: r.bottom as u32, back: 1 };
             let r = RECT { left: r.left - ox, top: r.top - oy, right: r.right - ox, bottom: r.bottom - oy };
             self.lens.ctx.CopySubresourceRegion(&self.lens.behind, 0, r.left as u32, r.top as u32, 0, &desktop, 0, Some(&from));
-            for (near, own) in &around {
+            parts.push(r);
+            for ((near, own), p) in around.iter().zip(panes) {
+                if p.under == 0 && meet(&r, near) {
+                    seen = seen.max(if within(&r, own) { Seen::Under } else { Seen::Beyond });
+                }
+            }
+        }
+        if self.fresh {
+            self.known.extend(self.lens.out.iter().filter(|h| !self.known.contains(h)).copied().collect::<Vec<_>>());
+        }
+        self.fresh = false;
+        for r in self.clean(parts, panes)? {
+            for ((near, own), _) in around.iter().zip(panes).filter(|x| x.1.under != 0) {
                 if meet(&r, near) {
                     seen = seen.max(if within(&r, own) { Seen::Under } else { Seen::Beyond });
                 }
             }
         }
-        self.fresh = false;
         Ok(seen)
+    }
+    /// Bring the picture for glass that others can lie over up to date, and say what is new in it.
+    unsafe fn clean(&mut self, mut parts: Vec<RECT>, panes: &[Place]) -> Result<Vec<RECT>> {
+        let l = &mut self.lens;
+        if panes.iter().all(|p| p.under == 0) {
+            l.clean = None;
+            self.holes.clear();
+            return Ok(vec![]);
+        }
+        let all = RECT { left: 0, top: 0, right: l.w as i32, bottom: l.h as i32 };
+        // One that is in the picture itself keeps what it has.
+        let holes: Vec<RECT> = panes.iter().filter(|p| p.under != 0 && !l.out.contains(&p.under)).map(|p| cut(p.r, 1.0, l.w, l.h, 1.0)).collect();
+        if l.clean.is_none() {
+            // Whatever is there now is better than nothing.
+            let t = texture(&l.device, l.w, l.h, D3D11_BIND_SHADER_RESOURCE)?;
+            l.ctx.CopyResource(&t, &l.behind);
+            l.clean = Some((t.clone(), view(&l.device, &t)?));
+            parts = vec![all];
+        } else {
+            // Where one was.
+            parts.extend(self.holes.iter().filter(|h| !holes.contains(h)));
+        }
+        let new: Vec<RECT> = parts.into_iter().flat_map(|r| front::without(r, &holes)).collect();
+        self.holes = holes;
+        if let Some((t, _)) = &l.clean {
+            for r in &new {
+                let from = D3D11_BOX { left: r.left as u32, top: r.top as u32, front: 0, right: r.right as u32, bottom: r.bottom as u32, back: 1 };
+                l.ctx.CopySubresourceRegion(t, 0, r.left as u32, r.top as u32, 0, &l.behind, 0, Some(&from));
+            }
+        }
+        Ok(new)
     }
 
     fn present(&mut self, panes: &[Place], theme: Theme, turn: f32) -> Result<()> {
@@ -588,6 +706,14 @@ mod tests {
             let mut t = None;
             d.CreateTexture2D(&read, None, Some(&mut t)).unwrap();
             let t = t.unwrap();
+            let pixels = || {
+                lens.ctx.CopyResource(&t, &out);
+                let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+                lens.ctx.Map(&t, 0, D3D11_MAP_READ, 0, Some(&mut m)).unwrap();
+                let got: Vec<u8> = (0..h as usize).flat_map(|y| std::slice::from_raw_parts((m.pData as *const u8).add(y * m.RowPitch as usize), w as usize * 4).to_vec()).collect();
+                lens.ctx.Unmap(&t, 0);
+                got
+            };
             let shot = |turn: f32, glow: f32, early: bool| {
                 lens.draw(&target(&d, &out).unwrap(), &[Place { glow: (120.0, 92.0, glow), ..Place::new(rect(40.0, 60.0, 340.0, 64.0), 32.0, false) }, Place::new(rect(420.0, 60.0, 180.0, 46.0), 23.0, true)], (true, Color { r: 0.455, g: 0.706, b: 1.0, a: 1.0 }, early, 1.0), turn);
                 lens.ctx.CopyResource(&t, &out);
@@ -617,6 +743,15 @@ mod tests {
             let before = shot(0.25, 0.0, true);
             assert!(green(&before, 400, 80) == green(&got, 400, 80) && (44..376).filter(|x| green(&before, *x, 92).abs_diff(green(&got, *x, 92)) > 12).count() > 100);
             assert!((44..376).all(|x| green(&before, x, 92) < 190));
+            // Under another window it keeps the colours of its old picture and none of the pattern.
+            let spread = |under: isize| {
+                lens.draw(&target(&d, &out).unwrap(), &[Place { under, ..Place::new(rect(40.0, 20.0, 560.0, 160.0), 20.0, false) }], (true, Color::WHITE, false, 1.0), 0.0);
+                let px = pixels();
+                let row: Vec<i32> = (200..440).map(|x| green(&px, x, 100)).collect();
+                row.iter().max().unwrap() - row.iter().min().unwrap()
+            };
+            let (clear, old) = (spread(0), spread(1));
+            assert!(clear > 15 && old < 4, "{clear} {old}");
             if let Ok(f) = std::env::var("LIQUID_OUT") {
                 std::fs::write(f, got).unwrap();
             }

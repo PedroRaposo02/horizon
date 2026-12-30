@@ -426,7 +426,7 @@ impl Glass {
         Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r }
     }
     pub fn pane(&self) -> crate::liquid::Pane {
-        crate::liquid::Pane { values: *self.values.borrow(), anchor: self.anchor.get(), rainbow: false, turns: false, glow: self.glow.get(), lit: self.lit.get(), bare: self.bare.get() }
+        crate::liquid::Pane { values: *self.values.borrow(), anchor: self.anchor.get(), rainbow: false, turns: false, glow: self.glow.get(), lit: self.lit.get(), bare: self.bare.get(), under: 0 }
     }
     pub fn settled(&self, now: Instant) -> bool {
         self.values.borrow().iter().all(|v| v.settled(now))

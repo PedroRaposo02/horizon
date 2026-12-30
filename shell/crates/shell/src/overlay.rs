@@ -857,7 +857,7 @@ impl Overlay {
         // on its way out, is painted before them, or its outline would show through them while it fades.
         let first = self.leaving.iter().map(|x| &x.0).chain([&self.sub, &self.menu].into_iter().flatten());
         let above = [&self.pop, &self.sheet, &self.cargo].into_iter().flatten().chain(self.beads.iter().map(|b| &b.1));
-        let desk = self.desk.iter().chain(&self.nook).chain(&self.own).chain(&self.parting).filter(|d| !d.covered).map(|d| d.surface.glass.pane());
+        let desk = self.desk.iter().chain(&self.nook).chain(&self.own).chain(&self.parting).filter(|d| !d.covered).map(|d| Pane { under: d.show, ..d.surface.glass.pane() });
         // A tip is one plain colour and needs no glass.
         l.panes(first.filter(|s| !matches!(s.what, What::Tip(_))).map(|s| s.glass.pane()).chain(bar).chain(above.map(|s| s.glass.pane())).chain(desk).collect(), (st.pal.dark, st.pal.accent, st.cfg.look.liquid == LiquidStyle::Early, st.cfg.look.bend));
     }
@@ -1393,8 +1393,6 @@ impl Desk {
             win::destroy(input);
             win::destroy(show);
         })?;
-        // The glass looks at what is behind it, not at itself.
-        smooth_compose::liquid::leave_out(show);
         Ok(Desk { show, input, _target: target, surface, region: Rect::default(), carried: false, lifted: false, covered: false, owed: 0 })
     }
     /// Take clicks where the glass is.
