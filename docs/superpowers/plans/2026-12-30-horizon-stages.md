@@ -63,7 +63,7 @@ Not decided yet how. The design has the two ways.
 - [ ] It never updates itself from upstream. `REPO` is in `core/src/release.rs`, the switch is `general.updates` in `core/src/config.rs`, the rest is in `shell/src/update.rs`. The smallest safe change; tests that name the repository follow.
 - [ ] The name he sees is Horizon everywhere: `APP` in `core/src/lib.rs`, and the texts that spell it out. Names inside the code stay, for merging. About and `--version` say which version of Vitral it comes from, and the licence and credits stay.
 - [ ] Settings can be read over any wallpaper, and does not glitch under another window (see "Which glass" in the design).
-- [ ] No white outline: every piece of glass like the music on the desktop (`Glass::bare`).
+- [ ] No white outline: every piece of glass like the music on the desktop (`Glass::bare`), and small pieces bend more (`liquid.hlsl`). Built on 30 December 2026, he has to look at it.
 - [ ] A copy installed for daily use and one for trying things do not share settings.
 
 **Done when** the tests pass and no path can fetch upstream's program.

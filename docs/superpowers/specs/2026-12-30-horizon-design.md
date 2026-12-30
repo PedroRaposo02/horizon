@@ -164,13 +164,15 @@ Horizon would be the only bar, which the earlier try did not have. Try it first,
 
 ### The keyboard
 
-His keyboard, a Keychron V3 (USB 3434:0331, QMK), takes the wallpaper's colour. No new firmware: it answers to VIA's protocol, version 13, over HID (usage page FF60, usage 61, 32 bytes). Read from it on 30 December 2026:
+His keyboard, a Keychron V3 ANSI with knob (USB 3434:0331), takes the wallpaper's colours. It runs his own firmware from Ripple Studio (`D:\Programming\Projects\RippleStudio`, `firmware/ripple.h`), which paints every key itself. So VIA's usual colour (`07 03 04`) is accepted and never seen: tried on 30 December 2026.
 
-- `08 03 04` reads and `07 03 04 hue saturation` sets the colour of the RGB matrix (channel 3); 1 is brightness, 2 the effect, 3 the speed. It was at hue 0, saturation 255, brightness 255, effect 1.
-- `09` would save it in the keyboard. Horizon never sends that: it would wear the memory, and without it his own setting is back after unplugging.
-- LEDs look paler than a screen, so the saturation has to be raised.
+Read from its source, nothing sent yet. 32 bytes over HID, usage page FF60, usage 61:
 
-A setting, off unless switched on. Horizon remembers what was there and puts it back when it ends. VIA itself may be open at the same time.
+- Byte 0 is 08 to read, 07 to show, 09 to save. Then 52, 03, a number that comes back in the answer, the profile 0 to 3, 16 values, and "LIVE" at byte 21. The answer has "RPL3" there.
+- The 16 values: three colours as RGB (base, crest, trail), travel, trail length, brightness, crest width, waves, effect, and what Alt + Mic does.
+- Showing (07) does not write to its memory. Saving (09) does, and Horizon never sends it.
+
+So Horizon reads what is shown, changes only the nine colour bytes, and leaves the effect, the speeds and Alt + Mic as they are: surface or black as the base, accent as the crest, `second` as the trail. At the end it puts back what it read. Ripple Studio has to be disconnected meanwhile, since both would talk over the same channel; adjustments to it are possible. A setting, off unless switched on.
 
 ### Black hole touches
 
