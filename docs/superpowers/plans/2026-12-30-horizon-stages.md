@@ -10,7 +10,7 @@ No code. This tells us whether the wallpapers are light enough and whether we li
 
 - [x] `git remote -v`: `origin` is his fork, `upstream` is 1iFabi/vitral. On the branch `horizon`.
 - [x] Rust and the MSVC build tools are there. If not, say what to install and wait.
-- [ ] Tests and the `fast` build pass, before any change. Note failures that were there already.
+- [x] Tests and the `fast` build pass, before any change. Note failures that were there already. (30 December 2026: 307 passed, none failed, 26 ignored by upstream because they need a desktop or are run by hand.)
 - [ ] `wallpapers\install.ps1`. All six show in Wallpaper Engine.
 - [ ] With each playing: GPU use in Task Manager on the empty desktop, at 30 fps and Quality "Balanced". Write the numbers below.
 - [ ] Wallpaper Engine's performance settings: pause for full-screen programs.
