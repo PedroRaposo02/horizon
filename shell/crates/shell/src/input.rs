@@ -1564,6 +1564,7 @@ impl App {
             Key::Search => toggle(self, What::Start),
             Key::Clips => toggle(self, What::Clips),
             Key::Home => toggle(self, What::Home),
+            Key::Mixer => toggle(self, What::Quick(Quick::Only(crate::state::Bead::Sound))),
             Key::Tasks => self.act(Act::Tasks, self.keyboard()),
             Key::Walls => self.act(Act::Walls, self.keyboard()),
             Key::Quick => match self.panel() {

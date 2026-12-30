@@ -17,6 +17,8 @@ pub enum Key {
     App(usize, bool),
     Quick,
     Tray,
+    /// Win+Ctrl+V: how loud each program is.
+    Mixer,
     /// Win+N: the main panel.
     Home,
     Search,
@@ -226,6 +228,10 @@ impl Machine {
         }
         if !self.win && !self.alt && !self.shift && !ctrl && (on.peeking && matches!(v, VK_SPACE | VK_ESCAPE) || on.peek && v == VK_SPACE) {
             return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Peek(!on.peeking)) };
+        }
+        if self.win && ctrl && vk == 0x56 && on.bar && !self.alt && !self.shift {
+            self.kept = true;
+            return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Mixer) };
         }
         if self.win {
             if !self.alt && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize] {
@@ -459,6 +465,14 @@ mod tests {
         for (on, keys) in [(ALL, &[(LWIN, true), (F, true), (F, false)][..]), (On { fan: false, ..ALL }, &press)] {
             assert!(run(&mut Machine::default(), &on, keys).iter().all(|v| *v == Verdict::default()));
         }
+    }
+    #[test]
+    fn the_mixer() {
+        let press = [(LWIN, true), (VK_LCONTROL.0, true), (0x56, true), (0x56, true), (0x56, false), (VK_LCONTROL.0, false), (LWIN, false)];
+        let v = run(&mut Machine::default(), &ALL, &press);
+        assert_eq!((v[2].key, v[3].key, v[3].swallow, v[4].swallow), (Some(Key::Mixer), None, true, true), "not what was copied, and once");
+        assert_eq!(v[6].key, None, "start must not open afterwards");
+        assert!(run(&mut Machine::default(), &On { bar: false, ..ALL }, &press).iter().all(|v| *v == Verdict::default()));
     }
     #[test]
     fn main_panel() {

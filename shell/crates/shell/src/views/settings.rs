@@ -1061,6 +1061,7 @@ fn keys_rows(l: &mut List) {
         ("Win + Shift + 1…9", tr("New window of that app"), whole),
         ("Win + A", tr("Quick settings"), whole),
         ("Win + B", tr("Apps in the background"), whole),
+        ("Win + Ctrl + V", tr("Volume of each app"), whole),
         ("Win + N", tr("Home panel"), whole),
         ("Win + V", tr("What you copied"), k.clips_key && cfg.feeds.clipboard),
         ("Win + Shift + F", tr("Choose wallpapers"), k.fan),
