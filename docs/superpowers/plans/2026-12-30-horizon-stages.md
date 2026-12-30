@@ -24,6 +24,10 @@ No code. This tells us whether the wallpapers are light enough and whether we li
 |---|---|---|---|---|
 | GPU % | | | | |
 
+Readings on the GTX, busiest engine, average of 15 s, desktop in front, both displays at 1080p and 30 fps:
+
+- 30 December 2026, Ember, one display at Full and one at Balanced: 14.9% in all. The pages took 8.8% (Full) and 4.2% (Balanced), Windows' own drawing 2%. The Intel graphics had 10.7%, all of it Windows' own drawing.
+
 If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of gas (`L` in the `disk` function of `engine.js`), before anything else.
 
 ## Stage 1: it is ours
