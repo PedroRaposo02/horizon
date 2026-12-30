@@ -133,6 +133,8 @@ To try first: whether Wallpaper Engine's stretching can be switched on by a prog
 
 The picker (`shell/src/fan.rs`) is made for one `Monitor`. It would open at the outer left edge of the left display and the chosen picture would grow over both. The two have different scaling (125% and 100%).
 
+It is a setting, and it comes before any change to Vitral: a setting of our own wallpapers in Wallpaper Engine first, then the picker and plain pictures in Vitral.
+
 Scope, decided by Pedro: only the wallpaper and what belongs to the desktop goes across. Every program's window, and every panel, stays on its one display. The mouse is never touched: Little Big Mouse did that, and he stopped using it because games jumped to the other display in the middle of a session.
 
 A display with something in full screen gets no animation from us, and its part of the wallpaper rests while the other goes on. He has Wallpaper Engine pause for each display on its own, and also while another program has the focus. Both stay as they are. One wide page may not be able to rest on one display only: that speaks for one page for each display, and the trial has to show it.
@@ -155,6 +157,6 @@ After the rest works, one at a time, and he picks: a thin glowing ring around th
 ## Risks
 
 - **Wallpaper Engine pauses** when a window is maximised, depending on its settings. That is wanted.
-- **Updates:** Vitral can update itself from upstream, which would replace the fork. It is off by default. Stage 1 makes sure.
+- **Updates:** Vitral can update itself from upstream, which would replace the fork. It is off by default. Stage 3 makes sure.
 - **Defender** may block an unsigned program. See `CLAUDE.md`.
 - **The glass and the colours in a merge:** upstream changes these often. New files, few touched lines.

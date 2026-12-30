@@ -4,6 +4,8 @@ Each stage works alone and ends with Pedro trying it. Before a stage with code, 
 
 Pedro has two displays. Every stage is tried on both before it is done.
 
+Order changed by Pedro on 30 December 2026: the wallpaper across both displays and tiling come before any change to Vitral.
+
 ## Stage 0: it runs, with nothing changed
 
 No code. This tells us whether the wallpapers are light enough and whether we like the shell.
@@ -30,7 +32,31 @@ Readings on the GTX, busiest engine, average of 15 s, desktop in front, both dis
 
 If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of gas (`L` in the `disk` function of `engine.js`), before anything else.
 
-## Stage 1: it is ours
+## Stage 1: one wallpaper across both displays
+
+Only in `wallpapers/`, no code of Vitral. A setting of our wallpapers in Wallpaper Engine, off unless switched on.
+
+- [ ] A small trial first: one page for each display against one wide page. Do they stay in step, does one rest while the other goes on, what does each cost. Show him the numbers.
+- [ ] The desk in millimetres in one small file: sizes read from the displays, the gap and the height set by him. With a check for a display that reports no size and for one unplugged.
+- [ ] A setting "Across the displays" in each of our wallpapers. The hole may lie on either display or over the border.
+- [ ] Other animated ones: Wallpaper Engine's own stretching, by pixels. Show him how it looks.
+- [ ] A game or video in full screen on one display: its part of the wallpaper rests, the other display goes on. Measured.
+
+**Done when** a straight line through both displays looks straight to him and nothing jumps in size at the border.
+
+## Stage 2: tiling
+
+Not decided yet how. The design has the two ways.
+
+- [ ] Pedro chooses which tiling program to try. Nothing is installed without his yes.
+- [ ] It runs on both displays: windows stay on their display, no key is taken twice, games and full screen are left alone.
+- [ ] Gaps and how windows move, to his taste.
+- [ ] Beside Vitral in its try-out mode: the bar keeps its space, the keys do not clash.
+- [ ] After some days: keep it, or write a design for our own.
+
+**Done when** he has used it for some days and decided.
+
+## Stage 3: it is ours
 
 - [ ] It never updates itself from upstream. `REPO` is in `core/src/release.rs`, the switch is `general.updates` in `core/src/config.rs`, the rest is in `shell/src/update.rs`. The smallest safe change; tests that name the repository follow.
 - [ ] About or `--version` says it is Horizon and which upstream version it comes from.
@@ -38,7 +64,7 @@ If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of 
 
 **Done when** the tests pass and no path can fetch upstream's program.
 
-## Stage 2: exact colours
+## Stage 4: exact colours
 
 - [ ] `vitral.json` read in `core`, in a new file, with tests: right, missing, broken, only `accent`, bad colour, very large file.
 - [ ] `walls::Live` knows its theme, so that the picker (`fan.rs`, `take`) sends the exact colour at once.
@@ -50,7 +76,7 @@ If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of 
 
 **Done when** all six give their own colours, Ember is gold and Ivory nearly white, and a wallpaper without the file behaves as before.
 
-## Stage 3: the colours move
+## Stage 5: the colours move
 
 - [ ] Measure how long `restyle` takes on his PC, with a panel open and closed.
 - [ ] Choose the way (see the design) and show him the numbers.
@@ -60,7 +86,7 @@ If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of 
 
 **Done when** going from Ember to Abyss looks smooth to Pedro and the idle numbers of stage 0 have not moved.
 
-## Stage 4: `theme.toml`
+## Stage 6: `theme.toml`
 
 - [ ] Reading and checking in `core`, in a new file, with tests for every wrong kind of value.
 - [ ] Applied at the start and as soon as the file is saved. Editors save in different ways (rename, write twice): wait for a short pause.
@@ -70,37 +96,22 @@ If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of 
 
 **Done when** he changes the opacity and the roundness in his editor and sees it on saving, with no build and no restart.
 
-## Stage 5: one wallpaper across both displays
+## Stage 7: the picker over both displays
 
-- [ ] A small trial first: can Wallpaper Engine be told to stretch, and what does each way cost. Show him the numbers.
-- [ ] The desk in millimetres, in `core`, in a new file, with tests: sizes from the displays, gap and height from `theme.toml`, a display that reports no size, one unplugged.
-- [ ] Pictures: cut for each display.
-- [ ] Our wallpapers: the renderer takes the layout. The hole may lie on either display or over the border.
-- [ ] Other animated ones: Wallpaper Engine's stretching, or the same on each as today. He chooses.
+- [ ] Pictures: cut for each display, from the same file of stage 1, with a switch in Settings.
 - [ ] The picker opens at the outer left edge and the new wallpaper grows over both.
-- [ ] A game or video in full screen on one display: nothing of ours moves there, its part of the wallpaper rests, the other display goes on. Measured.
+- [ ] Nothing of ours moves on a display with something in full screen.
 
-**Done when** a straight line through both displays looks straight to him and nothing jumps in size at the border.
+**Done when** changing the wallpaper looks like one movement over both displays.
 
-## Stage 6: black hole touches
+## Stage 8: black hole touches
 
 - [ ] Sketches of two or three ideas from the design. He picks one.
 - [ ] Build that one, with a switch in `theme.toml`. Measure. Then ask about the next.
 
 If it is the disk that follows music or load: Wallpaper Engine can be told a setting from the command line (`-control applyProperties`, https://help.wallpaperengine.io/en/functionality/cli.html). That starts a process each time, so only on real changes, every few seconds at most.
 
-## Stage 7: tiling
-
-Not decided yet how. The design has the two ways.
-
-- [ ] Pedro chooses which tiling program to try. Nothing is installed without his yes.
-- [ ] It runs beside Horizon on both displays: the bar keeps its space, no key is taken twice, games and full screen are left alone.
-- [ ] Gaps that fit the islands, and how windows move, to his taste.
-- [ ] After some days: keep it, or write a design for our own.
-
-**Done when** he has used it for some days and decided.
-
-## Stage 8: every day
+## Stage 9: every day
 
 - [ ] The release build, installed with his yes, starting with Windows if he wants that.
 - [ ] A day of normal use and one game. Fix what annoys him before anything new.
