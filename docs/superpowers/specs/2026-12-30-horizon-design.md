@@ -14,6 +14,8 @@ Pedro saw a black hole simulation and wants his Windows to feel like that: riced
 - The clean, opaque glass look of Vitral's screenshots.
 - Built with Claude Code from these files.
 - It has to work on several displays. He has two.
+- The six wallpapers are only themes. Everything has to work with any other wallpaper too.
+- One wallpaper across both displays, in their real sizes and positions, and the picker's animation running over both.
 - He would love tiling with the feel of Hyprland. How is still open, see "Tiling".
 
 ## Goals
@@ -114,6 +116,24 @@ What the code does today (read, not yet tried on his PC):
 So with a different wallpaper on each display, both get the colours of one. First version: one theme, from the main display's wallpaper. Colours for each display would mean a palette for each surface: only if he misses it.
 
 GPU numbers are measured with both displays on.
+
+### One wallpaper across the displays
+
+His displays, from what they report (EDID): laptop on the left, 344 x 194 mm; OMEN 27 on the right, main, 597 x 336 mm. Both 1920 x 1080, so a pixel on the OMEN is 1.74 times as large. A picture spread by pixels jumps in size at the border.
+
+The desk is laid out in millimetres: the size of each display, the gap between the pictures (frames included) and how high one stands against the other. Windows knows the sizes, not the gap or the height: he sets those once. Each display then shows its own part.
+
+| Wallpaper | Way | Real sizes |
+|---|---|---|
+| Picture | Cut one for each display, `IDesktopWallpaper::SetWallpaper` with its path (today `wallpaper::fill` gives all the same) | Yes |
+| Ours (web) | Our renderer is told the layout and draws each display's part | Yes |
+| Other animated ones | Wallpaper Engine's own stretching, by pixels. Its developer says it cannot take the size of the screens into account | No |
+
+To try first: whether Wallpaper Engine's stretching can be switched on by a program, and whether one wide page or one page for each display is lighter and stays in step.
+
+The picker (`shell/src/fan.rs`) is made for one `Monitor`. It would open at the outer left edge of the left display and the chosen picture would grow over both. The two have different scaling (125% and 100%).
+
+Only the picture changes. The mouse is never touched, which is what Little Big Mouse does, so that kind of trouble in games cannot come from here.
 
 ### Tiling
 

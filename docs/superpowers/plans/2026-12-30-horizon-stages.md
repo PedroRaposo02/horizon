@@ -66,14 +66,25 @@ If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of 
 
 **Done when** he changes the opacity and the roundness in his editor and sees it on saving, with no build and no restart.
 
-## Stage 5: black hole touches
+## Stage 5: one wallpaper across both displays
+
+- [ ] A small trial first: can Wallpaper Engine be told to stretch, and what does each way cost. Show him the numbers.
+- [ ] The desk in millimetres, in `core`, in a new file, with tests: sizes from the displays, gap and height from `theme.toml`, a display that reports no size, one unplugged.
+- [ ] Pictures: cut for each display.
+- [ ] Our wallpapers: the renderer takes the layout. The hole may lie on either display or over the border.
+- [ ] Other animated ones: Wallpaper Engine's stretching, or the same on each as today. He chooses.
+- [ ] The picker opens at the outer left edge and the new wallpaper grows over both.
+
+**Done when** a straight line through both displays looks straight to him and nothing jumps in size at the border.
+
+## Stage 6: black hole touches
 
 - [ ] Sketches of two or three ideas from the design. He picks one.
 - [ ] Build that one, with a switch in `theme.toml`. Measure. Then ask about the next.
 
 If it is the disk that follows music or load: Wallpaper Engine can be told a setting from the command line (`-control applyProperties`, https://help.wallpaperengine.io/en/functionality/cli.html). That starts a process each time, so only on real changes, every few seconds at most.
 
-## Stage 6: tiling
+## Stage 7: tiling
 
 Not decided yet how. The design has the two ways.
 
@@ -84,7 +95,7 @@ Not decided yet how. The design has the two ways.
 
 **Done when** he has used it for some days and decided.
 
-## Stage 7: every day
+## Stage 8: every day
 
 - [ ] The release build, installed with his yes, starting with Windows if he wants that.
 - [ ] A day of normal use and one game. Fix what annoys him before anything new.
