@@ -143,7 +143,7 @@ impl Transport {
         Ok(Self { key, app, session, song: Default::default(), tokens })
     }
     fn spotify(&self) -> bool {
-        self.app.starts_with("Spotify")
+        is_spotify(&self.app)
     }
 
     /// Ask for title, artist and cover. Pictures stay the same object when nothing changed, so nothing is redrawn.
@@ -204,6 +204,11 @@ impl Drop for Transport {
         let _ = self.session.RemovePlaybackInfoChanged(self.tokens[0]);
         let _ = self.session.RemoveMediaPropertiesChanged(self.tokens[1]);
     }
+}
+
+/// It goes before browsers and all others, also while it is paused, until another is chosen by hand.
+fn is_spotify(app: &str) -> bool {
+    app.starts_with("Spotify")
 }
 
 const TICKS: f64 = 1e7;
@@ -420,6 +425,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         loop {
             if cmd == Cmd::Sessions {
                 all = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
+                all.sort_by_key(|s| !s.SourceAppUserModelId().is_ok_and(|h| is_spotify(&h.to_string())));
                 // A stale preview click must never control a replacement session.
                 transports = all
                     .iter()
@@ -496,7 +502,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 picked = transports.iter().find(|t| t.key == key).map(|t| t.app.clone()).or(picked);
             }
             if matches!(cmd, Cmd::Sessions | Cmd::Other | Cmd::Follow(_)) || watch.is_none() {
-                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| m.GetCurrentSession().ok()).or_else(|| all.first().cloned());
+                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| all.first().filter(|s| is_spotify(&name(s))).cloned()).or_else(|| m.GetCurrentSession().ok()).or_else(|| all.first().cloned());
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
                 if !same {
                     watch = chosen.and_then(|c| Watch::new(c, &own).ok());
@@ -554,6 +560,13 @@ mod tests {
 
     fn track(position: f64, playing: bool) -> Track {
         Track { app: "Spotify.exe".into(), title: "One".into(), artist: "A".into(), cover: None, playing, position, duration: 200.0, at: Instant::now(), can_next: true, can_prev: true, can_seek: true, sources: 1 }
+    }
+    #[test]
+    fn spotify_goes_first() {
+        let mut all = ["MSEdge", "Brave", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Chrome"];
+        all.sort_by_key(|a| !is_spotify(a));
+        assert_eq!(all, ["SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "MSEdge", "Brave", "Chrome"]);
+        assert!(is_spotify("Spotify.exe"));
     }
     #[test]
     fn titles_of_spotify() {
