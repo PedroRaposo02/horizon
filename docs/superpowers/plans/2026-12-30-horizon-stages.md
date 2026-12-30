@@ -32,6 +32,8 @@ Readings on the GTX, busiest engine, average of 15 s, desktop in front, both dis
 
 If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of gas (`L` in the `disk` function of `engine.js`), before anything else.
 
+Beside the stages, no code: draw two or three directions for a space themed UI together with tiled windows (corners, gaps, borders) and let him pick. Stage 2 takes its corners and gaps from it, stage 8 builds it.
+
 ## Stage 1: one wallpaper across both displays
 
 Only in `wallpapers/`, no code of Vitral. A setting of our wallpapers in Wallpaper Engine, off unless switched on.
@@ -106,7 +108,7 @@ Not decided yet how. The design has the two ways.
 
 ## Stage 8: black hole touches
 
-- [ ] Sketches of two or three ideas from the design. He picks one.
+- [ ] The direction he picked from the drawings, cut into steps that each work alone.
 - [ ] Build that one, with a switch in `theme.toml`. Measure. Then ask about the next.
 
 If it is the disk that follows music or load: Wallpaper Engine can be told a setting from the command line (`-control applyProperties`, https://help.wallpaperengine.io/en/functionality/cli.html). That starts a process each time, so only on real changes, every few seconds at most.

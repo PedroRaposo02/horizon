@@ -16,6 +16,8 @@ Pedro saw a black hole simulation and wants his Windows to feel like that: riced
 - It has to work on several displays. He has two.
 - The six wallpapers are only themes. Everything has to work with any other wallpaper too.
 - One wallpaper across both displays, in their real sizes and positions, and the picker's animation running over both.
+- The UI itself has to feel like space, not only the wallpaper. Vitral as it comes is "very basic" to him (30 December 2026).
+- The corners of the UI and of the tiled windows have to match: round islands over hard-edged windows look wrong.
 - He would love tiling with the feel of Hyprland. How is still open, see "Tiling".
 
 ## Goals
@@ -103,6 +105,8 @@ Watch the folder with a notification from Windows, not by looking again and agai
 
 ### Which glass
 
+Seen in stage 0: with "Transparency effects" off in Windows every kind is one solid colour (`App::solid` in `shell/src/app.rs`). `live` at 0.6 did not look like glass to him over Ember; probably because blurred black under a dark tint is only dark.
+
 `live` is frosted and blurred by Windows, the closest to the opaque look he asked for. Start with it at 0.6. The clear liquid kind redraws whenever something near it moves, which over a moving wallpaper is always. `wallpaper` uses one blurred still picture: the cheapest, but the glass does not move. Measure all three on his PC before settling.
 
 ### Several displays
@@ -151,6 +155,8 @@ Vitral has none. It lists, moves and activates windows (`platform/src/wins.rs`),
 Horizon would be the only bar, which the earlier try did not have. Try it first, and only build our own if that falls short.
 
 ### Black hole touches
+
+More than touches, since 30 December 2026: the theme of the whole UI. Whole directions are drawn first, each with tiled windows beside the islands, so that corners, gaps and borders are judged together. He picks one before any of it is built.
 
 After the rest works, one at a time, and he picks: a thin glowing ring around the clock or the user button that fills with the minute or the CPU, a dock marker like a photon ring, a panel that opens as if it came out of the horizon, the disk running hotter with music or load (the wallpapers have a `heat` setting for that). Show him a sketch before building any of them.
 
