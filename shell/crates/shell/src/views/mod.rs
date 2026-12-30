@@ -2,6 +2,7 @@
 pub mod bar;
 pub mod clips;
 pub mod home;
+pub mod look;
 pub mod menu;
 pub mod music;
 pub mod nook;
@@ -243,7 +244,7 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 /// Corner radius of the glass.
 pub fn radius(w: &What, r: smooth_core::Rect) -> f32 {
     let h = r.h;
-    match w {
+    smooth_core::skin::round(match w {
         What::Island(smooth_core::config::Island::Apps) => 26.0,
         What::Island(_) => (h / 2.0).min(24.0),
         What::Menu(_) => 18.0,
@@ -254,7 +255,7 @@ pub fn radius(w: &What, r: smooth_core::Rect) -> f32 {
         What::Bead(..) => (h / 2.0).min(quick::HEAD / 2.0),
         What::Widget(_) | What::Graphics | What::Weather | What::Windows(_) => 24.0,
         _ => 28.0,
-    }
+    })
 }
 
 /// How deep the shadow is, 1 being that of a player 493 high. What is small lies closer to what is behind it.
@@ -270,6 +271,7 @@ pub fn depth(w: &What, r: smooth_core::Rect) -> f32 {
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
+    look::under(ui, w);
     match w {
         What::Island(i) => bar::draw(ui, *i),
         What::Home => home::draw(ui),

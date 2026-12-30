@@ -275,6 +275,8 @@ pub enum Slide {
     /// In the film that is looked at.
     Peek,
     Tint,
+    Bend,
+    Corners,
     /// The colour of the interface, on a wheel.
     Wheel,
     IconSize,

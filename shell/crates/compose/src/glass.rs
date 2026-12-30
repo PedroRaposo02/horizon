@@ -130,6 +130,8 @@ pub struct Glass {
     glow: Cell<Animated>,
     lit: Cell<(f32, f32)>,
     bare: Cell<bool>,
+    /// The colour of the light above it, in a look that has one.
+    shine: Cell<Color>,
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
@@ -213,6 +215,7 @@ impl Glass {
             glow: Cell::new(Animated::new(0.0)),
             lit: Cell::new((0.0, 0.0)),
             bare: Cell::new(false),
+            shine: Cell::new(Color::WHITE),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
             haze: RefCell::new(None),
@@ -301,15 +304,17 @@ impl Glass {
 
         // Liquid glass brings its own edge.
         let edge = p.rim.alpha(p.rim.a * match s.backdrop {
-            Backdrop::Liquid(_, true) if self.bare.get() => 0.0,
+            _ if self.bare.get() => 0.0,
             Backdrop::Liquid(..) => 0.4,
             _ => 1.0,
         });
+        let (over, under) = smooth_shapes::skin::rim(p.accent).unwrap_or((edge, edge.alpha(edge.a * 0.3)));
+        self.shine.set(p.accent);
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(edge))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(edge.alpha(edge.a * 0.3)))?)?;
+        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(over))?)?;
+        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(under))?)?;
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
         self.shades.replace(Some(s.shades.clone()));
@@ -331,7 +336,10 @@ impl Glass {
         let (brush, r) = match made {
             Some(m) => m,
             None => {
-                let (r, inset, n, px) = card_shadow(card.0 as f32 / 64.0, card.1 as f32, s.strength);
+                let (r, inset, n, mut px) = card_shadow(card.0 as f32 / 64.0, card.1 as f32, s.strength);
+                if smooth_shapes::skin::edge() == smooth_shapes::skin::Edge::Glow {
+                    smooth_shapes::skin::shine(&mut px, n as usize, self.shine.get());
+                }
                 let layer = self.gfx.layer()?;
                 layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
                 layer.stretch()?;

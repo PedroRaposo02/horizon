@@ -32,7 +32,7 @@ const LINE_W: f32 = 460.0;
 const LINE: (f32, u16) = (13.5, 650);
 /// Its right end: the bars that move with the music, and its keys while the pointer is there.
 pub const KEYS: f32 = 92.0;
-const CLOCK_W: f32 = 118.0;
+const CLOCK_W: f32 = 136.0;
 /// Things of Windows that stand among the apps.
 pub const DESKTOP: &str = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
 pub const BIN: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
@@ -420,7 +420,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let day = format!("{week} {number}");
                 let wide = |s: &str, w| f.sh.measure(s, 14.0, w, None).0.ceil() + 1.0;
                 let (a, b) = (wide(&time, 800), wide(&day, 600));
-                f.gap(((CLOCK_W - a - 7.0 - b) / 2.0).floor().max(0.0));
+                let sky = if super::look::has_sky(st) && a + b + 7.0 + super::look::SKY + 5.0 < CLOCK_W { super::look::SKY + 5.0 } else { 0.0 };
+                f.gap(((CLOCK_W - sky - a - 7.0 - b) / 2.0).floor().max(0.0));
+                if sky > 0.0 {
+                    f.add(super::look::SKY, super::look::sky);
+                    f.gap(5.0);
+                }
                 f.text(&time, 14.0, 800, c.text);
                 f.gap(7.0);
                 f.text(&day, 14.0, 600, c.text.alpha(0.9));
@@ -428,6 +433,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 return;
             }
             f.gap(12.0);
+            if super::look::has_sky(st) {
+                f.add(super::look::SKY, super::look::sky);
+                f.gap(6.0);
+            }
             f.sized(&time, &time.replace(|c: char| c.is_ascii_digit(), "0"), 14.0, 800, c.text);
             for (s, weight, col) in [(half.unwrap_or_default(), 500, c.text.alpha(0.7)), ("•".into(), 600, c.text.alpha(0.6)), (week, 600, c.text), (number, 800, c.accent)] {
                 if !s.is_empty() {
@@ -603,6 +612,15 @@ fn tile(ui: &mut Ui, r: Rect, key: &str, draw: Drawn, name: &str, act: Act) {
     s.tip = tip;
     s.pic = Some(key.into());
 }
+/// What stands below an app that is open.
+fn marker(st: &State, x: f32) -> Rect {
+    use smooth_core::config::Skin;
+    match st.cfg.look.skin {
+        Skin::Orbit => rect(x - 3.0, DOCK - 5.0, 6.0, 3.0),
+        Skin::Cockpit => rect(x - 14.0, DOCK - 3.0, 28.0, 2.0),
+        Skin::Eclipse => rect(x - 8.0, DOCK - 4.0, 16.0, 2.0),
+    }
+}
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let size = st.cfg.bar.icon_size;
@@ -639,6 +657,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Some(b) => Drawn::Icon(b, size, waiting(st, &t.id)),
                 None => Drawn::Letter(name.clone()),
             };
+            if t.windows.contains(&st.active) {
+                super::look::front(ui, r);
+            }
             tile(ui, r, &t.id, draw, &name, Act::App(t.id.clone()));
             let Some(s) = ui.out.spots.last_mut() else { return };
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
@@ -646,7 +667,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             if !t.windows.is_empty() {
                 s.detail = plural(t.windows.len() as u64, "window", "windows", ["ventana", "ventanas"]);
                 let col = if st.alert(t) { c.warn } else { c.accent };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - 3.0, DOCK - 5.0, 6.0, 3.0), draw: Drawn::Dot(col), magnify: false });
+                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: marker(st, r.cx()), draw: Drawn::Dot(col), magnify: false });
             }
         });
     }

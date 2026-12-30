@@ -847,6 +847,8 @@ impl App {
                 }
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
+            Slide::Bend => self.set(|c| c.look.bend = smooth_core::skin::BEND_MOST * v),
+            Slide::Corners => self.set(|c| c.look.corners = v),
             Slide::Told(app) => {
                 let secs = Alerts::SECONDS_MIN + ((Alerts::SECONDS_MAX - Alerts::SECONDS_MIN) as f32 * v).round() as u32;
                 self.set(|c| {

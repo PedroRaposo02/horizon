@@ -94,6 +94,11 @@ choice!(
 );
 choice!(Glass { Liquid, Live, Wallpaper, Solid });
 choice!(
+    /// The looks of Horizon; see `skin`.
+    Skin { Orbit, Cockpit, Eclipse }
+);
+choice!(Edge { None, Line, Glow });
+choice!(
     /// Liquid glass. `Clear`: nearly clear, with its colour and light in the edge. `Early`: the one before it, more tinted.
     LiquidStyle { Clear, Early }
 );
@@ -234,6 +239,12 @@ pub struct Look {
     pub theme: Theme,
     pub glass: Glass,
     pub liquid: LiquidStyle,
+    pub skin: Skin,
+    /// 0 (square) – 1 (as round as it was drawn).
+    pub corners: f32,
+    pub edge: Edge,
+    /// How strongly liquid glass bends what is behind it; 1 is what it was made for.
+    pub bend: f32,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
     /// `#rrggbb`; empty follows the wallpaper.
@@ -488,6 +499,10 @@ impl Default for Look {
             theme: Theme::Dark,
             glass: Glass::Liquid,
             liquid: LiquidStyle::Clear,
+            skin: Skin::Orbit,
+            corners: 1.0,
+            edge: Edge::None,
+            bend: 1.0,
             tint: 0.3,
             accent: String::new(),
             font: String::new(),
@@ -677,6 +692,8 @@ impl Config {
             }
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        let within = |v: f32, most: f32| if v.is_finite() { v.clamp(0.0, most) } else { 1.0 };
+        (self.look.corners, self.look.bend) = (within(self.look.corners, 1.0), within(self.look.bend, crate::skin::BEND_MOST));
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 28.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();

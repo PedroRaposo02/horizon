@@ -56,6 +56,18 @@ pub fn run(args: &[String]) -> Result<()> {
         if let (Some(v), Some(t)) = (val("title"), st.track.as_mut()) {
             t.title = v.replace('_', " ");
         }
+        // `skin=cockpit`
+        if let Some(s) = val("skin") {
+            let s = match s {
+                "cockpit" => smooth_core::config::Skin::Cockpit,
+                "eclipse" => smooth_core::config::Skin::Eclipse,
+                _ => smooth_core::config::Skin::Orbit,
+            };
+            s.put_on(&mut st.cfg.look);
+            st.cfg.look.wear();
+            gfx.shared.set_family(&st.cfg.look.font);
+            st.pal = s.dye(Palette::new(st.pal.dark, st.pal.accent, st.cfg.look.tint));
+        }
         // `size=800x548` for the settings.
         st.cfg.general.settings = val("size").and_then(|s| s.split_once('x')).and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?])).or(st.cfg.general.settings);
         // `find=dark`: something typed in the search of the settings.

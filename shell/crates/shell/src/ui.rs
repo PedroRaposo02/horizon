@@ -305,7 +305,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             label: label.into(),
             detail: String::new(),
             role: Role::Button,
-            glow: Some(glow),
+            glow: Some(smooth_core::skin::round(glow)),
             value: 0.0,
             tip: None,
             drag: None,
@@ -354,9 +354,11 @@ impl<'a, 'p> Ui<'a, 'p> {
     pub fn slider(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {
         let v = value.clamp(0.0, 1.0);
         let q = r.h / 2.0;
-        self.p.fill(r, q, self.c.track);
-        let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
-        self.p.fill(fill, q, self.c.accent);
+        if !crate::views::look::slider(self, r, v, if glyph.is_some() { r.h } else { 0.0 }) {
+            self.p.fill(r, q, self.c.track);
+            let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
+            self.p.fill(fill, q, self.c.accent);
+        }
         if let Some(gl) = glyph {
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
         }

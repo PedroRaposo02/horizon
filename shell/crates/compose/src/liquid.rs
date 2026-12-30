@@ -91,8 +91,8 @@ const STEP: Duration = Duration::from_millis(66);
 const SETTLE: Duration = Duration::from_millis(150);
 const AGAIN: Duration = Duration::from_millis(1200);
 
-/// Whether the glass is dark, the colour it takes, and whether it is the early one, which takes none.
-pub type Theme = (bool, Color, bool);
+/// Whether the glass is dark, the colour it takes, whether it is the early one, which takes none, and how strongly it bends.
+pub type Theme = (bool, Color, bool, f32);
 type Tx = (Vec<Pane>, Theme);
 
 pub struct Liquid {
@@ -204,6 +204,7 @@ struct Params {
     turn: f32,
     tint: [f32; 4],
     glow: [f32; 4],
+    more: [f32; 4],
 }
 
 type Target = (ID3D11RenderTargetView, ID3D11ShaderResourceView);
@@ -354,7 +355,7 @@ impl Lens {
         })
     }
     /// Every pane, onto a picture as large as the window. What is between them is left as it was.
-    pub(crate) fn draw(&self, to: &ID3D11RenderTargetView, panes: &[Place], (dark, tint, early): Theme, turn: f32) {
+    pub(crate) fn draw(&self, to: &ID3D11RenderTargetView, panes: &[Place], (dark, tint, early, bend): Theme, turn: f32) {
         let glass = if early { self.early() } else { &self.glass };
         unsafe {
             let c = &self.ctx;
@@ -364,7 +365,7 @@ impl Lens {
             let buffer = [Some(self.params.clone())];
             c.PSSetConstantBuffers(0, Some(&buffer));
             c.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
-            let base = Params { canvas: [self.w as f32, self.h as f32], scale: self.scale, dark: dark as u8 as f32, tint: [tint.r, tint.g, tint.b, 1.0], ..Default::default() };
+            let base = Params { canvas: [self.w as f32, self.h as f32], scale: self.scale, dark: dark as u8 as f32, tint: [tint.r, tint.g, tint.b, 1.0], more: [bend, 0.0, 0.0, 0.0], ..Default::default() };
             let [a, b] = &self.soft;
             for Place { r, radius, rainbow, glow, bare } in panes {
                 let whole = cut(*r, 1.0, self.w, self.h, 1.0);
@@ -405,7 +406,7 @@ unsafe impl Send for Worker {}
 
 impl Worker {
     fn run(mut self, rx: Receiver<Tx>) {
-        let (mut panes, mut theme): Tx = (vec![], (true, Color::WHITE, false));
+        let (mut panes, mut theme): Tx = (vec![], (true, Color::WHITE, false, 1.0));
         let (mut shown, mut missed, mut settling) = (Instant::now(), false, false);
         let mut again = Instant::now();
         // How far round the rainbow is, 0–1. It stops where it is.
@@ -588,7 +589,7 @@ mod tests {
             d.CreateTexture2D(&read, None, Some(&mut t)).unwrap();
             let t = t.unwrap();
             let shot = |turn: f32, glow: f32, early: bool| {
-                lens.draw(&target(&d, &out).unwrap(), &[Place { glow: (120.0, 92.0, glow), ..Place::new(rect(40.0, 60.0, 340.0, 64.0), 32.0, false) }, Place::new(rect(420.0, 60.0, 180.0, 46.0), 23.0, true)], (true, Color { r: 0.455, g: 0.706, b: 1.0, a: 1.0 }, early), turn);
+                lens.draw(&target(&d, &out).unwrap(), &[Place { glow: (120.0, 92.0, glow), ..Place::new(rect(40.0, 60.0, 340.0, 64.0), 32.0, false) }, Place::new(rect(420.0, 60.0, 180.0, 46.0), 23.0, true)], (true, Color { r: 0.455, g: 0.706, b: 1.0, a: 1.0 }, early, 1.0), turn);
                 lens.ctx.CopyResource(&t, &out);
                 let mut m = D3D11_MAPPED_SUBRESOURCE::default();
                 lens.ctx.Map(&t, 0, D3D11_MAP_READ, 0, Some(&mut m)).unwrap();

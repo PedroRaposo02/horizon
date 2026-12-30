@@ -1407,7 +1407,8 @@ impl App {
         os::lock::colour(&accent.hex());
         os::lock::plan(&self.st.lock_plan());
         self.gfx.shared.halo.set(dark && sys.transparency && cfg.look.glass == Glass::Liquid && cfg.look.liquid == LiquidStyle::Clear);
-        let pal = Palette::new(dark, accent, cfg.look.tint);
+        cfg.look.wear();
+        let pal = cfg.look.skin.dye(Palette::new(dark, accent, cfg.look.tint));
         if std::mem::replace(&mut self.st.pal, pal) != pal && winrust_tasks::is_open() {
             self.dress_tasks();
         }

@@ -859,7 +859,7 @@ impl Overlay {
         let above = [&self.pop, &self.sheet, &self.cargo].into_iter().flatten().chain(self.beads.iter().map(|b| &b.1));
         let desk = self.desk.iter().chain(&self.nook).chain(&self.own).chain(&self.parting).filter(|d| !d.covered).map(|d| d.surface.glass.pane());
         // A tip is one plain colour and needs no glass.
-        l.panes(first.filter(|s| !matches!(s.what, What::Tip(_))).map(|s| s.glass.pane()).chain(bar).chain(above.map(|s| s.glass.pane())).chain(desk).collect(), (st.pal.dark, st.pal.accent, st.cfg.look.liquid == LiquidStyle::Early));
+        l.panes(first.filter(|s| !matches!(s.what, What::Tip(_))).map(|s| s.glass.pane()).chain(bar).chain(above.map(|s| s.glass.pane())).chain(desk).collect(), (st.pal.dark, st.pal.accent, st.cfg.look.liquid == LiquidStyle::Early, st.cfg.look.bend));
     }
 
     /// The picture of a carried window, if any of it is on this screen.

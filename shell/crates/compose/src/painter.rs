@@ -319,13 +319,13 @@ impl<'a> Painter<'a> {
         if col.a <= 0.0 || a.w <= 0.0 || a.h <= 0.0 || !self.sees(a) {
             return;
         }
-        let q = radius.min(a.w / 2.0).min(a.h / 2.0);
+        let q = smooth_shapes::skin::round(radius.min(a.w / 2.0).min(a.h / 2.0));
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b) }
         }
     }
     pub fn fill_gradient(&self, a: Rect, radius: f32, stops: &[(f32, Color)], horizontal: bool) {
-        let q = radius.min(a.w / 2.0).min(a.h / 2.0);
+        let q = smooth_shapes::skin::round(radius.min(a.w / 2.0).min(a.h / 2.0));
         let end = if horizontal { (a.right(), a.y) } else { (a.x, a.bottom()) };
         if let Some(b) = self.gradient(stops, (a.x, a.y), end) {
             unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b) }
@@ -333,7 +333,7 @@ impl<'a> Painter<'a> {
     }
     pub fn stroke(&self, a: Rect, radius: f32, width: f32, col: Color) {
         let a = a.inset(width / 2.0, width / 2.0);
-        let q = (radius - width / 2.0).max(0.0).min(a.w / 2.0).min(a.h / 2.0);
+        let q = smooth_shapes::skin::round((radius - width / 2.0).max(0.0).min(a.w / 2.0).min(a.h / 2.0));
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b, width, None) }
         }
@@ -435,6 +435,22 @@ impl<'a> Painter<'a> {
         self.arc(x, y, 11.0 * u, 1.3 * u, 0.0, 1.0, Color::WHITE.alpha(0.5 * there));
     }
     #[allow(clippy::too_many_arguments)]
+    /// An ellipse that is turned by `tilt`.
+    pub fn orbit(&self, (x, y): (f32, f32), (rx, ry): (f32, f32), tilt: f32, width: f32, col: Color) {
+        let ((s, c), n) = (tilt.sin_cos(), 72);
+        let at = |i: i32| {
+            let (v, u) = (i as f32 / n as f32 * std::f32::consts::TAU).sin_cos();
+            v2(x + rx * u * c - ry * v * s, y + rx * u * s + ry * v * c)
+        };
+        let g = self.path(|p| unsafe {
+            p.BeginFigure(at(0), D2D1_FIGURE_BEGIN_HOLLOW);
+            (1..n).for_each(|i| p.AddLine(at(i)));
+            p.EndFigure(D2D1_FIGURE_END_CLOSED);
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe { self.dc.DrawGeometry(&g, &b, width, None) }
+        }
+    }
     pub fn ring(&self, x: f32, y: f32, radius: f32, width: f32, value: f32, col: Color, track: Color) {
         self.arc(x, y, radius, width, 0.0, 1.0, track);
         self.arc(x, y, radius, width, 0.0, value.clamp(0.0, 1.0), col);
@@ -590,6 +606,7 @@ impl<'a> Painter<'a> {
         if !self.sees(a) {
             return;
         }
+        let radius = smooth_shapes::skin::round(radius);
         let Some(img) = self.upload(b) else { return };
         let k = (a.w / b.w as f32).max(a.h / b.h as f32);
         let (w, h) = (b.w as f32 * k, b.h as f32 * k);

@@ -708,6 +708,14 @@ fn look_rows(l: &mut List) {
         l.section(tr("Wallpapers"));
         open(l);
     }
+    l.section(tr("Look"));
+    let skin = |name, s: Skin| (name, cfg.look.skin == s, Rc::new(move |c: &mut Config| s.put_on(&mut c.look)) as Change);
+    l.pick(tr("Look"), tr("Changes the corners, the edges, the tint and the letters together"), &[skin(tr("Orbit"), Skin::Orbit), skin(tr("Cockpit"), Skin::Cockpit), skin(tr("Eclipse"), Skin::Eclipse)]);
+    if let Some(q) = l.row(tr("Corners"), tr("From square to round"), 230.0) {
+        let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
+        l.ui.slider(r, cfg.look.corners, None, tr("Corners"), Slide::Corners);
+    }
+    l.pick(tr("Edges"), tr("What is drawn around the glass"), picks!(cfg.look.edge, look.edge; tr("None") => smooth_core::config::Edge::None, tr("Thin line") => smooth_core::config::Edge::Line, tr("Glow") => smooth_core::config::Edge::Glow));
     l.section(tr("Colours"));
     let theme = |pic, name, t: Theme| Tile { pic: Pic::Shown(pic), name, sub: "", on: cfg.look.theme == t, act: Act::Set(Rc::new(move |c| c.look.theme = t)) };
     l.tiles(tr("Theme"), true, vec![theme("dark", tr("Dark"), Theme::Dark), theme("light", tr("Light"), Theme::Light), theme("auto", tr("Like Windows"), Theme::Auto)]);
@@ -725,6 +733,12 @@ fn look_rows(l: &mut List) {
     );
     if cfg.look.glass == Glass::Liquid {
         l.pick(tr("Kind of liquid glass"), tr("The one of now is clearer and shines; the one of before is more tinted"), picks!(cfg.look.liquid, look.liquid; tr("The one of now") => LiquidStyle::Clear, tr("The one of before") => LiquidStyle::Early));
+    }
+    if cfg.look.glass == Glass::Liquid && cfg.look.liquid == LiquidStyle::Clear {
+        if let Some(q) = l.row(tr("Refraction"), tr("How strongly the glass bends what is behind it"), 230.0) {
+            let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
+            l.ui.slider(r, cfg.look.bend / smooth_core::skin::BEND_MOST, None, tr("Refraction"), Slide::Bend);
+        }
     }
     if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 230.0) {
         let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);

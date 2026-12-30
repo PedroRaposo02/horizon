@@ -22,6 +22,8 @@ cbuffer Params : register(b0) {
     // The point that is pressed, from the corner of the glass, how brightly it is lit, and how much is
     // still missing until this is glass.
     float4 glow;
+    // How strongly it bends, 1 as it was made; the rest is free.
+    float4 more;
 };
 
 struct VSOut {
@@ -79,7 +81,7 @@ float4 ps_glass(VSOut i) : SV_TARGET {
     float2 n = len > 1e-4 ? g / len : float2(0.0, 1.0);
     float x = saturate(-d / deep);
     float bend = 1.0 - sqrt((2.0 - x) * x);
-    float2 way = n * bend * min(half_side * 2.4, 56.0 * scale);
+    float2 way = n * bend * min(half_side * 2.4, 56.0 * scale) * more.x;
     float2 q = p - way;
     // Every colour bends a little differently.
     float2 prism = way * 0.06;

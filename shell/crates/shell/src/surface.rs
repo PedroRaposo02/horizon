@@ -1012,6 +1012,9 @@ impl Surface {
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
         self.glass.style(style, &ground(cx, &self.what))?;
         self.glass.shade(cx.st.cfg.look.shadow)?;
+        // Another look has other corners.
+        self.glass.as_card(views::depth(&self.what, self.rect) * cx.scale, views::radius(&self.what, self.rect).min(self.rect.h / 2.0) * cx.scale)?;
+        self.glass.move_to(self.shape(cx, self.rect), None)?;
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);
         }

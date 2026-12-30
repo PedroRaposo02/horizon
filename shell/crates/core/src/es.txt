@@ -1059,3 +1059,17 @@ You see it for a moment in the island with the music. The keys and the sound are
 It appears in the island. = Aparece en la isla.
 They also appear in the island with the music, and a press opens them. Windows goes on showing its own in the corner, unless you turn them off in its settings. = También aparecen en la isla de la música, y con un clic los abres. Windows sigue mostrando los suyos en la esquina, a menos que los apagues en su configuración.
 They appear in the island. = Aparecen en la isla.
+Look = Aspecto
+Orbit = Órbita
+Cockpit = Cabina
+Eclipse = Eclipse
+Changes the corners, the edges, the tint and the letters together = Cambia a la vez las esquinas, los bordes, el tinte y las letras
+Corners = Esquinas
+From square to round = De cuadradas a redondas
+Edges = Bordes
+What is drawn around the glass = Lo que se dibuja alrededor del vidrio
+Thin line = Línea fina
+Glow = Resplandor
+Refraction = Refracción
+How strongly the glass bends what is behind it = Cuánto dobla el vidrio lo que hay detrás
+Volume of each app = Volumen de cada aplicación

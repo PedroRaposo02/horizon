@@ -1077,3 +1077,17 @@ You see it for a moment in the island with the music. The keys and the sound are
 It appears in the island. = Il apparaît dans l’îlot.
 They also appear in the island with the music, and a press opens them. Windows goes on showing its own in the corner, unless you turn them off in its settings. = Elles apparaissent aussi dans l’îlot de la musique, et un clic les ouvre. Windows continue d’afficher les siennes dans le coin, sauf si vous les désactivez dans ses paramètres.
 They appear in the island. = Elles apparaissent dans l’îlot.
+Look = Apparence
+Orbit = Orbite
+Cockpit = Cockpit
+Eclipse = Éclipse
+Changes the corners, the edges, the tint and the letters together = Change à la fois les coins, les bords, la teinte et les lettres
+Corners = Coins
+From square to round = De carrés à ronds
+Edges = Bords
+What is drawn around the glass = Ce qui est dessiné autour du verre
+Thin line = Ligne fine
+Glow = Lueur
+Refraction = Réfraction
+How strongly the glass bends what is behind it = À quel point le verre déforme ce qui est derrière
+Volume of each app = Volume de chaque application
