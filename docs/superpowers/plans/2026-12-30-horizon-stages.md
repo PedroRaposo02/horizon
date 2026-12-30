@@ -87,6 +87,7 @@ Not decided yet how. The design has the two ways.
 - [ ] Mixing in OKLCH, the shorter way around, with a test that it does not go grey between two colours.
 - [ ] A new change in the middle of one starts from what is on the screen.
 - [ ] Nothing runs once it has arrived. With animations off it jumps.
+- [ ] The keyboard goes along (see "The keyboard" in the design), in a new file in `platform`: a few steps at most for each change, never saved in it, put back at the end, and nothing breaks when it is unplugged.
 
 **Done when** going from Ember to Abyss looks smooth to Pedro and the idle numbers of stage 0 have not moved.
 

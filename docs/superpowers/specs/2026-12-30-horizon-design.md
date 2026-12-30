@@ -109,7 +109,9 @@ Watch the folder with a notification from Windows, not by looking again and agai
 
 Reported in stage 0, with `liquid`: Settings glitches with another window in front of it and the wallpaper behind, and is too transparent to read at 0.3. Likely cause, read from the code and not yet proven: `compose/src/liquid.rs` takes the picture of the whole screen without our own windows, so what lies in front of Settings is bent into its glass as well. Also, changes right under the glass are drawn at most every 80 ms (`ECHO`), slower than a wallpaper at 30 fps.
 
-Proposed: `liquid` for the bar and the music, which look good to him. Settings and other windows that lie among his own get `live` and a more solid tint, whatever the rest uses.
+With `live` at 0.5 he saw no glitch, but no glass either, so that proves nothing about the cause.
+
+Decided by Pedro: `liquid` everywhere, toned down, and without the white outline. So the glitch has to be repaired in the liquid glass itself. To try: where another window lies over Settings, the glass there keeps its last picture instead of taking in that window.
 
 Seen in stage 0: with "Transparency effects" off in Windows every kind is one solid colour (`App::solid` in `shell/src/app.rs`). `live` at 0.6 did not look like glass to him over Ember; probably because blurred black under a dark tint is only dark.
 
@@ -159,6 +161,16 @@ Vitral has none. It lists, moves and activates windows (`platform/src/wins.rs`),
 | Our own in the fork | One program, gaps and motion from `theme.toml` | Large: every program's windows behave differently. Harder to merge |
 
 Horizon would be the only bar, which the earlier try did not have. Try it first, and only build our own if that falls short.
+
+### The keyboard
+
+His keyboard, a Keychron V3 (USB 3434:0331, QMK), takes the wallpaper's colour. No new firmware: it answers to VIA's protocol, version 13, over HID (usage page FF60, usage 61, 32 bytes). Read from it on 30 December 2026:
+
+- `08 03 04` reads and `07 03 04 hue saturation` sets the colour of the RGB matrix (channel 3); 1 is brightness, 2 the effect, 3 the speed. It was at hue 0, saturation 255, brightness 255, effect 1.
+- `09` would save it in the keyboard. Horizon never sends that: it would wear the memory, and without it his own setting is back after unplugging.
+- LEDs look paler than a screen, so the saturation has to be raised.
+
+A setting, off unless switched on. Horizon remembers what was there and puts it back when it ends. VIA itself may be open at the same time.
 
 ### Black hole touches
 
