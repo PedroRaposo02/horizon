@@ -13,6 +13,8 @@ Pedro saw a black hole simulation and wants his Windows to feel like that: riced
 - Changing the wallpaper changes the colours of the whole UI.
 - The clean, opaque glass look of Vitral's screenshots.
 - Built with Claude Code from these files.
+- It has to work on several displays. He has two.
+- He would love tiling with the feel of Hyprland. How is still open, see "Tiling".
 
 ## Goals
 
@@ -20,10 +22,11 @@ Pedro saw a black hole simulation and wants his Windows to feel like that: riced
 2. Changing the look takes one text file and no build.
 3. Upstream's updates can still be merged.
 4. Idle desktop: wallpaper and shell together under about 15% of the GTX 1650 Ti, and nearly nothing in a full-screen game. The number is a target, not a measurement.
+5. Everything holds on every display: each stage is tried on both, also with one unplugged and plugged in again.
 
 ## Not now
 
-Tiling windows, a lock screen, publishing the fork, other computers. **It has failed if** it is heavy, if it breaks games, or if he stops changing it because that is too much work.
+A lock screen, publishing the fork, other computers. **It has failed if** it is heavy, if it breaks games, or if he stops changing it because that is too much work.
 
 ## What exists already
 
@@ -99,6 +102,29 @@ Watch the folder with a notification from Windows, not by looking again and agai
 ### Which glass
 
 `live` is frosted and blurred by Windows, the closest to the opaque look he asked for. Start with it at 0.6. The clear liquid kind redraws whenever something near it moves, which over a moving wallpaper is always. `wallpaper` uses one blurred still picture: the cheapest, but the glass does not move. Measure all three on his PC before settling.
+
+### Several displays
+
+What the code does today (read, not yet tried on his PC):
+
+- A bar on each screen (`bar.all_screens`, on by default), with all apps or only its own (`bar.apps_on`).
+- The picker plays the same wallpaper on every place Wallpaper Engine draws on (`wallpaper::play`).
+- One colour for everything, read from the main screen (`jobs::wallpaper`). `walls::selected` only gives the file of the first place.
+
+So with a different wallpaper on each display, both get the colours of one. First version: one theme, from the main display's wallpaper. Colours for each display would mean a palette for each surface: only if he misses it.
+
+GPU numbers are measured with both displays on.
+
+### Tiling
+
+Vitral has none. It lists, moves and activates windows (`platform/src/wins.rs`), which is not a tiling engine.
+
+| | For | Against |
+|---|---|---|
+| **A tiling program beside Horizon (proposed)**: GlazeWM or komorebi | Exists, handles the odd windows, no code to maintain | A second program; keys and bar space must not clash; his earlier try with Komorebi and YASB ended as a mess |
+| Our own in the fork | One program, gaps and motion from `theme.toml` | Large: every program's windows behave differently. Harder to merge |
+
+Horizon would be the only bar, which the earlier try did not have. Try it first, and only build our own if that falls short.
 
 ### Black hole touches
 

@@ -2,17 +2,20 @@
 
 Each stage works alone and ends with Pedro trying it. Before a stage with code, read the files it names, write a short detailed plan (superpowers:writing-plans if it is there) and show it to him. Say so if the code is not as described here.
 
+Pedro has two displays. Every stage is tried on both before it is done.
+
 ## Stage 0: it runs, with nothing changed
 
 No code. This tells us whether the wallpapers are light enough and whether we like the shell.
 
-- [ ] `git remote -v`: `origin` is his fork, `upstream` is 1iFabi/vitral. On the branch `horizon`.
-- [ ] Rust and the MSVC build tools are there. If not, say what to install and wait.
+- [x] `git remote -v`: `origin` is his fork, `upstream` is 1iFabi/vitral. On the branch `horizon`.
+- [x] Rust and the MSVC build tools are there. If not, say what to install and wait.
 - [ ] Tests and the `fast` build pass, before any change. Note failures that were there already.
 - [ ] `wallpapers\install.ps1`. All six show in Wallpaper Engine.
 - [ ] With each playing: GPU use in Task Manager on the empty desktop, at 30 fps and Quality "Balanced". Write the numbers below.
 - [ ] Wallpaper Engine's performance settings: pause for full-screen programs.
 - [ ] Vitral with `--home C:\horizon-dev --try`: Win + Shift + F takes no keys in this mode, so open the picker in Settings. Choosing a wallpaper in Wallpaper Engine itself does not change the colours in this mode either: `keep` is not running. Choose each of the six. The UI changes colour.
+- [ ] Both displays: a bar on each, the wallpaper on each, panels open on the display where he clicks. Note what is wrong.
 - [ ] GPU use with the glass kinds `live`, `wallpaper` and `liquid`.
 
 **Done when** Pedro has seen it and the numbers are here:
@@ -36,6 +39,7 @@ If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of 
 - [ ] `vitral.json` read in `core`, in a new file, with tests: right, missing, broken, only `accent`, bad colour, very large file.
 - [ ] `walls::Live` knows its theme, so that the picker (`fan.rs`, `take`) sends the exact colour at once.
 - [ ] The reading of the screen (`jobs::wallpaper`) uses the theme of the project that Wallpaper Engine shows now, and only guesses without one. `platform/src/wallpaper.rs` already knows which project that is (`engine_set`).
+- [ ] Two displays with different wallpapers: the main display's decides, whichever Wallpaper Engine lists first. With a test.
 - [ ] It also holds after a change made in Wallpaper Engine itself and after a restart.
 - [ ] `second` and `surface` reach the palette. Without them everything looks as before: a test compares `Palette::new` before and after.
 - [ ] A colour fixed in Settings still wins.
@@ -69,7 +73,18 @@ If the wallpaper alone is over 15%: Quality "Light" first, then fewer sheets of 
 
 If it is the disk that follows music or load: Wallpaper Engine can be told a setting from the command line (`-control applyProperties`, https://help.wallpaperengine.io/en/functionality/cli.html). That starts a process each time, so only on real changes, every few seconds at most.
 
-## Stage 6: every day
+## Stage 6: tiling
+
+Not decided yet how. The design has the two ways.
+
+- [ ] Pedro chooses which tiling program to try. Nothing is installed without his yes.
+- [ ] It runs beside Horizon on both displays: the bar keeps its space, no key is taken twice, games and full screen are left alone.
+- [ ] Gaps that fit the islands, and how windows move, to his taste.
+- [ ] After some days: keep it, or write a design for our own.
+
+**Done when** he has used it for some days and decided.
+
+## Stage 7: every day
 
 - [ ] The release build, installed with his yes, starting with Windows if he wants that.
 - [ ] A day of normal use and one game. Fix what annoys him before anything new.
