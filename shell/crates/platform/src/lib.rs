@@ -8,6 +8,7 @@ pub mod apps;
 mod arke;
 pub mod audio;
 pub mod clipboard;
+pub mod covers;
 mod curtain;
 pub mod desk;
 pub mod desktop;

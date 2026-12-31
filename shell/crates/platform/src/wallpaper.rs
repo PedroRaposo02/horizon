@@ -301,7 +301,7 @@ fn save_still(to: &std::path::Path, p: &Pixels) -> Result<()> {
     Ok(())
 }
 /// How different two pictures are, 0 to 255.
-fn far(a: &Pixels, b: &Pixels) -> u32 {
+pub(crate) fn far(a: &Pixels, b: &Pixels) -> u32 {
     let (a, b) = (a.shrink(64, 36), b.shrink(64, 36));
     a.bgra.iter().zip(&b.bgra).map(|(a, b)| a.abs_diff(*b) as u32).sum::<u32>() / a.bgra.len().max(1) as u32
 }
@@ -352,6 +352,8 @@ fn rest() -> u32 {
     }
     pid
 }
+/// The other displays may come this much later than the main one.
+const PATIENCE: Duration = Duration::from_millis(1500);
 /// How long Windows takes to fade from one picture to the next.
 const FADE: Duration = Duration::from_millis(1200);
 
@@ -400,6 +402,8 @@ pub fn take(path: &str, set: impl FnOnce(bool)) -> bool {
 }
 /// Let Wallpaper Engine show this one, and remember what was there. Returns when it can be seen.
 pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
+    let began = std::time::Instant::now();
+    let step = |what: &str| eprintln!("wallpaper: {what} after {} ms", began.elapsed().as_millis());
     let (at, shows) = engine_set();
     let (file, opens) = crate::across::opens(file, &at);
     let file = file.as_str();
@@ -418,7 +422,15 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
     Turn { before, rests: 0 }.write();
     let (w, h) = main_screen();
     let view = || unsafe { crate::lock::shot_of(0, 0, w, h, false) }.ok();
-    let first = view();
+    let covers = crate::covers::Covers::of(file);
+    let first = if covers.is_none() { view() } else { None };
+    let sides = crate::across::sides(file);
+    let tell_sides = || {
+        for (at, side) in &sides {
+            tell_engine(&format!("applyProperties -properties RAW~({{\"display\":\"{side}\"}})~END -monitor {at}"));
+        }
+    };
+    step("ready to ask");
     let open = || {
         if opens.is_empty() {
             tell_engine(&format!("openWallpaper -file \"{file}\""));
@@ -426,7 +438,9 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
         for (a, file) in &opens {
             tell_engine(&format!("openWallpaper -file \"{file}\" -location {a}"));
         }
+        step("asked");
         let mut plays = false;
+        let mut main = None;
         for i in 0..50 {
             std::thread::sleep(Duration::from_millis(80));
             // It does not say when its first picture is there. Two that look the same are waited for a little longer.
@@ -436,6 +450,26 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
                 if i >= 6 && !plays {
                     plays = true;
                     tell_engine("play");
+                    step("playing");
+                    // At once, or a page reads the pictures of the wrong display first.
+                    tell_sides();
+                }
+                if let Some(c) = &covers {
+                    if plays && c.there() {
+                        return true;
+                    }
+                    // Where a game or a film is, the page may rest and never come.
+                    if plays && main.is_none() && c.main() {
+                        main = Some(std::time::Instant::now());
+                        step("to be seen on the main display");
+                    }
+                    if main.is_some_and(|t| t.elapsed() > PATIENCE) {
+                        return true;
+                    }
+                    if i == 24 {
+                        tell_sides();
+                    }
+                    continue;
                 }
                 // A page is black until it has read everything. The picture of it stays in front as long.
                 if plays && first.as_ref().zip(view()).is_some_and(|(a, b)| far(a, &b) > 8 && !dark(&b.shrink(64, 36))) {
@@ -446,24 +480,30 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
                 }
             }
         }
+        if let Some(c) = &covers {
+            return main.is_some() || c.changed();
+        }
         // One that is dark by itself.
         first.as_ref().zip(view()).is_some_and(|(a, b)| far(a, &b) > 8)
     };
     let fresh = engine().is_none();
     // It may have noted the new one and still show the old one. After a rest its windows are new ones.
-    if !open() && !fresh {
+    let mut there = open();
+    if !there && !fresh {
+        step("not there, so once more");
         rest();
-        open();
+        there = open();
     }
+    step(if there { "to be seen" } else { "no longer waited for" });
     if engine().is_none() {
         eprintln!("wallpaper: Wallpaper Engine shows nothing");
         was.write();
         return false;
     }
-    for (at, side) in crate::across::sides(file) {
-        tell_engine(&format!("applyProperties -properties RAW~({{\"display\":\"{side}\"}})~END -monitor {at}"));
+    if covers.is_none() || !there {
+        tell_sides();
+        std::thread::sleep(Duration::from_millis(350));
     }
-    std::thread::sleep(Duration::from_millis(350));
     set(true);
     // Windows shows the same behind it, on every screen.
     let still = still(file);

@@ -98,8 +98,8 @@ pub fn sides(project: &str) -> Vec<(String, &'static str)> {
         let (config, user) = crate::wallpaper::engine_config();
         let (names, displays) = displays()?;
         let places = span::places(&serde_json::from_str(config.trim_start_matches('\u{feff}')).ok()?, &user, &names)?;
-        let two = displays.len() == 2 && displays.iter().any(|d| d.x < 0);
-        let side = |x: i32| if !two { "single" } else if x < 0 { "left" } else { "main" };
+        let all: Vec<i32> = displays.iter().map(|d| d.x).collect();
+        let side = |x: i32| crate::covers::side(x, &all);
         Some(places.iter().zip(&displays).map(|(p, d)| (p.trim_start_matches("Monitor").to_string(), side(d.x))).collect())
     };
     find().unwrap_or_default()

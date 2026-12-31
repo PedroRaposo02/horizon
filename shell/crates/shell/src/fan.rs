@@ -9,7 +9,7 @@ use smooth_core::i18n::tr;
 use smooth_core::walls::{self, Live, Wall};
 use smooth_platform::image::{self, Pixels};
 use smooth_platform::util::{self, thread, Monitor};
-use smooth_platform::{scene, wallpaper, web};
+use smooth_platform::{covers, scene, wallpaper, web};
 use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -84,6 +84,8 @@ struct Item {
     accent: Option<Color>,
     small: Option<Pic>,
     full: Option<Pic>,
+    /// Its small and its whole picture on each of the other displays, if it has one of its own there.
+    parts: [Vec<Option<Pic>>; 2],
     /// The picture of now, if it moves; whether it is a film; and how far it has taken the place of the others.
     moving: Option<(Pic, bool)>,
     alive: f32,
@@ -100,7 +102,7 @@ struct Item {
 impl Item {
     fn new(from: From, tint: Color) -> Item {
         let (size, tint) = if let From::Net(w) = &from { (w.size, w.colour) } else { ((0, 0), tint) };
-        Item { from, tint, accent: None, small: None, full: None, moving: None, alive: 0.0, lives: false, seen: 0.0, sharp: 0.0, file: None, size, tags: None, failed: false }
+        Item { from, tint, accent: None, small: None, full: None, parts: Default::default(), moving: None, alive: 0.0, lives: false, seen: 0.0, sharp: 0.0, file: None, size, tags: None, failed: false }
     }
     fn sight(&self) -> Sight<'_> {
         let (still, alive, seen) = (self.full.as_ref().or(self.small.as_ref()), soft(self.alive), soft(self.seen));
@@ -111,6 +113,11 @@ impl Item {
             _ => {}
         }
         Sight { small: self.small.as_ref(), full: self.full.as_ref(), sharp: soft(self.sharp), seen: soft(self.seen) }
+    }
+    /// On this one of the other displays.
+    fn part(&self, display: usize) -> Option<Sight<'_>> {
+        let [small, full] = [0, 1].map(|n| self.parts[n].get(display).and_then(|p| p.as_ref()));
+        small.or(full).map(|_| Sight { small, full, sharp: soft(self.sharp), seen: soft(self.seen) })
     }
     fn name(&self) -> String {
         match &self.from {
@@ -182,6 +189,8 @@ enum News {
     Found(u32, Vec<From>, bool),
     Small(String, Pic, [Color; 2], (u32, u32)),
     Full(String, Pic, Option<Vec<u8>>),
+    /// What the other displays show of it, small or whole.
+    Parts(String, bool, Vec<Option<Pic>>),
     Tags(String, Vec<String>),
     Failed(String, Part),
     /// The desktop has the picture, or cannot have it.
@@ -234,6 +243,11 @@ fn fetch(j: &Job, m: &Monitor, load: &Loader) -> Result<News> {
         (Part::Tags, From::Net(w)) => web::get(&walls::details(&w.id)).map(|t| News::Tags(key, walls::tags(&t))),
         (Part::Tags, From::File(p)) => web::get(&walls::details(&walls::id_of(p).unwrap_or_default())).map(|t| News::Tags(key, walls::tags(&t))),
         (Part::Small, From::Net(w)) => small(image::decode(&web::fetch(&w.small, 4 << 20, |_| {})?, 0)?, w.size),
+        (Part::Small, From::Live(l)) if covers::cover(&l.project, m.x).is_some() => {
+            let p = image::load(&covers::cover(&l.project, m.x).unwrap_or_default(), 640)?;
+            let known = image::load(&l.picture, 640)?;
+            Ok(News::Small(key.clone(), up(&p)?, [colour(&known), crate::jobs::accent(&known.shrink(320, 180))], (p.w, p.h)))
+        }
         (Part::Small, From::File(_) | From::Live(_)) => {
             let p = image::load(if let From::Live(l) = &j.from { &l.picture } else { &key }, 640)?;
             let size = (p.w, p.h);
@@ -249,12 +263,28 @@ fn fetch(j: &Job, m: &Monitor, load: &Loader) -> Result<News> {
             let k = if j.size.0 == 0 { 1.0 } else { let k = (screen.0 as f32 / j.size.0 as f32).max(screen.1 as f32 / j.size.1 as f32); j.size.0.max(j.size.1) as f32 * k / screen.0.max(screen.1) as f32 };
             Ok(News::Full(key, up(&image::load(p, (screen.0.max(screen.1) as f32 * k) as u32)?)?, None))
         }
+        (Part::Full, From::Live(l)) if covers::cover(&l.project, m.x).is_some() => Ok(News::Full(key, up(&image::load(&covers::cover(&l.project, m.x).unwrap_or_default(), 0)?)?, None)),
         (Part::Full, From::Live(l)) => Ok(News::Full(key, up(&scene::live(l, screen.0.max(screen.1))?)?, None)),
         (Part::Full, From::Now) => Ok(News::Full(key, up(&wallpaper::seen(m.x, m.y, m.w, m.h, true)?)?, None)),
         _ => Err(E_INVALIDARG.into()),
     }
 }
-fn work(s: Shared, post: Post, m: Monitor, load: Loader) {
+/// Before the one for home, so that all displays have theirs when it is chosen.
+fn parts(j: &Job, others: &[Monitor], load: &Loader) -> Option<News> {
+    let From::Live(l) = &j.from else { return None };
+    let whole = match j.part {
+        Part::Small => false,
+        Part::Full => true,
+        Part::Tags => return None,
+    };
+    let one = |m: &Monitor| {
+        let p = image::load(&covers::cover(&l.project, m.x)?, if whole { 0 } else { 640 }).ok()?;
+        load.load(p.w, p.h, &p.bgra).ok()
+    };
+    let all: Vec<_> = others.iter().map(one).collect();
+    all.iter().any(|p| p.is_some()).then(|| News::Parts(j.from.key(), whole, all))
+}
+fn work(s: Shared, post: Post, m: Monitor, others: Vec<Monitor>, load: Loader) {
     loop {
         let job = {
             let mut o = s.0.lock().unwrap();
@@ -268,6 +298,9 @@ fn work(s: Shared, post: Post, m: Monitor, load: Loader) {
                 }
             }
         };
+        if let Some(n) = parts(&job, &others, &load) {
+            post.send(n);
+        }
         let news = fetch(&job, &m, &load).unwrap_or_else(|e| {
             eprintln!("walls: {}: {e}", job.from.key());
             News::Failed(job.from.key(), job.part.clone())
@@ -606,6 +639,11 @@ impl Chooser {
                     }
                 }
             }
+            News::Parts(k, whole, all) => {
+                if let Some(i) = find(&mut self.items, &k) {
+                    self.items[i].parts[whole as usize] = all;
+                }
+            }
             News::Tags(k, t) => {
                 if let Some(i) = find(&mut self.items, &k) {
                     self.items[i].tags = Some(t);
@@ -656,9 +694,11 @@ impl Chooser {
             let it = &mut self.items[*i];
             if far(*i) > NEAR + 1 && it.full.is_some() && it.small.is_some() {
                 (it.full, it.file, it.sharp) = (None, None, 0.0);
+                it.parts[1].clear();
             }
             if far(*i) > FAR {
                 (it.small, it.seen) = (None, 0.0);
+                it.parts[0].clear();
             } else if it.small.is_none() && !it.failed && it.from != From::Later {
                 want(it, Part::Small, false);
             }
@@ -766,7 +806,8 @@ impl Chooser {
             _ => m.name(),
         };
         let key = if self.wanted || self.trouble || matches!(m.from, From::Now | From::Later) { "" } else { "Enter ↵" };
-        let now = self.fan.panes().iter().filter_map(|p| self.fan.item(p.at)).position(|i| self.items[i].from == From::Now);
+        let shown: Vec<usize> = self.fan.panes().iter().filter_map(|p| self.fan.item(p.at)).collect();
+        let now = shown.iter().position(|i| self.items[*i].from == From::Now);
         let panes = self.fan.panes().into_iter().filter_map(|p| {
             let i = &self.items[self.fan.item(p.at)?];
             Some(Pane { from: p.from, to: p.to, light: p.light, front: p.front, tint: i.tint, sight: i.sight() })
@@ -796,7 +837,7 @@ impl Chooser {
             ],
         };
         stage.draw(&scene)?;
-        desk.draw(&mut scene, now)
+        desk.draw(&mut scene, now, |d, pane| pane.map_or(m, |p| &self.items[shown[p]]).part(d))
     }
     /// The picture in the middle goes to the desktop, while it runs over the panes.
     fn take(&mut self) {
@@ -808,13 +849,17 @@ impl Chooser {
         }
         let (from, file) = (self.items[i].from.clone(), self.items[i].file.take());
         let (post, all) = (self.post.clone(), std::iter::once(&self.m).chain(&self.others).cloned().collect::<Vec<_>>());
-        thread("take wall", move || {
+        let icons = post.clone();
+        // Beside the change itself, which would wait for them.
+        thread("walls icons", move || {
             for (i, m) in all.iter().enumerate() {
                 match wallpaper::icons(m.x, m.y, m.w, m.h) {
-                    Ok(p) => post.send(News::Icons(i, p)),
+                    Ok(p) => icons.send(News::Icons(i, p)),
                     Err(e) => eprintln!("walls: no icons: {e}"),
                 }
             }
+        });
+        thread("take wall", move || {
             let path = match from {
                 From::Live(l) => return post.send(News::Took(wallpaper::play(&wallpaper::calm(&l.project), tell))),
                 From::File(p) => Some(p),
@@ -937,8 +982,8 @@ pub fn run(args: &[String]) -> Result<()> {
         c.show = Some(Show::new(stage.loader(), (m.w as u32, m.h as u32), move || post.nudge()));
     }
     for n in 0..4 {
-        let (o, p, m, l) = (c.orders.clone(), post.clone(), m.clone(), stage.loader());
-        thread(&format!("walls {n}"), move || work(o, p, m, l));
+        let (o, p, m, others, l) = (c.orders.clone(), post.clone(), m.clone(), c.others.clone(), stage.loader());
+        thread(&format!("walls {n}"), move || work(o, p, m, others, l));
     }
     c.draw(&stage, &desk)?;
     win::region(input, &[(0, 0, m.w, m.h, 0)]);
@@ -1038,6 +1083,7 @@ fn play(c: &mut Chooser, stage: &Stage, desk: &mut Desk, rx: &Receiver<News>, on
 /// The picture is all there is to see. It goes under the windows as well, so that the bar and whatever is open come
 /// back softly, and stays there until Windows shows the same.
 fn settle(gfx: &Rc<Gfx>, all: &[(&Stage, &Monitor, isize)], rx: &Receiver<News>, mut took: Option<bool>) -> Result<()> {
+    let began = Instant::now();
     let mut under = vec![];
     for (stage, m, _) in all {
         let (below, spare) = win::pair(m.x, m.y, m.w, m.h, false)?;
@@ -1066,6 +1112,9 @@ fn settle(gfx: &Rc<Gfx>, all: &[(&Stage, &Monitor, isize)], rx: &Receiver<News>,
         pump(Some(Duration::from_millis(100)));
         took = rx.try_iter().find_map(|n| if let News::Took(ok) = n { Some(ok) } else { None });
     }
+    eprintln!("walls: the desktop has it {} ms after the picture filled the screen", began.elapsed().as_millis());
+    // Softly: what comes out from under it is the same picture, but it moves.
+    let gone = Duration::from_millis(400);
     for (a, u) in all.iter().zip(&under) {
         a.0.fade(&u.2, gone)?;
     }

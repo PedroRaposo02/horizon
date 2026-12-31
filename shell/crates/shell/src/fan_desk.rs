@@ -1,6 +1,6 @@
 //! The fan of wallpapers over all displays. It comes out of one of them, `home`, where everything is as with a single
 //! one. Each of the others has a window of its own that shows its part of the same fan, at the size it really has.
-use smooth_compose::fan::{Pic, Scene, Side, Stage, View};
+use smooth_compose::fan::{Pic, Scene, Side, Sight, Stage, View};
 use smooth_compose::Gfx;
 use smooth_core::desk::{self, Part, Way};
 use smooth_core::fan::HUB;
@@ -109,14 +109,17 @@ impl Desk {
     pub fn deaf(&self) {
         self.others.iter().for_each(|b| win::visible(b.input, false));
     }
-    /// The hub, the name and the signs are only at home. `now`: which pane is what the desktop shows.
-    pub fn draw<'a>(&'a self, s: &mut Scene<'a>, now: Option<usize>) -> Result<()> {
+    /// The hub, the name and the signs are only at home. `now`: which pane is what the desktop shows. `own`: what this
+    /// display shows of this pane, or of the picture that was chosen, if that is not the same as at home.
+    pub fn draw<'a>(&'a self, s: &mut Scene<'a>, now: Option<usize>, own: impl Fn(usize, Option<usize>) -> Option<Sight<'a>>) -> Result<()> {
         s.there = 0.0;
-        for b in &self.others {
-            if let (Some(i), Some(p)) = (now, &b.now) {
-                let sight = &mut s.panes[i].sight;
-                (sight.small, sight.full, sight.sharp, sight.seen) = (Some(p), Some(p), 1.0, 1.0);
+        let (home, flood) = (s.panes.iter().map(|p| p.sight).collect::<Vec<_>>(), s.flood);
+        for (d, b) in self.others.iter().enumerate() {
+            let there = b.now.as_ref().map(|p| Sight { small: Some(p), full: Some(p), sharp: 1.0, seen: 1.0 });
+            for (i, p) in s.panes.iter_mut().enumerate() {
+                p.sight = if now == Some(i) { there } else { own(d, Some(i)) }.unwrap_or(home[i]);
             }
+            s.flood = flood.map(|f| own(d, None).unwrap_or(f));
             b.stage.follow(s)?;
         }
         Ok(())
