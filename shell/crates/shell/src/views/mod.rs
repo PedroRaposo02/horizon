@@ -304,6 +304,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Settings(p) => settings::draw(ui, *p),
         What::Welcome(n) => welcome::draw(ui, *n),
     }
+    look::over(ui, w);
 }
 
 /// The scrolled part, if `draw` declared one. The area is as wide as the window onto it.
