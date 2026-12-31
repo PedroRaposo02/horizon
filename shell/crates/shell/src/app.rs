@@ -1632,6 +1632,7 @@ impl App {
         let on = crate::layout::reserves(&self.st) && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(crate::layout::strip(&self.st, s.m.id).filter(|_| on));
+            s.reserve_head(crate::layout::head(&self.st, s.m.id).filter(|_| self.frames.room && !self.run.trial));
         }
     }
 
@@ -1751,7 +1752,7 @@ impl App {
         self.reached.clear();
         let full = self.shown.window.as_ref().filter(|p| self.shown.full && matches!(p.what, What::Settings(_))).map(|p| p.monitor);
         let full = full.filter(|m| self.screen(*m).and_then(|s| s.own()).is_some_and(|h| !win::minimised(h)));
-        let wide: Vec<isize> = self.screens.iter().map(|s| s.m.id).filter(|m| full == Some(*m) || self.st.wins.iter().any(|w| w.monitor == *m && !w.minimized && wins::maximised(w.hwnd))).collect();
+        let wide: Vec<isize> = self.screens.iter().map(|s| s.m.id).filter(|m| full == Some(*m) || !(self.frames.room && crate::layout::head(&self.st, *m).is_some()) && self.st.wins.iter().any(|w| w.monitor == *m && !w.minimized && wins::maximised(w.hwnd))).collect();
         if wide != self.st.wide {
             self.st.wide = wide;
             self.dirty |= topic::VIEW;
@@ -2696,6 +2697,9 @@ impl App {
         }
         if was.tiling != now.tiling {
             self.side_by_side();
+        }
+        if was.bar != now.bar && self.frames.room {
+            self.reserve();
         }
         if was.widgets != now.widgets {
             self.sing();
