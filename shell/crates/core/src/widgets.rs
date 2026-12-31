@@ -90,7 +90,7 @@ pub fn off(project: &Value, scene: &Value) -> Vec<(String, Value)> {
 /// `wallpaper_engine\projects\myprojects`, the only place of ours that its window lists.
 pub fn preset(project: &Value, id: &str, off: &[(String, Value)]) -> String {
     let from = format!("../../../../workshop/content/431960/{id}");
-    let mut p = json!({"title": format!("{} · Vitral", project["title"].as_str().unwrap_or(id)), "dependency": from,
+    let mut p = json!({"title": format!("{} · Horizon", project["title"].as_str().unwrap_or(id)), "dependency": from,
         "preset": off.iter().cloned().collect::<serde_json::Map<_, _>>()});
     if let Some(small) = project["preview"].as_str().filter(|n| !n.contains(['/', '\\', ':'])) {
         p["preview"] = format!("../{from}/{small}").into();

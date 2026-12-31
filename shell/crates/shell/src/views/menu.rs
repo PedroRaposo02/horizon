@@ -146,14 +146,14 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Items {
                 let low = st.cfg.bar.below.contains(&x);
                 v.push(if low { i(g::UP, tr("Move to the top"), Act::Carry(x, false)) } else { i(g::DOWN, tr("Move to the bottom"), Act::Carry(x, true)) });
             }
-            v.push(i(g::SETTINGS, tr("Vitral settings"), Act::Open(What::Settings(page))));
+            v.push(i(g::SETTINGS, tr("Horizon settings"), Act::Open(What::Settings(page))));
             v
         }
         Menu::Power => {
             let ask = |s| Act::Open(What::Menu(Menu::Ask(s)));
             return (
                 vec![top(g::LOCK, tr("Lock"), Act::Session(Session::Lock)), top(g::MOON, tr("Sleep"), ask(Session::Sleep)), top(g::RESTART, tr("Restart"), ask(Session::Restart)), top(g::POWER, tr("Shut down"), ask(Session::ShutDown))],
-                vec![i(g::SIGN_OUT, tr("Sign out"), ask(Session::SignOut)), None, i(g::SETTINGS, tr("Vitral settings"), Act::Open(What::Settings(Page::General)))],
+                vec![i(g::SIGN_OUT, tr("Sign out"), ask(Session::SignOut)), None, i(g::SETTINGS, tr("Horizon settings"), Act::Open(What::Settings(Page::General)))],
             );
         }
         Menu::Desk(d) => return desk(st, *d),
@@ -304,7 +304,7 @@ fn desk(st: &State, d: Desk) -> Items {
             }
             head.push(top(g::PICTURE, tr("Background"), if st.cfg.general.fan { Act::Walls } else { Act::Url("ms-settings:personalization-background".into()) }));
             let mut v = layout();
-            v.extend([i(g::SPEED, tr("Task Manager"), Act::Tasks), i(g::SETTINGS, tr("Vitral settings"), Act::Open(What::Settings(Page::General))), None, to(g::MORE, tr("More options"), Desk::More)]);
+            v.extend([i(g::SPEED, tr("Task Manager"), Act::Tasks), i(g::SETTINGS, tr("Horizon settings"), Act::Open(What::Settings(Page::General))), None, to(g::MORE, tr("More options"), Desk::More)]);
             return (head, v);
         }
         Desk::More => {

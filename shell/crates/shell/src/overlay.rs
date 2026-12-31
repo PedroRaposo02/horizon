@@ -741,9 +741,9 @@ impl Overlay {
             None => {
                 let m = &self.m;
                 let name = match p.what {
-                    What::Welcome(_) if st.setup => smooth_core::i18n::tr("Vitral installer"),
+                    What::Welcome(_) if st.setup => smooth_core::i18n::tr("Horizon installer"),
                     What::Welcome(_) => smooth_core::APP,
-                    _ => smooth_core::i18n::tr("Vitral settings"),
+                    _ => smooth_core::i18n::tr("Horizon settings"),
                 };
                 let d = Desk::new(&cx, &self.style, (m.w as f32, m.h as f32), win::window(m.x, m.y, m.w, m.h, name)?, &p.what, r)?;
                 win::visible(d.input, true);

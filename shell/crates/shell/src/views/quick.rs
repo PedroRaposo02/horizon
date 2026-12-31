@@ -145,7 +145,7 @@ pub fn bead_name(b: Bead) -> &'static str {
         Bead::Shot => tr("Screenshot"),
         Bead::Picker => tr("Colour picker"),
         Bead::Access => tr("Accessibility"),
-        Bead::Settings => tr("Vitral settings"),
+        Bead::Settings => tr("Horizon settings"),
         Bead::Wifi => "Wi-Fi",
         Bead::Bluetooth => tr("Bluetooth"),
     }

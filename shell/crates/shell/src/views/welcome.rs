@@ -132,9 +132,7 @@ fn page(ui: &mut Ui, step: u8) {
         let mut a = rect(all.x + 52.0, all.y + 188.0, 420.0, 260.0);
         a.cut_top(110.0);
         let r = a.cut_top(66.0);
-        let w = ui.p.measure("Vitral ", 54.0, 700);
-        ui.text("Vitral ", r, 54.0, 700, Color::WHITE);
-        ui.text("Shell", rect(r.x + w, r.y, r.w - w, r.h), 54.0, 300, Color::WHITE);
+        ui.text("Horizon", r, 54.0, 700, Color::WHITE);
         ui.button(rect(all.right() - 182.0, all.bottom() - 76.0, 150.0, 44.0), None, tr("Let’s begin"), Kind::Primary, next(st, step));
         return;
     }
@@ -197,10 +195,10 @@ fn page(ui: &mut Ui, step: u8) {
     match step {
         1 => {
             title(ui, &mut a, tr("A new face for your Windows"));
-            say(ui, &mut a, tr("Vitral changes how Windows looks and is used: the bar with your apps, the search, the messages, the volume. Your files and programs are not touched."), c.text);
+            say(ui, &mut a, tr("Horizon changes how Windows looks and is used: the bar with your apps, the search, the messages, the volume. Your files and programs are not touched."), c.text);
             let had = if st.setup { crate::install::is_there() } else { st.cfg.general.welcomed };
             say(ui, &mut a, if had { tr("You have it already: your settings are kept.") } else { tr("You choose what changes, and nothing is installed until you say so at the end.") }, c.dim);
-            say(ui, &mut a, tr("You can go back: quit Vitral and your usual taskbar returns."), c.dim);
+            say(ui, &mut a, tr("You can go back: quit Horizon and your usual taskbar returns."), c.dim);
             if st.setup {
                 say(ui, &mut a, tr("What you see around this window is a preview, not the full version yet: it changes as you choose, so that you see how each thing looks. The Windows taskbar and keys stay as they are until you install. If you close this window, the preview goes."), c.text);
             }
@@ -213,13 +211,13 @@ fn page(ui: &mut Ui, step: u8) {
         }
         WHICH => {
             title(ui, &mut a, tr("What do you want to install?"));
-            say(ui, &mut a, tr("All of Vitral changes how Windows looks. If you like it as it is, take only the tools that are of use to you."), c.text);
-            say(ui, &mut a, tr("The tools show nothing on the screen: each one opens with its keys, and the rest of Vitral is not there."), c.dim);
+            say(ui, &mut a, tr("All of Horizon changes how Windows looks. If you like it as it is, take only the tools that are of use to you."), c.text);
+            say(ui, &mut a, tr("The tools show nothing on the screen: each one opens with its keys, and the rest of Horizon is not there."), c.dim);
             say(ui, &mut a, tr("It can be changed later by opening the installer again."), c.dim);
-            made(ui, a, tr("Rust is a language for programs that are fast and light. Vitral talks straight to Windows, with no browser inside: that is why everything opens at once and uses so little. At rest, all of Vitral uses 25 MB of memory; the bar, Start and search of Windows, 140 MB."));
+            made(ui, a, tr("Rust is a language for programs that are fast and light. Horizon talks straight to Windows, with no browser inside: that is why everything opens at once and uses so little. At rest, all of Horizon uses 25 MB of memory; the bar, Start and search of Windows, 140 MB."));
             let only = st.cfg.general.only;
             let which = |o: bool| set(move |c| c.only_tools(o));
-            halves(ui, right, [("taskbar", tr("All of Vitral"), tr("The bar, the search, the messages and the tools."), !only, which(false)), ("fan", tr("Only the tools"), tr("Windows stays as it is; you choose which ones."), only, which(true))]);
+            halves(ui, right, [("taskbar", tr("All of Horizon"), tr("The bar, the search, the messages and the tools."), !only, which(false)), ("fan", tr("Only the tools"), tr("Windows stays as it is; you choose which ones."), only, which(true))]);
         }
         2 => {
             title(ui, &mut a, tr("How should it look?"));
@@ -228,7 +226,7 @@ fn page(ui: &mut Ui, step: u8) {
             ui.text(tr("Colour of the details"), q.cut_top(22.0), 14.0, 600, c.text);
             let mut line = q.cut_top(36.0);
             super::settings::swatches(ui, line.cut_left(340.0));
-            ui.para(tr("With A, Vitral takes it from your wallpaper. The wheel has all the others, and there you can also write the code of one, like #7aa2f7."), q, 13.0, c.dim);
+            ui.para(tr("With A, Horizon takes it from your wallpaper. The wheel has all the others, and there you can also write the code of one, like #7aa2f7."), q, 13.0, c.dim);
             let t = st.cfg.look.theme;
             let set = |t: Theme| set(move |c| c.look.theme = t);
             let all = vec![
@@ -240,8 +238,8 @@ fn page(ui: &mut Ui, step: u8) {
         }
         3 => {
             title(ui, &mut a, tr("What should the glass be like?"));
-            say(ui, &mut a, tr("It is what the bar and every window of Vitral are made of. This very window changes as you choose."), c.text);
-            say(ui, &mut a, tr("Live and Wallpaper look the same while there is only the wallpaper behind. The difference shows when Vitral is over a window, as in the pictures."), c.dim);
+            say(ui, &mut a, tr("It is what the bar and every window of Horizon are made of. This very window changes as you choose."), c.text);
+            say(ui, &mut a, tr("Live and Wallpaper look the same while there is only the wallpaper behind. The difference shows when Horizon is over a window, as in the pictures."), c.dim);
             say(ui, &mut a, tr("If your PC is old or runs on battery, Wallpaper or Solid suit it best."), c.dim);
             let now = st.cfg.look.glass;
             let all = [
@@ -260,7 +258,7 @@ fn page(ui: &mut Ui, step: u8) {
             q.cut_left(32.0);
             q.cut_right(32.0);
             q.cut_top(40.0);
-            ui.text(tr("Size of the letters and buttons of Vitral"), q.cut_top(28.0), 13.0, 600, c.dim);
+            ui.text(tr("Size of the letters and buttons of Horizon"), q.cut_top(28.0), 13.0, 600, c.dim);
             let size = st.cfg.general.size;
             let room = ui.ctx.h * size.factor();
             for (s, name) in [(Size::Small, tr("Small")), (Size::Normal, tr("Normal")), (Size::Large, tr("Large")), (Size::Larger, tr("Larger"))] {
@@ -325,16 +323,18 @@ fn page(ui: &mut Ui, step: u8) {
             rows(ui, right, 1.88, false, all.collect());
         }
         15 => {
-            title(ui, &mut a, tr("Two last questions"));
+            let asks = if smooth_core::release::REPO.is_some() { 2 } else { 1 };
+            title(ui, &mut a, if asks == 2 { tr("Two last questions") } else { tr("One last question") });
             say(ui, &mut a, tr("Press the ones you want."), c.text);
             let updates = st.cfg.general.updates;
             ui.p.fill(rect(right.x, right.y, 1.0, right.h), 0.0, c.line);
             let all = [
-                (tr("Open Vitral when the PC turns on"), tr("With this, Vitral is there every time you turn the PC on. Without it, you see the usual Windows until you open Vitral yourself."), st.autostart, Act::Autostart(!st.autostart)),
-                (tr("Tell me when there is a new Vitral"), tr("Asks GitHub, the page where Vitral is published, a few times a day and shows a notice. Nothing is installed by itself."), updates, set(|c| c.general.updates ^= true)),
+                (tr("Open Horizon when the PC turns on"), tr("With this, Horizon is there every time you turn the PC on. Without it, you see the usual Windows until you open Horizon yourself."), st.autostart, Act::Autostart(!st.autostart)),
+                (tr("Tell me when there is a new Horizon"), tr("Asks GitHub, the page where Horizon is published, a few times a day and shows a notice. Nothing is installed by itself."), updates, set(|c| c.general.updates ^= true)),
             ];
-            for (i, (name, what, on, act)) in all.into_iter().enumerate() {
-                let half = rect(right.x, right.y + i as f32 * right.h / 2.0, right.w, right.h / 2.0);
+            for (i, (name, what, on, act)) in all.into_iter().take(asks).enumerate() {
+                let h = right.h / asks as f32;
+                let half = rect(right.x, right.y + i as f32 * h, right.w, h);
                 if i > 0 {
                     ui.p.fill(rect(half.x, half.y, half.w, 1.0), 0.0, c.line);
                 }
@@ -352,7 +352,7 @@ fn page(ui: &mut Ui, step: u8) {
         LAST => {
             title(ui, &mut a, tr("This is how it will be"));
             say(ui, &mut a, tr("Press a line to read about it or change it."), c.text);
-            say(ui, &mut a, if st.cfg.general.only { tr("All of this can be changed later: open Vitral Shell from the Start menu.") } else { tr("All of this can be changed later: right-click the wallpaper or the bar and choose the settings of Vitral.") }, c.dim);
+            say(ui, &mut a, if st.cfg.general.only { tr("All of this can be changed later: open Horizon from the Start menu.") } else { tr("All of this can be changed later: right-click the wallpaper or the bar and choose the settings of Horizon.") }, c.dim);
             let theme = match st.cfg.look.theme {
                 Theme::Dark => tr("Dark"),
                 Theme::Light => tr("Light"),
@@ -368,7 +368,7 @@ fn page(ui: &mut Ui, step: u8) {
             let mut all = vec![(2, tr("Colours"), theme.to_string(), true)];
             let there = flow(st);
             if st.setup {
-                all.insert(0, (WHICH, tr("What to install"), if st.cfg.general.only { tr("Only the tools") } else { tr("All of Vitral") }.to_string(), true));
+                all.insert(0, (WHICH, tr("What to install"), if st.cfg.general.only { tr("Only the tools") } else { tr("All of Horizon") }.to_string(), true));
             }
             if there.contains(&3) {
                 all.push((3, tr("Glass"), glass.to_string(), true));
@@ -393,7 +393,7 @@ fn page(ui: &mut Ui, step: u8) {
                         all.push((n, tr("Kind of Alt+Tab"), what.into(), true));
                     }
                     PLAYER => all.push((n, tr("Kind of player"), if st.cfg.widgets.player == Player::Classic { tr("Classic") } else { tr("Liquid") }.into(), true)),
-                    _ => all.extend(ask(st, n).map(|q| (n, q.name, if q.replaces { if q.on { "Vitral" } else { "Windows" } } else { yes(q.on) }.to_string(), q.on))),
+                    _ => all.extend(ask(st, n).map(|q| (n, q.name, if q.replaces { if q.on { "Horizon" } else { "Windows" } } else { yes(q.on) }.to_string(), q.on))),
                 }
             }
             let many = islands().filter(|i| st.cfg.bar.order.contains(i)).count();
@@ -401,7 +401,9 @@ fn page(ui: &mut Ui, step: u8) {
                 all.push((14, tr("Islands on the bar"), many.to_string(), many > 0));
             }
             all.push((15, tr("Open when the PC turns on"), yes(st.autostart).into(), st.autostart));
-            all.push((15, tr("Tell me about new versions"), yes(st.cfg.general.updates).into(), st.cfg.general.updates));
+            if smooth_core::release::REPO.is_some() {
+                all.push((15, tr("Tell me about new versions"), yes(st.cfg.general.updates).into(), st.cfg.general.updates));
+            }
             ui.p.fill(rect(right.x, right.y, 1.0, right.h), 0.0, c.line);
             let mut q = right;
             // Below the cross.
@@ -422,7 +424,7 @@ fn page(ui: &mut Ui, step: u8) {
         GUIDE if st.cfg.general.only => {
             title(ui, &mut a, tr("All set. Now try this"));
             say(ui, &mut a, tr("Close this window: nothing stays on the screen. Each tool opens with its keys."), c.text);
-            say(ui, &mut a, tr("To change what is installed, open Vitral Shell from the Start menu."), c.dim);
+            say(ui, &mut a, tr("To change what is installed, open Horizon from the Start menu."), c.dim);
             ui.p.fill(rect(right.x, right.y, 1.0, right.h), 0.0, c.line);
             let mut q = right.inset(28.0, 0.0);
             q.cut_top(54.0);
@@ -439,7 +441,7 @@ fn page(ui: &mut Ui, step: u8) {
         GUIDE => {
             title(ui, &mut a, tr("All set. Now try this"));
             say(ui, &mut a, tr("Nothing here can break anything: press, look and close."), c.text);
-            say(ui, &mut a, tr("To see this again: Settings > Vitral and you."), c.dim);
+            say(ui, &mut a, tr("To see this again: Settings > Horizon and you."), c.dim);
             let all = [
                 ("home", tr("The island with the music"), tr("Press it: your music, a timer, your to-do list, the messages and the calendar.")),
                 ("quick", tr("The island with the Wi-Fi and the sound"), tr("Press them for Wi-Fi, sound, Bluetooth, the brightness and turning the PC off.")),
@@ -478,7 +480,7 @@ fn new(st: &State, i: u8) -> New {
         4 => n("news-quick", tr("New quick settings"), tr("Sound, light, connection, power and quiet, each in its own piece. Press one and it opens right there."), ""),
         5 => New { on: Some(g.fan), flip: |c| c.general.fan ^= true, ..n("news-fan", tr("The wallpapers come out of the sides too"), tr("Take the pointer near any edge of the screen and press the keys: the fan opens from there."), "Win+Shift+F") },
         6 => n("news-settings", tr("The settings, tidied up"), tr("Choose with a click what each island shows. Every page shows what it changes, and the search finds the rest."), ""),
-        _ => n("news-wheel", tr("Any colour you want"), tr("Choose it on the wheel, or press # and write its code, like #7aa2f7. All of Vitral takes it."), tr("Settings > Appearance")),
+        _ => n("news-wheel", tr("Any colour you want"), tr("Choose it on the wheel, or press # and write its code, like #7aa2f7. All of Horizon takes it."), tr("Settings > Appearance")),
     }
 }
 fn news(ui: &mut Ui, step: u8) {
@@ -487,7 +489,7 @@ fn news(ui: &mut Ui, step: u8) {
     ui.p.fill(all, CORNER, c.solid.alpha(0.6));
     let mut a = all;
     let head = a.cut_top(74.0).inset(26.0, 0.0);
-    ui.text(&tr("What is new in Vitral {}").replace("{}", &smooth_core::release::Version::own().to_string()), rect(head.x, 15.0 + head.y, head.w - 170.0, 26.0), 19.0, 700, c.text);
+    ui.text(&tr("What is new in Horizon {}").replace("{}", &smooth_core::release::Version::own().to_string()), rect(head.x, 15.0 + head.y, head.w - 170.0, 26.0), 19.0, 700, c.text);
     ui.text(tr("What there is and how to use it"), rect(head.x, 41.0 + head.y, head.w - 170.0, 20.0), 13.0, 400, c.dim);
     let mut x = head.right();
     for n in (0..=PICTURED).rev() {
@@ -515,7 +517,7 @@ fn news(ui: &mut Ui, step: u8) {
             (tr("Notifications"), tr("Choose how long they stay, for all or app by app: Settings > Notifications.")),
             (tr("Moving wallpapers"), tr("They start again by themselves if Wallpaper Engine had stayed paused.")),
             (tr("Shadows"), tr("One switch takes them off everything: Settings > Islands.")),
-            (tr("In French"), tr("Vitral now speaks French too.")),
+            (tr("In French"), tr("Horizon now speaks French too.")),
         ];
         let mut q = a.inset(26.0, 0.0);
         q.cut_top(8.0);
@@ -578,11 +580,11 @@ fn ask(st: &State, step: u8) -> Option<Ask> {
             name: tr("Taskbar"),
             pic: "taskbar",
             was: "win-taskbar",
-            title: tr("Do you want Vitral's bar?"),
+            title: tr("Do you want Horizon's bar?"),
             is: tr("The taskbar is the strip at the bottom of the screen, with your apps and the clock."),
             does: tr("The Windows one hides. In its place your apps float below, and the clock, the volume and the network in small islands."),
             good: tr("It is for you if you want your PC to look different: it is what you notice most. If you are used to yours, leave it."),
-            yes: tr("The Windows one hides while Vitral is open."),
+            yes: tr("The Windows one hides while Horizon is open."),
             no: tr("Your taskbar stays where it is."),
             replaces: true,
             on: g.replace_taskbar,
@@ -594,9 +596,9 @@ fn ask(st: &State, step: u8) -> Option<Ask> {
             was: "win-start",
             title: tr("Which menu should the Windows key open?"),
             is: tr("The key with the Windows logo, next to the space bar, opens the menu where you look for your programs."),
-            does: tr("It opens Vitral's search. Type a few letters and press Enter to open an app, or write a sum and see the result."),
+            does: tr("It opens Horizon's search. Type a few letters and press Enter to open an app, or write a sum and see the result."),
             good: tr("It is for you if you would rather type a name than look for an icon. If you like the Start menu, leave it."),
-            yes: tr("The key opens Vitral's search."),
+            yes: tr("The key opens Horizon's search."),
             no: tr("The key opens the usual Start menu."),
             replaces: true,
             on: g.win_key,
@@ -608,7 +610,7 @@ fn ask(st: &State, step: u8) -> Option<Ask> {
             was: "files-none",
             title: tr("Should the search find your files too?"),
             is: tr("Your files are your documents, photos, music and whatever you download."),
-            does: tr("When you type in Vitral's search, the files with that name appear below the apps, and a press opens them."),
+            does: tr("When you type in Horizon's search, the files with that name appear below the apps, and a press opens them."),
             good: tr("It is for you if you often forget where you saved something. The names are looked up on this PC and are not sent anywhere."),
             yes: tr("Apps and files appear together."),
             no: tr("Only apps appear."),
@@ -624,7 +626,7 @@ fn ask(st: &State, step: u8) -> Option<Ask> {
             is: tr("The list that opens when you press the right button of the mouse on the wallpaper, a file or a folder."),
             does: tr("The same things, easier to read: new folder, paste, order the icons, change the wallpaper. The last line opens the rest of the Windows ones."),
             good: tr("It is for you if you want it to match the rest. If you never use that button, it makes no difference."),
-            yes: tr("Vitral's menu opens."),
+            yes: tr("Horizon's menu opens."),
             no: tr("The usual Windows menu opens."),
             replaces: true,
             on: g.desktop_menu,
@@ -662,7 +664,7 @@ fn ask(st: &State, step: u8) -> Option<Ask> {
             name: tr("What you copied (Win+V)"),
             pic: "clips",
             was: "win-clips",
-            title: tr("Should Vitral remember what you copy?"),
+            title: tr("Should Horizon remember what you copy?"),
             is: tr("When you copy something (Ctrl+C), the PC only remembers the last thing. This keeps the earlier ones too."),
             does: tr("Hold the Windows key and press V: you see the texts and pictures you copied, and choose which one to paste."),
             good: tr("It is for you if you copy and paste a lot. It stays on this PC, but if others use it with your account, they could see it."),
@@ -692,7 +694,7 @@ fn ask(st: &State, step: u8) -> Option<Ask> {
             was: "song-none",
             title: tr("Do you want a music player on the desktop?"),
             is: tr("A small box over the wallpaper with the song that is playing, on Spotify or in the browser, for example."),
-            does: tr("You see the cover and can pause or skip. If the song has lyrics, they appear too: Vitral asks lrclib.net for them with the name of the song. You can turn that off in the settings."),
+            does: tr("You see the cover and can pause or skip. If the song has lyrics, they appear too: Horizon asks lrclib.net for them with the name of the song. You can turn that off in the settings."),
             good: tr("It is for you if you listen to music on the PC. If you do not, leave it out."),
             yes: tr("It appears when something is playing."),
             no: tr("The wallpaper stays clear."),
@@ -708,7 +710,7 @@ fn ask(st: &State, step: u8) -> Option<Ask> {
             is: tr("It shows what is open on your PC and how much each thing uses. It is where you close a program that hangs."),
             does: tr("Hold Ctrl and Shift and press Esc. You see the same as in the Windows one, and also a page that says what makes the PC slow."),
             good: tr("It is for you if your PC gets slow and you want to know why."),
-            yes: tr("Ctrl+Shift+Esc opens Vitral's."),
+            yes: tr("Ctrl+Shift+Esc opens Horizon's."),
             no: tr("Ctrl+Shift+Esc opens the usual one."),
             replaces: true,
             on: g.tasks,
@@ -722,7 +724,7 @@ fn ask(st: &State, step: u8) -> Option<Ask> {
             is: tr("A box to open a program or a file by typing its name, instead of looking for it."),
             does: tr("Press the Windows key. Type a few letters and press Enter to open an app, or write a sum and see the result. The usual menu still opens with a click on the Start button."),
             good: tr("It is for you if you would rather type a name than look for an icon."),
-            yes: tr("The key opens Vitral's search."),
+            yes: tr("The key opens Horizon's search."),
             no: tr("The key opens the usual Start menu."),
             replaces: true,
             on: g.search_key,
@@ -793,7 +795,7 @@ fn chosen(st: &State) -> impl Iterator<Item = Tool> + '_ {
 /// What it gains from the way it is made. Only what was measured or can be seen in the code.
 fn gain(step: u8) -> Option<&'static str> {
     Some(match step {
-        5 => tr("At rest all of Vitral uses 25 MB of memory. The bar, Start and search of Windows use 140 MB."),
+        5 => tr("At rest all of Horizon uses 25 MB of memory. The bar, Start and search of Windows use 140 MB."),
         6 => tr("There is no web browser hidden inside, as in the Windows one, so it opens at once and uses little."),
         7 | SEARCH => tr("It finds a file among 167,000 in 0.02 seconds at most."),
         8 | 9 | 11 => tr("It is small and direct: it opens at once, and does nothing while it is closed."),
@@ -813,7 +815,7 @@ fn question(ui: &mut Ui, mut a: Rect, right: Rect, q: Ask, gain: Option<&str>) {
     if let Some(s) = gain {
         made(ui, a, s);
     }
-    let (yes, no) = if q.replaces { (tr("Yes, use Vitral's"), tr("No, keep the Windows one")) } else { (tr("Yes, I want it"), tr("No, thanks")) };
+    let (yes, no) = if q.replaces { (tr("Yes, use Horizon's"), tr("No, keep the Windows one")) } else { (tr("Yes, I want it"), tr("No, thanks")) };
     let f = q.set;
     halves(ui, right, [(q.pic, yes, q.yes, q.on, set(move |c| f(c, true))), (q.was, no, q.no, !q.on, set(move |c| f(c, false)))]);
 }
@@ -951,9 +953,9 @@ fn fast(ui: &mut Ui, area: Rect) {
     let mut words = a.cut_top(150.0).inset(28.0, 0.0);
     ui.text(tr("0.02 seconds"), words.cut_top(60.0), 50.0, 700, c.text);
     words.cut_top(4.0);
-    ui.para(tr("is the most it takes to find a file by its name among 167,000. Measured on the PC where Vitral is made."), words, 14.5, c.dim);
+    ui.para(tr("is the most it takes to find a file by its name among 167,000. Measured on the PC where Horizon is made."), words, 14.5, c.dim);
     ui.p.clip(a);
-    for (r, (mb, name, col, ink)) in a.columns(2, 0.0).into_iter().zip([(25.0, tr("of memory is what Vitral uses at rest"), c.accent, c.on_accent), (140.0, tr("is what the bar, Start and search of Windows use"), c.track, c.text)]) {
+    for (r, (mb, name, col, ink)) in a.columns(2, 0.0).into_iter().zip([(25.0, tr("of memory is what Horizon uses at rest"), c.accent, c.on_accent), (140.0, tr("is what the bar, Start and search of Windows use"), c.track, c.text)]) {
         let h = a.h * mb / 140.0;
         let bar = rect(r.x, r.bottom() - h, r.w, h);
         // As tall as the window, so that its corner is that of the window.
