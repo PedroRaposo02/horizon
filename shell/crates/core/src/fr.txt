@@ -501,6 +501,7 @@ User = Utilisateur
 System = Système
 Show desktop = Afficher le bureau
 Recycle Bin = Corbeille
+Empty Recycle Bin = Vider la corbeille
 Graphics = Graphismes
 Put the PC to sleep? = Mettre le PC en veille ?
 Restart the PC? = Redémarrer le PC ?

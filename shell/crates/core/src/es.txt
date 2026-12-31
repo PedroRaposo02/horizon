@@ -533,6 +533,7 @@ User = Usuario
 System = Sistema
 Show desktop = Mostrar el escritorio
 Recycle Bin = Papelera de reciclaje
+Empty Recycle Bin = Vaciar la papelera de reciclaje
 Graphics = Gráficos
 Put the PC to sleep? = ¿Suspender el PC?
 Restart the PC? = ¿Reiniciar el PC?
