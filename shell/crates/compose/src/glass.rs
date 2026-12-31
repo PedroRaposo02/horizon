@@ -17,6 +17,9 @@ use windows::Graphics::Effects::IGraphicsEffectSource;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
+#[path = "gate.rs"]
+mod gate;
+
 pub fn ui_color(c: Color) -> windows::UI::Color {
     let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     windows::UI::Color { A: q(c.a), R: q(c.r), G: q(c.g), B: q(c.b) }
@@ -137,6 +140,9 @@ pub struct Glass {
     frost: RefCell<Option<SpriteVisual>>,
     /// Takes its content out of focus.
     haze: RefCell<Option<(SpriteVisual, CompositionEffectBrush)>>,
+    gate: RefCell<gate::Gate>,
+    /// Where it ends, while only the window onto it moves: see `gate`.
+    still: Cell<Option<[Animated; 5]>>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -219,6 +225,8 @@ impl Glass {
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
             haze: RefCell::new(None),
+            gate: Default::default(),
+            still: Cell::new(None),
         })
     }
 
@@ -403,6 +411,7 @@ impl Glass {
     pub fn move_to(&self, s: Shape, spring: Option<Spring>) -> Result<()> {
         let now = Instant::now();
         let target = self.numbers(s);
+        self.still.set(self.still.get().filter(|v| v.map(|a| a.target()) == target));
         let mut vals = self.values.borrow_mut();
         for (i, a) in vals.iter_mut().enumerate() {
             if a.target() == target[i] && (spring.is_some() || a.settled(now)) {
@@ -426,7 +435,7 @@ impl Glass {
         Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r }
     }
     pub fn pane(&self) -> crate::liquid::Pane {
-        crate::liquid::Pane { values: *self.values.borrow(), anchor: self.anchor.get(), rainbow: false, turns: false, glow: self.glow.get(), lit: self.lit.get(), bare: self.bare.get(), under: 0 }
+        crate::liquid::Pane { values: self.resting(), anchor: self.anchor.get(), rainbow: false, turns: false, glow: self.glow.get(), lit: self.lit.get(), bare: self.bare.get(), under: 0 }
     }
     pub fn settled(&self, now: Instant) -> bool {
         self.values.borrow().iter().all(|v| v.settled(now))

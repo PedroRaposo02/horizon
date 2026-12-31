@@ -4,6 +4,7 @@ mod app;
 mod clips;
 mod drop;
 mod fan;
+mod film;
 mod fan_desk;
 mod fan_live;
 mod guard;

@@ -337,7 +337,12 @@ fn menu(f: &mut Flow, st: &State, second: bool) {
     let icon = |glyph: char| move |ui: &mut Ui, r: Rect| ui.p.icon(glyph, r, 20.0, c.text);
     let quick = |q: Quick| Act::Toggle(What::Quick(q));
     if st.tray.iter().any(|t| t.available()) {
-        f.button(20.0, Part::Hidden, tr("In the background"), String::new(), quick(Quick::Hidden), icon(g::EXPAND_LESS));
+        f.button(20.0, Part::Hidden, tr("In the background"), String::new(), quick(Quick::Hidden), |ui, r| {
+            ui.out.latch = Some(r);
+            if ui.flat {
+                smooth_compose::latch::still(ui.p, &c, r);
+            }
+        });
     }
     if !second {
         if let Some(w) = &st.weather {

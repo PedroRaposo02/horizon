@@ -2,6 +2,7 @@
 use crate::clips::Flight;
 use crate::layout::{self, Edge};
 use crate::state::*;
+use crate::surface::gate::shows_tray;
 use crate::surface::{px, Cx, Place, Surface, HAZE, SWELL};
 use crate::ui::{Ctx, Spot};
 use crate::views;
@@ -457,6 +458,9 @@ impl Overlay {
                     if *i == Island::Apps {
                         s.page.turn(&cx, panel.as_ref().is_some_and(|p| p.what == What::Start))?;
                     }
+                    if *i == Island::Status {
+                        s.page.latch(&cx, shows_tray(panel.as_ref().map(|p| &p.what)))?;
+                    }
                     self.bar.push((*i, s));
                 }
                 None => {
@@ -493,8 +497,8 @@ impl Overlay {
         let panel = panel.filter(|_| column.is_none());
         match column {
             Some((open, from)) => {
+                let button = from;
                 let from = places.iter().find(|i| i.0 == Island::Status && i.1.w > 0.0).map_or(from, |i| i.1);
-                let start = (from.cx(), if layout::edge_at(ctx, from.cy()) == Edge::Bottom { from.y } else { from.bottom() });
                 let side = if from.cx() * 2.0 > ctx.w { 1.0 } else { 0.0 };
                 // When one opens, all go at the same pace, or they would touch on the way.
                 let turns = self.beads.iter().any(|(b, s)| s.what != What::Bead(*b, open == Some(*b)));
@@ -505,15 +509,14 @@ impl Overlay {
                         continue;
                     }
                     // Its top stays where it is while it grows.
-                    let s = Surface::new(&cx, &self.style, size, &what, r, (side, 0.0))?;
+                    let s = Surface::come(&cx, &self.style, size, &what, r, (side, 0.0), button, &mut self.leaving)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
-                    s.glass.pop_in((start.0 * self.scale, start.1 * self.scale), motion.popover())?;
                     self.beads.push((b, s));
                 }
             }
             None => {
                 for (_, s) in self.beads.drain(..) {
-                    s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                    s.go_back(&cx)?;
                     self.leaving.push((s, None));
                 }
             }
@@ -544,15 +547,21 @@ impl Overlay {
                 (Some(s), Some(p)) => {
                     let r = rect_of(&p);
                     let jump = matches!(p.what, What::Menu(_) | What::Tip(_)) && s.what != p.what;
+                    s.belong(&cx, p.from);
                     s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| s.what == p.what && p.what != What::Switcher).or(motion.panel()) })?;
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
+                    if !in_the_middle(&p.what) && !matches!(p.what, What::Tip(_)) {
+                        let s = Surface::come(&cx, &self.style, size, &p.what, r, anchor, p.from, &mut self.leaving)?;
+                        self.panels.Children()?.InsertAtTop(&s.glass.root)?;
+                        *slot = Some(s);
+                        continue;
+                    }
                     let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                     let at = match &p.what {
-                        What::Menu(_) => (p.from.x, p.from.y),
-                        _ if anchor == (0.5, 0.5) || p.what == What::Start => (r.cx(), r.cy()),
+                        _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
                         _ => (p.from.cx(), if anchor == (0.5, 1.0) { r.bottom() } else { r.y }),
                     };
                     if p.what == What::Peek {
@@ -583,6 +592,7 @@ impl Overlay {
                     }
                     match icon.filter(|_| peek) {
                         Some(i) => s.glass.fold(i, motion.retreat(), motion.popover() * 2)?,
+                        None if !in_the_middle(&s.what) => s.go_back(&cx)?,
                         None => s.glass.pop_out(motion.popover().mul_f32(0.8))?,
                     }
                     self.leaving.push((s, None));
@@ -731,7 +741,7 @@ impl Overlay {
         let Some(p) = shown.window.as_ref().filter(here) else {
             if let Some(d) = self.own.take() {
                 win::region(d.input, &[]);
-                d.surface.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                d.surface.go_back(&Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens })?;
                 self.parting = Some(d);
             }
             return Ok(());
@@ -762,7 +772,7 @@ impl Overlay {
                 if shown.tow.is_some() {
                     d.surface.glass.show()?;
                 } else {
-                    d.surface.glass.pop_in((r.cx() * self.scale, r.cy() * self.scale), motion.popover())?;
+                    d.surface.enter(&cx, Rect::default())?;
                 }
                 self.own = Some(d);
             }
@@ -963,7 +973,7 @@ impl Overlay {
             self.thumbs_at = None;
             self.thumbs.show(&list, 9.0 * self.scale, motion.panel());
         } else {
-            self.thumbs_at = Some(Instant::now() + if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover() });
+            self.thumbs_at = Some(Instant::now() + if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover().mul_f32(1.3) });
         }
     }
     fn wanted_pictures(&self) -> Vec<(isize, Rect)> {
