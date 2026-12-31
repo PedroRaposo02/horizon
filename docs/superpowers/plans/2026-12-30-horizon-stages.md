@@ -37,7 +37,10 @@ To do, in this order:
 - [x] Glass with a body: Drop (default), Slab, Cast and the flat one of before (`compose/src/body.hlsl`, `body.rs`, `look.body`). Pedro likes all three.
 - [x] The Task Manager in the three looks (`shell/vendor/winrust/tasks/src/draw`). Pedro likes all three.
 - [ ] The Task Manager extremely responsive: built (`shell/vendor/winrust/README.md`), most answers within 1 to 10 ms. Pedro has not tried it yet.
-- [ ] Eclipse's Alt+Tab: Totality, Corona wheel and Fourth wall are choices in Settings beside today's (`core/src/scenes*`, `compose/src/scenes*`). Pedro has to say which stay and which is the default. Measure them on the Intel display while nothing is being built: Totality seemed the heaviest, about 10 ms per picture against 6 for today's.
+- [x] Eclipse's Alt+Tab: Fourth wall is the default, then Corona wheel, Totality and Rows of light (`core/src/scenes*`, `compose/src/scenes*`). Pedro tried them after the icons were mended that ended every scene when the look changed.
+- [x] Seven more wallpapers, from Crimson Pillars to Star Birth (`wallpapers/src/list.json`).
+- [x] The recycle bin in the dock shows whether it is empty. The Task Manager counts the Intel card once.
+- [ ] Measure the scenes of Eclipse on the Intel display while nothing is being built: Totality seemed the heaviest, about 10 ms per picture against 6 for today's.
 - [ ] The dock: what is around an open app moves with its icon, Eclipse and Cockpit mark open apps in their own way (`around` in `shell/src/views/look.rs`). Pedro has not judged it yet.
 - [ ] Vitral 2.4.0 (`upstream/main`, 60714b0), on a branch of its own. A trial merge had 11 conflicts in 6 files. Of use: keys over programs that run as administrator, search for Windows settings, a light glass colour. Look most closely at light glass and Alt+Tab, and keep our own where the two disagree.
 - [ ] Orbit's and Cockpit's Alt+Tab on the Intel display: the background at half size, as Eclipse does it.
