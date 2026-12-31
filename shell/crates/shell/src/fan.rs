@@ -23,6 +23,8 @@ use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+use crate::fan_desk::{self, Desk};
+use crate::fan_live::{self, Show};
 use crate::win::{self, Button, Ev};
 
 /// The option this program is started with to be that process.
@@ -82,6 +84,10 @@ struct Item {
     accent: Option<Color>,
     small: Option<Pic>,
     full: Option<Pic>,
+    /// The picture of now, if it moves; whether it is a film; and how far it has taken the place of the others.
+    moving: Option<(Pic, bool)>,
+    alive: f32,
+    lives: bool,
     seen: f32,
     sharp: f32,
     /// The file as it came, to be kept if it is chosen.
@@ -94,9 +100,16 @@ struct Item {
 impl Item {
     fn new(from: From, tint: Color) -> Item {
         let (size, tint) = if let From::Net(w) = &from { (w.size, w.colour) } else { ((0, 0), tint) };
-        Item { from, tint, accent: None, small: None, full: None, seen: 0.0, sharp: 0.0, file: None, size, tags: None, failed: false }
+        Item { from, tint, accent: None, small: None, full: None, moving: None, alive: 0.0, lives: false, seen: 0.0, sharp: 0.0, file: None, size, tags: None, failed: false }
     }
     fn sight(&self) -> Sight<'_> {
+        let (still, alive, seen) = (self.full.as_ref().or(self.small.as_ref()), soft(self.alive), soft(self.seen));
+        match &self.moving {
+            Some((p, true)) if alive > 0.0 => return Sight { small: still, full: Some(p), sharp: alive, seen },
+            // A small one is drawn as small ones are: smooth.
+            Some((p, false)) if alive > 0.0 => return Sight { small: Some(p), full: still, sharp: if still.is_some() { 1.0 - alive } else { 0.0 }, seen },
+            _ => {}
+        }
         Sight { small: self.small.as_ref(), full: self.full.as_ref(), sharp: soft(self.sharp), seen: soft(self.seen) }
     }
     fn name(&self) -> String {
@@ -173,16 +186,22 @@ enum News {
     Failed(String, Part),
     /// The desktop has the picture, or cannot have it.
     Took(bool),
-    Icons(Pixels),
+    /// Of the display with this number; 0 is where the fan comes out.
+    Icons(usize, Pixels),
+    /// What is on the desktop of another one.
+    There(usize, Pic),
 }
 #[derive(Clone)]
 struct Post(Sender<News>, u32);
 impl Post {
-    fn send(&self, n: News) {
-        let _ = self.0.send(n);
+    fn nudge(&self) {
         unsafe {
             let _ = PostThreadMessageW(self.1, WM_NULL, WPARAM(0), LPARAM(0));
         }
+    }
+    fn send(&self, n: News) {
+        let _ = self.0.send(n);
+        self.nudge();
     }
 }
 
@@ -265,8 +284,8 @@ enum Ask {
     Start,
     Like(From, Color),
     Words(String),
-    /// The ones of Wallpaper Engine with these words, or all of them.
-    Live(String),
+    /// The ones of Wallpaper Engine with these words, or all of them; or only those made for Horizon.
+    Live(String, bool),
 }
 fn kept() -> Vec<From> {
     let mut v: Vec<_> = std::fs::read_dir(wallpaper::folder()).into_iter().flatten().flatten().filter(|f| walls::id_of(&f.file_name().to_string_lossy()).is_some()).collect();
@@ -324,8 +343,8 @@ fn look_for(n: u32, ask: Ask, m: &Monitor, post: &Post) {
     let net = |v: Vec<Wall>| v.into_iter().map(|w| From::Net(Box::new(w))).collect::<Vec<_>>();
     match ask {
         Ask::Words(w) => post.send(News::Found(n, net(find(None, &w, 1, m)), false)),
-        Ask::Live(w) => {
-            let v = wallpaper::engine_has().into_iter().filter(|l| l.is(&w)).map(|l| From::Live(Box::new(l))).collect();
+        Ask::Live(w, ours) => {
+            let v = wallpaper::engine_has().into_iter().filter(|l| l.is(&w) && (!ours || l.ours())).map(|l| From::Live(Box::new(l))).collect();
             post.send(News::Found(n, v, w.is_empty()));
         }
         Ask::Like(from, c) => {
@@ -356,8 +375,21 @@ fn look_for(n: u32, ask: Ask, m: &Monitor, post: &Post) {
     }
 }
 
+/// Which search comes after this one: is it Wallpaper Engine, and only those made for Horizon?
+fn after(live: bool, ours: bool, has_ours: bool) -> (bool, bool) {
+    match (live, ours) {
+        (true, true) => (true, false),
+        (true, false) => (false, false),
+        _ => (true, has_ours),
+    }
+}
+
 struct Chooser {
     m: Monitor,
+    /// The displays the fan goes on over.
+    others: Vec<Monitor>,
+    /// Is there anything that moves by itself?
+    show: Option<Show>,
     side: Side,
     items: Vec<Item>,
     fan: Fan,
@@ -365,6 +397,9 @@ struct Chooser {
     /// Can Wallpaper Engine be told something? And are its own looked through instead of the internet?
     engine: bool,
     live: bool,
+    /// Of those, only the ones made for Horizon; and are there any?
+    ours: bool,
+    has_ours: bool,
     /// The number of the last question, whether it is still open, and when the next is to be asked.
     asked: u32,
     looking: bool,
@@ -405,9 +440,9 @@ impl Chooser {
         (self.wanted, self.trouble) = (false, false);
         self.turned = Instant::now();
     }
-    /// From one search to the other.
+    /// From one search to the next: Horizon, Wallpaper Engine, Wallhaven.
     fn switch(&mut self) {
-        self.live ^= true;
+        (self.live, self.ours) = after(self.live, self.ours, self.has_ours);
         self.ask_at = Some(Instant::now());
     }
     fn choose(&mut self) {
@@ -499,7 +534,7 @@ impl Chooser {
                     let m = self.middle();
                     if m.from != From::Later {
                         let a = Ask::Like(m.from.clone(), m.tint);
-                        self.live = false;
+                        (self.live, self.ours) = (false, false);
                         self.typed.clear();
                         self.ask(a);
                     }
@@ -643,6 +678,35 @@ impl Chooser {
         drop(o);
         self.orders.1.notify_all();
     }
+    /// What moves by itself: near the middle, and only once the fan rests.
+    fn enliven(&mut self) {
+        let Some(show) = &mut self.show else { return };
+        let (n, mid) = (self.items.len(), self.fan.middle());
+        let rested = self.fan.free() && self.turned.elapsed() > Duration::from_millis(220) && self.fan.still();
+        if rested {
+            let far = |i: usize| { let d = i.abs_diff(mid); if n >= smooth_core::fan::ROUND { d.min(n - d) } else { d } };
+            let live = |i: usize| if let From::Live(l) = &self.items[i].from { Some(l) } else { None };
+            let film = live(mid).and_then(|l| Some((l.project.clone(), l.film.clone()?)));
+            let mut near: Vec<usize> = (0..n).filter(|i| (1..=fan_live::REACH).contains(&far(*i))).collect();
+            near.sort_by_key(|i| far(*i));
+            let small = near.into_iter().filter_map(live).filter(|l| l.picture.to_lowercase().ends_with(".gif")).take(fan_live::SMALL);
+            show.want(film, small.map(|l| (l.project.clone(), l.picture.clone())).collect());
+        }
+        for i in &mut self.items {
+            i.lives = show.wants(&i.from.key());
+        }
+    }
+    /// New pictures of what moves. Says whether there are any.
+    fn alive(&mut self) -> bool {
+        let new = self.show.as_mut().map_or(vec![], |s| s.take());
+        let any = !new.is_empty();
+        for (k, p, film) in new {
+            if let Some(i) = self.items.iter_mut().find(|i| i.from.key() == k) {
+                i.moving = Some((p, film));
+            }
+        }
+        any
+    }
     /// Moves everything on. Says whether anything is moving.
     fn step(&mut self, time: f32) -> bool {
         self.fan.step(time);
@@ -654,6 +718,15 @@ impl Chooser {
                 if there && *v < 1.0 {
                     *v = if shown { (*v + time / long).min(1.0) } else { 1.0 };
                     moving |= shown;
+                }
+            }
+            if i.moving.is_some() {
+                let to = (i.lives && i.seen >= 1.0) as u8 as f32;
+                if i.alive != to {
+                    i.alive = if shown { (i.alive + (to - i.alive).signum() * time / 0.3).clamp(0.0, 1.0) } else { to };
+                    moving |= shown;
+                } else if to == 0.0 && !i.lives {
+                    i.moving = None;
                 }
             }
             // Light goes over what is still to come.
@@ -669,7 +742,7 @@ impl Chooser {
             if t <= Instant::now() {
                 self.ask_at = None;
                 let a = match self.typed.trim() {
-                    w if self.live => Ask::Live(w.into()),
+                    w if self.live => Ask::Live(w.into(), self.ours),
                     "" => Ask::Like(self.middle().from.clone(), self.middle().tint),
                     w => Ask::Words(w.into()),
                 };
@@ -678,10 +751,11 @@ impl Chooser {
         }
         if self.fan.phase == Phase::Open {
             self.order();
+            self.enliven();
         }
         moving
     }
-    fn draw(&self, stage: &Stage) -> Result<()> {
+    fn draw(&self, stage: &Stage, desk: &Desk) -> Result<()> {
         let typed = if self.typed.is_empty() { String::new() } else { format!("{}▏", self.typed) };
         let m = self.middle();
         let name = match () {
@@ -692,11 +766,12 @@ impl Chooser {
             _ => m.name(),
         };
         let key = if self.wanted || self.trouble || matches!(m.from, From::Now | From::Later) { "" } else { "Enter ↵" };
+        let now = self.fan.panes().iter().filter_map(|p| self.fan.item(p.at)).position(|i| self.items[i].from == From::Now);
         let panes = self.fan.panes().into_iter().filter_map(|p| {
             let i = &self.items[self.fan.item(p.at)?];
             Some(Pane { from: p.from, to: p.to, light: p.light, front: p.front, tint: i.tint, sight: i.sight() })
         });
-        stage.draw(&Scene {
+        let mut scene = Scene {
             panes: panes.collect(),
             flood: (self.fan.phase == Phase::Flood).then(|| m.sight()),
             lines: self.fan.lines(),
@@ -706,17 +781,22 @@ impl Chooser {
             there: self.fan.there(),
             petals: self.fan.petals().into_iter().map(|(i, a, l)| (vivid(self.items[i].tint), a, l)).collect(),
             words: [&typed, &name, key],
-            hint: tr(if self.live { "Search in Wallpaper Engine (downloaded)" } else { "Search in Wallhaven" }),
+            hint: tr(if self.ours { "Wallpapers of Horizon" } else if self.live { "Search in Wallpaper Engine (downloaded)" } else { "Search in Wallhaven" }),
             writing: self.writing,
             signs: [
                 tr("Turn"),
                 match () {
                     _ if !self.engine => "",
-                    _ if self.live => tr("Switch to Wallhaven"),
-                    _ => tr("Switch to Wallpaper Engine"),
+                    _ => match after(self.live, self.ours, self.has_ours) {
+                        (true, true) => tr("Switch to Horizon"),
+                        (true, false) => tr("Switch to Wallpaper Engine"),
+                        _ => tr("Switch to Wallhaven"),
+                    },
                 },
             ],
-        })
+        };
+        stage.draw(&scene)?;
+        desk.draw(&mut scene, now)
     }
     /// The picture in the middle goes to the desktop, while it runs over the panes.
     fn take(&mut self) {
@@ -727,11 +807,13 @@ impl Chooser {
             win::colour(c);
         }
         let (from, file) = (self.items[i].from.clone(), self.items[i].file.take());
-        let (post, m) = (self.post.clone(), self.m.clone());
+        let (post, all) = (self.post.clone(), std::iter::once(&self.m).chain(&self.others).cloned().collect::<Vec<_>>());
         thread("take wall", move || {
-            match wallpaper::icons(m.x, m.y, m.w, m.h) {
-                Ok(p) => post.send(News::Icons(p)),
-                Err(e) => eprintln!("walls: no icons: {e}"),
+            for (i, m) in all.iter().enumerate() {
+                match wallpaper::icons(m.x, m.y, m.w, m.h) {
+                    Ok(p) => post.send(News::Icons(i, p)),
+                    Err(e) => eprintln!("walls: no icons: {e}"),
+                }
             }
             let path = match from {
                 From::Live(l) => return post.send(News::Took(wallpaper::play(&wallpaper::calm(&l.project), tell))),
@@ -779,9 +861,14 @@ pub fn run(args: &[String]) -> Result<()> {
     let (x, y) = given(0).zip(given(1)).unwrap_or_else(util::cursor);
     let id = util::monitor_at(x, y);
     let all = util::monitors();
-    let m = all.iter().find(|m| m.id == id).or(all.first()).cloned().ok_or(E_FAIL)?;
-    let side = Side::near(((x - m.x) as f32, (y - m.y) as f32), (m.w as f32, m.h as f32));
+    let mut m = all.iter().find(|m| m.id == id).or(all.first()).cloned().ok_or(E_FAIL)?;
+    let mut side = Side::near(((x - m.x) as f32, (y - m.y) as f32), (m.w as f32, m.h as f32));
     let cfg = Config::load(&crate::app::file("config.toml"));
+    let taken = smooth_platform::desk::taken();
+    let plan = (cfg.general.fan_all && all.len() > 1).then(|| fan_desk::plan(&all, (x, y), &taken)).flatten();
+    if let Some(p) = &plan {
+        (m, side) = (p.all[0].0.clone(), p.side);
+    }
     match cfg.general.language {
         Lang::Es => smooth_core::i18n::set_spanish(true),
         Lang::En => smooth_core::i18n::set_spanish(false),
@@ -793,10 +880,13 @@ pub fn run(args: &[String]) -> Result<()> {
     let calm = !util::system_look().animations;
     let grey = color::rgb(0x2a2f45);
     let engine = wallpaper::engine_runs();
+    let has_ours = engine && wallpaper::has_ours();
     let mut c = Chooser {
         engine,
         // Whoever has one of those now most likely wants another.
-        live: engine && wallpaper::engine_draws(),
+        live: engine && (has_ours || wallpaper::engine_draws()),
+        ours: has_ours,
+        has_ours,
         side,
         items: around(std::iter::once(From::Now).chain(std::iter::repeat_n(From::Later, MANY - 1)).map(|f| Item::new(f, grey)).collect()),
         fan: Fan::new(MANY, calm),
@@ -820,34 +910,55 @@ pub fn run(args: &[String]) -> Result<()> {
         told: false,
         been_front: false,
         m: m.clone(),
+        others: plan.iter().flat_map(|p| &p.all[1..]).map(|p| p.0.clone()).collect(),
+        show: None,
     };
     // The answer takes longer than everything else.
-    c.ask(if c.live { Ask::Live(String::new()) } else { Ask::Start });
+    c.ask(if c.live { Ask::Live(String::new(), c.ours) } else { Ask::Start });
 
     win::register()?;
     let gfx = Gfx::new()?;
     gfx.shared.set_family(&cfg.look.font);
     let (show, input) = win::pair(m.x, m.y, m.w, m.h, true)?;
     let target = unsafe { gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(util::hwnd(show), false)? };
-    let stage = Stage::new(&gfx, m.id, (m.w as u32, m.h as u32), m.scale, side, HUB)?;
+    let mut stage = Stage::new(&gfx, m.id, (m.w as u32, m.h as u32), m.scale, side, HUB)?;
     target.SetRoot(stage.visual())?;
+    let mut desk = plan.as_ref().map(|p| Desk::new(&gfx, p, &mut stage, input)).transpose()?.unwrap_or_default();
+    for (i, m) in c.others.iter().cloned().enumerate() {
+        let (post, load) = (post.clone(), stage.loader());
+        thread("walls there", move || {
+            let p = wallpaper::seen(m.x, m.y, m.w, m.h, true).and_then(|p| load.load(p.w, p.h, &p.bgra));
+            p.map_or_else(|e| eprintln!("walls: another display: {e}"), |p| post.send(News::There(i, p)));
+        });
+    }
+    // Not beside a game, which needs the graphics card, nor for whoever wants no animations.
+    if !calm && taken.is_empty() {
+        let post = post.clone();
+        c.show = Some(Show::new(stage.loader(), (m.w as u32, m.h as u32), move || post.nudge()));
+    }
     for n in 0..4 {
         let (o, p, m, l) = (c.orders.clone(), post.clone(), m.clone(), stage.loader());
         thread(&format!("walls {n}"), move || work(o, p, m, l));
     }
-    c.draw(&stage)?;
+    c.draw(&stage, &desk)?;
     win::region(input, &[(0, 0, m.w, m.h, 0)]);
     win::visible(show, true);
     win::visible(input, true);
     win::raise(show);
     win::raise(input);
+    desk.open();
     win::focus(input);
     eprintln!("walls: open after {} ms", c.born.elapsed().as_millis());
 
-    let done = play(&mut c, &stage, &rx, one, show, input).and_then(|(chosen, took)| {
+    let done = play(&mut c, &stage, &mut desk, &rx, one, show, input).and_then(|(chosen, took)| {
+        c.show = None;
         win::visible(input, false);
-        if chosen { settle(&gfx, &stage, &m, &rx, show, took) } else { Ok(()) }
+        desk.deaf();
+        let all = std::iter::once((&stage, &m, show)).chain(desk.others.iter().map(|b| (&b.stage, &b.m, b.show))).collect::<Vec<_>>();
+        if chosen { settle(&gfx, &all, &rx, took) } else { Ok(()) }
     });
+    c.show = None;
+    drop(desk);
     win::destroy(input);
     win::destroy(show);
     drop(stage);
@@ -870,11 +981,13 @@ fn pump(wait: Option<Duration>) {
     }
 }
 /// Until it is over. Says whether a picture was chosen, and whether the desktop has it by now.
-fn play(c: &mut Chooser, stage: &Stage, rx: &Receiver<News>, one: HANDLE, show: isize, input: isize) -> Result<(bool, Option<bool>)> {
+fn play(c: &mut Chooser, stage: &Stage, desk: &mut Desk, rx: &Receiver<News>, one: HANDLE, show: isize, input: isize) -> Result<(bool, Option<bool>)> {
     let (mut last, mut raised, mut moving) = (Instant::now(), Instant::now(), true);
     let mut took = None;
+    // Something that moves by itself has another picture; and when the last one was drawn.
+    let (mut fresh, mut drawn) = (false, Instant::now());
     loop {
-        pump((!moving).then_some(Duration::from_millis(100)));
+        pump((!moving).then(|| if fresh { fan_live::PACE.saturating_sub(drawn.elapsed()) } else { Duration::from_millis(100) }));
         if unsafe { WaitForSingleObject(one, 0) } == WAIT_OBJECT_0 {
             c.fan.fold();
             moving = true;
@@ -883,25 +996,28 @@ fn play(c: &mut Chooser, stage: &Stage, rx: &Receiver<News>, one: HANDLE, show: 
             if e == Ev::Display {
                 return Ok((false, None));
             }
-            c.input(e, input, |x, y| stage.sign(x, y));
+            c.input(desk.here(e), input, |x, y| stage.sign(x, y));
             moving = true;
         }
         for n in rx.try_iter() {
             match n {
                 News::Took(ok) => took = Some(ok),
-                News::Icons(p) => stage.icons(p.w, p.h, &p.bgra)?,
+                News::Icons(i, p) => i.checked_sub(1).map_or(stage, |i| &desk.others[i].stage).icons(p.w, p.h, &p.bgra)?,
+                News::There(i, p) => desk.others[i].now = Some(p),
                 n => c.hear(n),
             }
             moving = true;
         }
+        fresh |= c.alive();
         let now = Instant::now();
         // After a rest, time begins anew.
         let time = if moving { (now - last).as_secs_f32().min(0.034) } else { 0.0 };
         last = now;
         let was = moving;
         moving = c.step(time);
-        if was || moving {
-            c.draw(stage)?;
+        if was || moving || fresh && drawn.elapsed() >= fan_live::PACE {
+            c.draw(stage, desk)?;
+            (fresh, drawn) = (false, now);
         }
         if c.fan.phase == Phase::Flood && !c.told {
             c.take();
@@ -914,19 +1030,24 @@ fn play(c: &mut Chooser, stage: &Stage, rx: &Receiver<News>, one: HANDLE, show: 
             raised = now;
             win::raise(show);
             win::raise(input);
+            desk.raise();
         }
     }
     Ok((c.fan.phase == Phase::Flood, took))
 }
 /// The picture is all there is to see. It goes under the windows as well, so that the bar and whatever is open come
 /// back softly, and stays there until Windows shows the same.
-fn settle(gfx: &Rc<Gfx>, stage: &Stage, m: &Monitor, rx: &Receiver<News>, show: isize, mut took: Option<bool>) -> Result<()> {
-    let (below, spare) = win::pair(m.x, m.y, m.w, m.h, false)?;
-    let twin = stage.twin()?;
-    let target = unsafe { gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(util::hwnd(below), false)? };
-    target.SetRoot(&twin)?;
-    win::sink(below);
-    win::visible(below, true);
+fn settle(gfx: &Rc<Gfx>, all: &[(&Stage, &Monitor, isize)], rx: &Receiver<News>, mut took: Option<bool>) -> Result<()> {
+    let mut under = vec![];
+    for (stage, m, _) in all {
+        let (below, spare) = win::pair(m.x, m.y, m.w, m.h, false)?;
+        let twin = stage.twin()?;
+        let target = unsafe { gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(util::hwnd(below), false)? };
+        target.SetRoot(&twin)?;
+        win::sink(below);
+        win::visible(below, true);
+        under.push((below, spare, twin, target));
+    }
     let wait = |t: Duration| {
         let until = Instant::now() + t;
         while let Some(left) = until.checked_duration_since(Instant::now()).filter(|l| l.as_millis() > 0) {
@@ -935,24 +1056,36 @@ fn settle(gfx: &Rc<Gfx>, stage: &Stage, m: &Monitor, rx: &Receiver<News>, show: 
     };
     wait(Duration::from_millis(50));
     let gone = Duration::from_millis(260);
-    stage.fade(stage.visual(), gone)?;
+    for (stage, ..) in all {
+        stage.fade(stage.visual(), gone)?;
+    }
     wait(gone);
-    win::visible(show, false);
+    all.iter().for_each(|a| win::visible(a.2, false));
     let until = Instant::now() + Duration::from_secs(10);
     while took.is_none() && Instant::now() < until {
         pump(Some(Duration::from_millis(100)));
         took = rx.try_iter().find_map(|n| if let News::Took(ok) = n { Some(ok) } else { None });
     }
-    stage.fade(&twin, gone)?;
+    for (a, u) in all.iter().zip(&under) {
+        a.0.fade(&u.2, gone)?;
+    }
     wait(gone);
-    win::destroy(below);
-    win::destroy(spare);
+    for (below, spare, ..) in under {
+        win::destroy(below);
+        win::destroy(spare);
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_searches_come_in_turn() {
+        let round = |has| (0..3).scan((true, has), |s, _| std::mem::replace(s, after(s.0, s.1, has)).into()).collect::<Vec<_>>();
+        assert_eq!(round(true), [(true, true), (true, false), (false, false)]);
+        assert_eq!(round(false), [(true, false), (false, false), (true, false)]);
+    }
     #[test]
     fn the_arrows_go_the_way_the_panes_go() {
         let all = |s| [VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN].map(|k| straight(s, k));

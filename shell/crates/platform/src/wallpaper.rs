@@ -335,6 +335,11 @@ pub fn engine_has() -> Vec<Live> {
     }
     out
 }
+/// Are there any that were made for Horizon?
+pub fn has_ours() -> bool {
+    let mine = workshop().and_then(|w| std::fs::read_dir(w.1).ok());
+    mine.into_iter().flatten().flatten().any(|d| d.file_name().to_string_lossy().starts_with(smooth_core::walls::OURS))
+}
 /// It rests, and its windows are gone. Says which process that was.
 fn rest() -> u32 {
     let Some(pid) = engine() else { return 0 };
@@ -452,6 +457,9 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
         eprintln!("wallpaper: Wallpaper Engine shows nothing");
         was.write();
         return false;
+    }
+    for (at, side) in crate::across::sides(file) {
+        tell_engine(&format!("applyProperties -properties RAW~({{\"display\":\"{side}\"}})~END -monitor {at}"));
     }
     std::thread::sleep(Duration::from_millis(350));
     set(true);

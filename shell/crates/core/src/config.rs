@@ -221,6 +221,8 @@ pub struct General {
     pub peek: bool,
     /// The fan of wallpapers: its key, and its place in the menu of the desktop.
     pub fan: bool,
+    /// It goes on over the other displays.
+    pub fan_all: bool,
     /// Only the tools: no bar, no capsule, nothing on the screen until one of them is called.
     pub only: bool,
     /// Of those that otherwise belong to the Windows key: Win+S for the search, and the Task Manager.
@@ -489,6 +491,7 @@ impl Default for General {
             menu_on: MenuOn::Everywhere,
             peek: true,
             fan: true,
+            fan_all: true,
             only: false,
             search_key: true,
             tasks: true,

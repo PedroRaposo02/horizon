@@ -412,6 +412,7 @@ pub enum Act {
     ResetIcon(String),
     CloseApp(String),
     EndTask(String),
+    EmptyBin,
     EndProcess(u32),
     Window(isize),
     CloseWindow(isize),

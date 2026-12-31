@@ -140,7 +140,12 @@ pub struct Live {
     pub film: Option<String>,
     tags: String,
 }
+/// The wallpapers made for Horizon are in folders with this in front.
+pub const OURS: &str = "horizon-";
 impl Live {
+    pub fn ours(&self) -> bool {
+        self.project.rsplit('\\').nth(1).is_some_and(|d| d.starts_with(OURS))
+    }
     /// `dir`: where its project.json is, which says `json`. Strangers wrote it. Only what anybody may see, and nothing
     /// that is a program.
     pub fn read(dir: &str, json: &str) -> Option<Live> {

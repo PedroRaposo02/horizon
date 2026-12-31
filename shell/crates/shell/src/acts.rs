@@ -105,6 +105,7 @@ impl App {
             }),
             Act::CloseApp(id) => self.close_app(id, at),
             Act::EndTask(id) => self.end_app(id),
+            Act::EmptyBin => smooth_platform::trash::empty(),
             Act::EndProcess(pid) => self.end_process(pid),
             Act::Window(h) => self.go_to_window(h),
             Act::CloseWindow(h) => self.close_window(h),
