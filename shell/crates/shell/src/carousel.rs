@@ -541,8 +541,8 @@ fn mouse(o: &mut Open, m: &Monitor, e: Ev) {
 
 /// `out.png [skin=orbit] [accent=#f2a65a] [scale=1.25] [size=1920x1080] [n=7] [t=1.5]`: a moment of it, `t` seconds after it
 /// opened, with pictures that came with the program. `turn=0.1`: so long after Tab was pressed once more; with `film=8` as
-/// many moments of that, in files with a number. `take=0.05`: so long after it was let go. `find=ma`, `calm`, `still`,
-/// `near=3`: pointed at. `time`: how long the graphics card takes, and how long it is until the first picture.
+/// many moments of that, in files with a number, and with `hold` Tab again at each. `take=0.05`: so long after it was let go. `find=ma`, `calm`, `still`,
+/// `near=3`: pointed at. `odd`: tall, wide and tiny windows, and one without a picture. `time`: how long the graphics card takes, and how long it is until the first picture.
 pub fn sample(args: &[String]) -> Result<()> {
     let has = |f: &str| args.iter().any(|a| a == f);
     let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
@@ -600,21 +600,35 @@ pub fn sample(args: &[String]) -> Result<()> {
     o.s.step(num("t").unwrap_or(1.5), near);
     let front = val("wall").and_then(|f| smooth_platform::image::load(f, 1920).ok()).unwrap_or_else(|| pics[0].shrink(w, h));
     let paper = Paper::new(&gfx, skin as usize, (w, h), m.scale, (front.w, front.h, &front.bgra), (cw * 4, ch * 3, &all), None)?;
-    let slot = |k: isize| slots.get(of(k)).copied();
+    let slot = |k: isize| {
+        let (r, (w, h)) = slots.get(of(k)).copied()?;
+        let cut = |x: f32, y: f32| Some((rect(r.x, r.y, r.w * x, r.h * y), (w * x, h * y)));
+        match k % 4 {
+            0 if has("odd") => cut(0.3, 1.0),
+            1 if has("odd") => cut(1.0, 0.3),
+            2 if has("odd") => cut(0.12, 0.12),
+            3 if has("odd") => None,
+            _ => cut(1.0, 1.0),
+        }
+    };
     let out = args.first().map_or("out.png", |a| a.as_str());
     let shot = |o: &mut Open, to: &str| -> Result<()> {
         o.pose(slot);
         let s = o.scene(slot, None, Some(rect(-0.86, -0.48, 1.6, 0.92)));
         paper.draw(&s, |p| {
-            scene::draw(p, &o.s, &o.cards, &o.told, &faces, None, &|_| has("bare"));
+            scene::draw(p, &o.s, &o.cards, &o.told, &faces, None, &|k| has("bare") || slot(k).is_none());
         })?;
         smooth_platform::image::save_png(std::path::Path::new(to), &Pixels { w, h, bgra: paper.read()? })
     };
     if let Some(t) = num("turn") {
         told.chosen = (told.chosen + 1) % n;
-        o.tell(told);
+        o.tell(told.clone());
         let film = num("film").map_or(1, |f| f as usize);
         for i in 0..film {
+            if i > 0 && has("hold") {
+                told.chosen = (told.chosen + 1) % n;
+                o.tell(told.clone());
+            }
             o.s.step(t, near);
             shot(&mut o, &if film > 1 { out.replace(".png", &format!("-{i}.png")) } else { out.into() })?;
         }

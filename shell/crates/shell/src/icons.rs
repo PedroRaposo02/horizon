@@ -31,6 +31,7 @@ const SHOWN: &[(&str, &[u8])] = &[
     ("alttab-groups-en", include_bytes!("../res/show/alttab-groups-en.jpg")),
     ("alttab-groups-es", include_bytes!("../res/show/alttab-groups-es.jpg")),
     ("alttab-live", include_bytes!("../res/show/alttab-live.jpg")),
+    ("alttab-scene", include_bytes!("../res/show/alttab-scene.jpg")),
     ("app-en", include_bytes!("../res/show/app-en.jpg")),
     ("app-es", include_bytes!("../res/show/app-es.jpg")),
     ("auto", include_bytes!("../res/show/auto.jpg")),

@@ -1,5 +1,5 @@
 //! Alt+Tab as a scene of the look: where every window stands in it, and how it moves there.
-//! Orbit: on a ring round a black hole. Cockpit: targets that the ship turns to. Eclipse: rows that go off into the depth.
+//! Orbit: on a ring round a black hole. Cockpit: targets that the ship turns to. Eclipse: shelves round a black sun.
 //! Lengths on the screen are in its heights, from its middle. The camera is at 0 and looks along z; y goes down.
 use crate::config::Skin;
 use crate::stained::ease;
@@ -20,11 +20,29 @@ pub const HOLE: V3 = [0.0, -0.62, 4.6];
 pub const PITCH: f32 = 0.40;
 /// How far the ring is from it, and how wide the disk.
 pub const RING: f32 = 2.3;
-/// Between two windows of a row of Eclipse, from the front to the back.
+/// Between two posts of the shelves of Eclipse, from the front to the back.
 pub const STEP: f32 = 0.56;
 /// From the middle of the aisle to its walls.
 pub const WALL: f32 = 1.46;
-const NEAREST: f32 = 2.6;
+/// Where the first, the second and so on after the chosen one of Eclipse stand, on the screen: how far from the middle to
+/// the side, and up or down; how high half of it is, how far away, how light. The first two are beside the chosen one, the
+/// next four in the corners, the others deeper in, round the sun. Nobody hides anybody.
+const SHELF: [(f32, f32, f32, f32, f32); 12] = [
+    (0.583, 0.0, 0.141, 2.6, 0.97),
+    (0.583, 0.0, 0.137, 2.75, 0.94),
+    (0.605, 0.330, 0.110, 3.1, 0.88),
+    (0.600, 0.332, 0.107, 3.2, 0.86),
+    (0.595, 0.334, 0.104, 3.4, 0.82),
+    (0.590, 0.336, 0.101, 3.5, 0.80),
+    (0.352, 0.410, 0.050, 4.8, 0.66),
+    (0.350, 0.411, 0.048, 4.9, 0.64),
+    (0.348, 0.412, 0.046, 5.1, 0.60),
+    (0.346, 0.413, 0.044, 5.2, 0.58),
+    (0.205, 0.440, 0.026, 7.0, 0.46),
+    (0.203, 0.441, 0.025, 7.1, 0.44),
+];
+/// When the one that was let go is gone from the screen of Eclipse, and turns up again as the last one.
+const PAST: f32 = 0.7;
 
 /// How much it moves: what the user chose, or Windows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -170,8 +188,10 @@ struct Item {
     there: f32,
     near: f32,
     leaving: bool,
-    /// Which wall of the aisle it stands at.
+    /// Which side it stands at in Eclipse, and whether over or under the middle.
     wall: f32,
+    high: f32,
+    past: bool,
 }
 
 pub struct Carousel {
@@ -242,7 +262,7 @@ impl Carousel {
             .enumerate()
             .map(|(i, key)| match was.iter().find(|w| w.1.key == *key) {
                 Some((at, item)) if !still => Item { place: i as f32, from: Some(*at), way: 0.0, leaving: false, ..item.clone() },
-                _ => Item { key: *key, place: i as f32, from: None, way: 1.0, there: if first || still { 1.0 } else { 0.0 }, near: 0.0, leaving: false, wall: 0.0 },
+                _ => Item { key: *key, place: i as f32, from: None, way: 1.0, there: if first || still { 1.0 } else { 0.0 }, near: 0.0, leaving: false, wall: 0.0, high: 0.0, past: false },
             })
             .chain(gone)
             .collect();
@@ -253,16 +273,20 @@ impl Carousel {
         }
         for i in 0..n {
             if !was.iter().any(|w| w.1.key == self.items[i].key) {
-                self.items[i].wall = self.wall(i);
+                (self.items[i].wall, self.items[i].high) = self.stand(i);
+                self.items[i].past = self.gone_by(i);
             }
         }
     }
-    fn wall(&self, i: usize) -> f32 {
-        let n = self.live().max(1) as f32;
+    /// One goes to the left, one to the right; two go up, two down.
+    fn stand(&self, i: usize) -> (f32, f32) {
         let d = self.after(i);
-        // Halfway past us it is already the last one of the row.
-        let d = if d > n - 0.5 { d - n } else { d };
-        if ((self.at + d).round() as i64).rem_euclid(2) == 1 { 1.0 } else { -1.0 }
+        let d = if self.gone_by(i) { d - self.live().max(1) as f32 } else { d };
+        let v = (self.at + d).round() as i64;
+        (if v.rem_euclid(2) == 1 { 1.0 } else { -1.0 }, if v.div_euclid(2).rem_euclid(2) == 1 { -1.0 } else { 1.0 })
+    }
+    fn gone_by(&self, i: usize) -> bool {
+        passing(self.after(i), self.live()).is_some_and(|p| p <= PAST)
     }
     /// This one it is: it grows until it is all there is.
     pub fn take(&mut self, key: isize) {
@@ -312,20 +336,26 @@ impl Carousel {
         }
         // How stiff, and how much it swings past.
         let (w, z) = if self.pace == Pace::Calm { (13.0, 1.0) } else { (14.5, 0.74) };
+        // Whoever holds Tab is not left behind.
+        let w = if self.skin == Skin::Eclipse { w * (1.0 + 2.0 * ((self.to - self.at).abs() - 1.0).max(0.0)) } else { w };
         self.speed += ((self.to - self.at) * w * w - self.speed * 2.0 * z * w) * d;
         self.at += self.speed * d;
         let come = 1.0 - (self.age / 0.9).min(1.0);
         self.flow += d * (self.speed.abs().min(9.0) * 0.22 + come * come * 0.9);
         let soft = |v: &mut f32, to: f32, k: f32| *v += (to - *v) * (1.0 - (-k * d).exp());
         for i in 0..self.items.len() {
-            let wall = if self.items[i].leaving { self.items[i].wall } else { self.wall(i) };
-            let p = passing(self.after(i), self.live());
+            let ((wall, high), past) = (self.stand(i), self.gone_by(i));
             let item = &mut self.items[i];
             item.way = (item.way + d / CLOSE).min(1.0);
             soft(&mut item.there, if item.leaving { 0.0 } else { 1.0 }, 18.0);
             soft(&mut item.near, (near == Some(item.key)) as u8 as f32, 20.0);
-            // It changes sides while nobody sees it.
-            if p.is_some_and(|p| p > 0.7) { item.wall = wall } else { soft(&mut item.wall, wall, 12.0) }
+            // It changes sides while nobody sees it, and as long as it goes past us it stays on its own.
+            if past != item.past {
+                (item.wall, item.high, item.past) = (wall, high, past);
+            } else if !past && !item.leaving {
+                soft(&mut item.wall, wall, 12.0);
+                soft(&mut item.high, high, 12.0);
+            }
         }
         self.items.retain(|i| !i.leaving || i.there > 0.02);
     }
@@ -344,6 +374,10 @@ impl Carousel {
         };
         let mut v: Vec<Card> = (0..self.items.len()).map(one).filter(|c| c.there > 0.004).collect();
         v.sort_by(|a, b| b.at[2].total_cmp(&a.at[2]));
+        if self.going && self.skin == Skin::Eclipse {
+            // Let go in the middle of a turn: nobody stays in front of it.
+            v.sort_by_key(|c| c.key == self.chosen);
+        }
         while v.len() > MOST {
             v.remove(0);
         }
@@ -358,7 +392,7 @@ impl Carousel {
         let to = match self.skin {
             Skin::Orbit => self.orbit(d, n),
             Skin::Cockpit => self.cockpit(d, n),
-            Skin::Eclipse => self.eclipse(d, n, item.wall),
+            Skin::Eclipse => self.eclipse(d, n, item.wall, item.high),
         };
         item.from.filter(|_| item.way < 1.0).map_or(to, |from| from.mix(to, ease(item.way)))
     }
@@ -388,24 +422,26 @@ impl Carousel {
         let light = mix(0.78, 1.0, lit) * mix(1.0, 0.7, (s.abs() - 2.0).clamp(0.0, 1.0));
         Pose { at, half: mix(0.29, 0.40, lit), turn: -0.62 * x, there: seen * mix(o, solid(o), lit), light, lit }
     }
-    fn eclipse(&self, d: f32, n: usize, wall: f32) -> Pose {
+    fn eclipse(&self, d: f32, n: usize, wall: f32, high: f32) -> Pose {
+        const FRONT: (f32, f32, f32) = (0.004, 0.213, 2.35);
         let o = self.open();
-        if let Some(p) = passing(d, n).filter(|p| *p < 0.7) {
-            // It goes past us, on the side it came from.
-            // Nothing shows through it: it only goes once it has left the screen.
-            let there = ((0.7 - p) / 0.08).min(1.0) * solid(o);
-            return Pose { at: [wall * p * 2.7, 0.02, 2.35 - 1.7 * p], half: 0.385, turn: wall * p * 1.2, there, light: 1.0, lit: ease(1.0 - p) };
+        // It comes at once, so that there is always one in the middle to be read.
+        let lit = ease(1.0 - d.min(1.0).powf(1.7));
+        if let Some(p) = passing(d, n).filter(|p| *p <= PAST) {
+            // It goes past us. Nothing shows through it: it only goes once it has left the screen.
+            let there = ((PAST - p) / 0.06).min(1.0) * solid(o);
+            let z = FRONT.2 - 1.1 * p;
+            let x = (self.wide.max(1.7) / 2.0 + 0.62) * (p / (PAST - 0.06)).powf(1.35);
+            return Pose { at: [wall * x * z / FOCUS, FRONT.0, z], half: FRONT.1 * FRONT.2 / FOCUS, turn: wall * p * 1.2, there, light: 1.0, lit: ease(1.0 - p) };
         }
-        // From its row to the middle.
-        let lit = ease(1.0 - d.min(1.0));
-        let row = NEAREST + STEP * (d.max(1.0) - 1.0);
-        let mut at = [wall * WALL, 0.0, row];
-        at = [mix(at[0], 0.0, lit), mix(at[1], 0.02, lit), mix(at[2], 2.35, lit) + 0.5 * (PI * lit).sin()];
-        at[2] += (1.0 - o) * mix(2.5, 9.0, lit);
-        let last = (MOST - 2) as f32;
-        let comes = passing(d, n).map_or(1.0, |p| (p - 0.7) / 0.3);
-        let light = mix(0.92 * 0.9f32.powf(d.max(1.0) - 1.0), 1.0, lit);
-        Pose { at, half: mix(0.37, 0.385, lit), turn: -wall * 1.27 * (1.0 - lit), there: comes * (last - d).clamp(0.0, 1.0) * mix(o, solid(o), lit), light, lit }
+        let k = (d.max(1.0) - 1.0).min(SHELF.len() as f32 - 1.0);
+        let (a, b, t) = (SHELF[k as usize], SHELF[(k as usize + 1).min(SHELF.len() - 1)], ease(k.fract()));
+        let of = |f: fn((f32, f32, f32, f32, f32)) -> f32, front: f32| mix(mix(f(a), f(b), t), front, lit);
+        let z = of(|s| s.3, FRONT.2);
+        let at = [wall * of(|s| s.0, 0.0) * z / FOCUS, (high * of(|s| s.1, 0.0) + FRONT.0) * z / FOCUS, z + (1.0 - o) * mix(2.5, 9.0, lit)];
+        let comes = passing(d, n).map_or(1.0, |p| (p - PAST) / (1.0 - PAST));
+        let there = comes * (SHELF.len() as f32 - d).clamp(0.0, 1.0) * mix(o, solid(o), lit);
+        Pose { at, half: of(|s| s.2, FRONT.1) * z / FOCUS, turn: -wall * 0.80 * (1.0 - lit), there, light: of(|s| s.4, 1.0), lit }
     }
     /// What the pointer is on. `cards`: as they were drawn.
     pub fn under(&self, cards: &[Card], x: f32, y: f32) -> Option<isize> {
@@ -534,6 +570,46 @@ mod tests {
             c.show(&[1, 2], 0);
             c.step(2.0, None);
             assert_eq!(c.cards(|_| 1.6).len(), 2);
+        }
+    }
+    #[test]
+    fn in_eclipse_everybody_is_to_be_seen() {
+        for wide in [1.6, 1.78, 2.33] {
+            for n in 1..=16 {
+                for chosen in 0..n {
+                    let c = open(Skin::Eclipse, n, chosen, wide);
+                    let b: Vec<Rect> = c.cards(|_| 1.78).iter().map(|c| c.bounds()).collect();
+                    assert_eq!(b.len(), n.min(12));
+                    for (i, r) in b.iter().enumerate() {
+                        assert!(r.x > -wide / 2.0 && r.right() < wide / 2.0 && r.y > -0.5 && r.bottom() < 0.5, "{n}: {r:?}");
+                        for o in &b[i + 1..] {
+                            assert!(r.x > o.right() || o.x > r.right() || r.y > o.bottom() || o.y > r.bottom(), "{n}: {r:?} and {o:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn in_a_turn_of_eclipse_one_of_the_two_is_to_be_read() {
+        for n in [2, 3, 5, 7, 16] {
+            for by in [1, n - 1] {
+                let mut c = open(Skin::Eclipse, n, 1, 1.78);
+                let was = c.chosen;
+                c.show(&(1..=n as isize).collect::<Vec<_>>(), (1 + by) % n);
+                for i in 0..if n == 5 { 9 } else { 60 } {
+                    c.step(1.0 / 120.0, None);
+                    let read = c.cards(|_| 1.78).iter().filter(|k| k.key == was || k.key == c.chosen).any(|k| {
+                        let b = k.bounds();
+                        k.there > 0.99 && b.h > 0.27 && b.x > -0.89 && b.right() < 0.89
+                    });
+                    assert!(read, "{n} {by} {i}");
+                    if n == 5 && i == 8 {
+                        c.take(c.chosen);
+                        assert_eq!(c.cards(|_| 1.78).last().unwrap().key, c.chosen, "let go in the middle of it");
+                    }
+                }
+            }
         }
     }
     #[test]

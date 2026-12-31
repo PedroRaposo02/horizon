@@ -297,9 +297,9 @@ float4 ps_eclipse(VSOut o) : SV_TARGET {
     // The moon before its sun.
     float R = lerp(0.02, 0.305, open_ * (2.0 - open_)) * lerp(1.7, 1.0, hole.w), e = r - R;
     float rays = 0.5 * noise(float2(a * 11.0, 1.7), 11.0) + 0.3 * noise(float2(a * 37.0, 5.0 + flow * 0.12), 37.0) + 0.2 * noise(float2(a * 140.0, 9.0), 140.0);
-    float corona = exp(-max(e, 0.0) * 9.5) * (0.30 + 0.9 * rays * rays) + exp(-max(e, 0.0) * 62.0) * 0.95;
-    float shaft = pow(rays, 3.0) * exp(-max(e, 0.0) * 3.0) * 0.6;
-    float3 c = (white * corona + lamp.rgb * (shaft + 0.06 * exp(-max(e, 0.0) * 3.2))) * step(0.0, e + px);
+    float corona = exp(-max(e, 0.0) * 9.5) * (0.05 + 0.42 * rays * rays) + exp(-max(e, 0.0) * 95.0) * 0.72;
+    float shaft = pow(rays, 3.0) * exp(-max(e, 0.0) * 4.0) * 0.16;
+    float3 c = (white * corona + lamp.rgb * (shaft + 0.045 * exp(-max(e, 0.0) * 3.2))) * step(0.0, e + px);
     float moon = smoothstep(px, -px, e);
     // Shelves without an end: walls beside walls, floors under floors, all of light. Depth is what is nearest first.
     float3 net = 0.0;
@@ -332,28 +332,21 @@ float4 ps_eclipse(VSOut o) : SV_TARGET {
         }
     }
     // Where they meet there is only light, and the moon hides that.
-    c += net * (0.36 + 0.95 * exp(-max(e, 0.0) * 3.0)) * saturate(open_ * 1.5 - 0.2);
+    c += net * (0.34 + 0.30 * exp(-max(e, 0.0) * 5.0)) * saturate(open_ * 1.5 - 0.2);
     c += lamp.rgb * 0.006 + real * 0.02;
     c = lerp(c, 0.0, moon);
     // Its last pearl.
     float2 g = P - C - R * normalize(float2(0.62, -0.78));
-    float pearl = exp(-dot(g, g) * 5200.0) * 1.6 + exp(-length(g) * 26.0) * 0.55 + exp(-abs(g.y) * 260.0) * exp(-abs(g.x) * 9.0) * 0.35;
+    float pearl = exp(-dot(g, g) * 5200.0) * 1.2 + exp(-length(g) * 34.0) * 0.32 + exp(-abs(g.y) * 260.0) * exp(-abs(g.x) * 14.0) * 0.18;
     c += white * pearl * hole.w * smoothstep(0.5, 1.0, open_);
     c = saturate(1.0 - exp(-c * 1.35));
     return float4(lerp(real, c, saturate(open_ * 1.5)), 1.0);
 }
-float4 eclipse_face(uint i, float2 q, float px, float shelf) {
+float4 eclipse_face(uint i, float2 q, float px) {
     float2 h = float2(length(rgt[i].xyz), length(dwn[i].xyz)), p = q * h;
     float d = box(p, h, 0.012), m = smoothstep(px, -px, d), lit = max(more[i].z, 0.7 * rgt[i].w);
     float3 c = glass(i, q, px * 2.0 / h) * more[i].y, white = lerp(lamp.rgb, 1.0, 0.62);
     float a = more[i].x;
-    if (shelf > 0.0) {
-        // The same windows again on every other shelf, made of light only.
-        float g = dot(c, float3(0.3, 0.55, 0.15));
-        c = lamp.rgb * (g * 0.34 + 0.02) + white * thread(d + 0.004, 0.003, px) * 0.22;
-        a *= 0.75 * (1.0 - more[i].z);
-        return float4(c * m * a, m * a);
-    }
     // The light comes from behind the middle: the edge that is turned to it burns.
     float side = saturate(0.5 - 0.5 * sign(mid[i].x) * q.x) * (1.0 - more[i].z) + more[i].z;
     c += white * (smoothstep(0.004 + px, 0.0015, abs(d + 0.003)) + 0.25 * exp(-max(-d, 0.0) * 70.0)) * (0.16 + 0.9 * side * side);
@@ -367,9 +360,4 @@ float4 ps_orbit_card(VSOut o) : SV_TARGET {
     return orbit_face(o.i, o.q, o.P.z * 0.75 / size.y / focus);
 }
 float4 ps_cockpit_card(VSOut o) : SV_TARGET { return cockpit_face(o.i, o.q, o.P.z * 0.75 / size.y / focus); }
-float4 ps_eclipse_card(VSOut o) : SV_TARGET { return eclipse_face(o.i, o.q, o.P.z * 0.75 / size.y / focus, 0.0); }
-// Three times each: on the shelf above, on the one below, and itself.
-VSOut vs_shelf(uint id : SV_VertexID, uint i : SV_InstanceID) {
-    return quad(id, i / 2, 0.02, float3(0.0, (i & 1) ? 1.24 : -1.24, 0.0));
-}
-float4 ps_shelf(VSOut o) : SV_TARGET { return eclipse_face(o.i, o.q, o.P.z * 0.75 / size.y / focus, 1.0); }
+float4 ps_eclipse_card(VSOut o) : SV_TARGET { return eclipse_face(o.i, o.q, o.P.z * 0.75 / size.y / focus); }
