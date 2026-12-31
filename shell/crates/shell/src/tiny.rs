@@ -26,7 +26,7 @@ pub fn run(g: &General) -> Result<()> {
     }));
     if g.fan {
         // Or Wallpaper Engine draws over the chosen picture again after a restart.
-        util::thread("wallpaper keeper", || smooth_platform::wallpaper::keep(|| ()));
+        util::thread("wallpaper keeper", || smooth_platform::wallpaper::keep(|| _ = smooth_platform::wallpaper::settled()));
     }
     util::rest();
     let mut m = MSG::default();

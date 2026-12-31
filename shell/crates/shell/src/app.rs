@@ -957,7 +957,10 @@ impl App {
                 self.wall_told = Some(Instant::now());
                 self.wallpaper(true);
             }
-            Ev::Call(Call::Look) => self.wallpaper(false),
+            Ev::Call(Call::Look) => {
+                self.wallpaper(false);
+                self.settling();
+            }
             Ev::Call(Call::Peek) => self.peek_key(!keys::PEEKING.load(Relaxed)),
             Ev::Colour(c) => {
                 self.wall_told = Some(Instant::now());
@@ -1318,6 +1321,7 @@ impl App {
                     self.agents(now);
                 }
             }
+            Msg::Settled => self.wallpaper(false),
             Msg::Wallpaper(small, accent, blurred) => {
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
@@ -1437,6 +1441,15 @@ impl App {
         let v = if self.wallpaper_glass() { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
         let main = self.screens.first().map_or((0, 0, 1920, 1080), |s| (s.m.x, s.m.y, s.m.w, s.m.h));
         jobs::wallpaper(&self.link, main, v, told);
+    }
+    /// Read it once more when it has come out of the dark.
+    fn settling(&self) {
+        let link = self.link.clone();
+        util::thread("wallpaper settles", move || {
+            if os::wallpaper::settled() {
+                link.send(Msg::Settled);
+            }
+        });
     }
 
     fn monitors(&self) -> Vec<util::Monitor> {

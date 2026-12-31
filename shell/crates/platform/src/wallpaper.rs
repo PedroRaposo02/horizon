@@ -415,12 +415,10 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
         }
         false
     };
-    let mut fresh = engine().is_none();
-    let changed = open();
+    let fresh = engine().is_none();
     // It may have noted the new one and still show the old one. After a rest its windows are new ones.
-    if !changed && !fresh {
+    if !open() && !fresh {
         rest();
-        fresh = engine().is_none();
         open();
     }
     if engine().is_none() {
@@ -432,20 +430,31 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
     set(true);
     // Windows shows the same behind it, on every screen.
     let still = still(file);
-    if !still.is_file() {
-        // A picture of the old one would be taken for this one from now on.
-        if !changed && !fresh {
-            eprintln!("wallpaper: Wallpaper Engine still shows the one before");
-            return true;
-        }
-        if let Err(e) = unsafe { crate::lock::shot_of(0, 0, w, h, true) }.and_then(|p| save_still(&still, &p)) {
-            eprintln!("wallpaper: no picture of it: {e}");
-            return true;
-        }
-        // The icons are back a little later than they are told to; whoever covers them waits for this to return.
-        std::thread::sleep(Duration::from_millis(300));
+    if still.is_file() {
+        let _ = fill(&still.to_string_lossy());
     }
-    let _ = fill(&still.to_string_lossy());
+    true
+}
+/// Some wallpapers come out of the dark, for up to 3 s.
+const REVEAL: Duration = Duration::from_millis(3500);
+/// Something else is on the desktop. Returns when it has surely come out, after taking the picture of it that Windows is
+/// to show behind it, if there is none yet. Whether it is one of Wallpaper Engine's and still the same.
+pub fn settled() -> bool {
+    let shows = || engine().and_then(|_| engine_set().1);
+    let Some(file) = shows() else { return false };
+    std::thread::sleep(REVEAL);
+    if shows().as_ref() != Some(&file) {
+        return false;
+    }
+    let still = still(&file);
+    if !still.is_file() {
+        let (w, h) = main_screen();
+        // Everybody is looking: the icons stay, and are covered in the picture.
+        match main_view(w as u32, h as u32).and_then(|p| save_still(&still, &p)) {
+            Ok(()) => drop(fill(&still.to_string_lossy())),
+            Err(e) => eprintln!("wallpaper: no picture of it: {e}"),
+        }
+    }
     true
 }
 /// Is there something to go back to?

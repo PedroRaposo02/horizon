@@ -75,6 +75,8 @@ pub enum Msg {
     Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Color, Vec<(isize, Pixels)>),
+    /// It has come out of the dark, if it does that.
+    Settled,
     Wallpapers(Vec<String>),
     /// What is new in a folder.
     Folder(os::apps::Folder, Vec<(String, String)>),
