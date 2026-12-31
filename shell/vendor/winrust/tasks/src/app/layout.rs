@@ -99,7 +99,8 @@ impl App {
         let sw = search_min_w(cue_w, s).min(right - left);
         let search = R::new(left, tool_t, left + sw, tool_b);
         let search_cue = search_cue_for_width(sw, cue_w, s, lang!());
-        let body = R::new(left, band.b, end, h - px(20.0));
+        let strip = crate::draw::strip::place(ui.page, left, end, band.b, h, s);
+        let body = R::new(left, strip.b, end, h - px(20.0));
         let mut lay = Lay {
             client: R::new(0, 0, w, h),
             nav,
@@ -110,6 +111,7 @@ impl App {
             search,
             search_cue,
             buttons,
+            strip,
             body,
             card: R::new(0, 0, 0, 0),
             header: R::new(0, 0, 0, 0),
@@ -132,7 +134,7 @@ impl App {
         };
         if ui.has_table() {
             let cols = columns(ui.page);
-            let hh = px(if ui.page == Page::Processes { 60.0 } else { 42.0 });
+            let hh = px(if ui.page == Page::Processes && strip.h() == 0 { 60.0 } else { 42.0 });
             // as high as its rows, at least a few of them
             let rows_h = (ui.rows.len() as i32).saturating_mul(px(ROW_H)).max(px(ROW_H * 4.0));
             let pad = px(8.0);
@@ -232,34 +234,48 @@ impl App {
             GetClientRect(hwnd, &mut rc);
             let (w, h) = (rc.right, rc.bottom);
             if w > 0 && h > 0 {
+                self.paint_on(hdc, w, h, R::new(ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right, ps.rcPaint.bottom), &d, &mut ui);
+            }
+            EndPaint(hwnd, &ps);
+        }
+        drop(ui);
+        self.place_search();
+        self.place_run_input();
+    }
+
+    /// Paints `dirty` of a window this large on `hdc`.
+    pub(crate) fn paint_on(&self, hdc: winapi::shared::windef::HDC, w: i32, h: i32, dirty: R, d: &Data, ui: &mut Ui) {
+        unsafe {
+            {
                 let mem = winapi::um::wingdi::CreateCompatibleDC(hdc);
                 let bmp = winapi::um::wingdi::CreateCompatibleBitmap(hdc, w, h);
                 let old = winapi::um::wingdi::SelectObject(mem, bmp as *mut _);
                 let g = G { dc: mem, seen: hdc, s: self.scale, th: ui.th, fonts: &self.fonts };
-                let lay = self.compute_layout(&g, &ui, &d, w, h);
+                let lay = self.compute_layout(&g, ui, d, w, h);
                 // прокрутка не должна выходить за содержимое
-                let area_h = self.scroll_area_h(&ui, &lay);
-                let max_scroll = (self.content_height(&g, &ui, &lay, &d) - area_h).max(0.0);
+                let area_h = self.scroll_area_h(ui, &lay);
+                let max_scroll = (self.content_height(&g, ui, &lay, d) - area_h).max(0.0);
                 ui.scroll = ui.scroll.clamp(0.0, max_scroll);
                 ui.lay = Some(lay);
                 // the wheel and the refresh move rows under a pointer that stands still
                 if ui.hover_list && ui.drag.is_none() && ui.col_drag.is_none() && ui.head_drag.is_none() {
-                    ui.hit = self.hit_test(&ui, ui.mouse.0, ui.mouse.1);
+                    ui.hit = self.hit_test(ui, ui.mouse.0, ui.mouse.1);
                 }
                 let ui = &*ui;
                 let Some(lay) = &ui.lay else { unreachable!() };
-                g.fill(R::new(ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right, ps.rcPaint.bottom), ui.th.bg);
+                self.art.borrow_mut().lay(&g, crate::draw::strip::places(lay), dirty);
                 match ui.page {
-                    Page::Performance => self.draw_performance(&g, ui, &d, lay),
-                    Page::Insights => self.draw_insights(&g, ui, &d, lay),
-                    Page::Settings => self.draw_settings(&g, ui, &d, lay),
-                    _ => self.draw_table(&g, ui, &d, lay),
+                    Page::Performance => self.draw_performance(&g, ui, d, lay),
+                    Page::Insights => self.draw_insights(&g, ui, d, lay),
+                    Page::Settings => self.draw_settings(&g, ui, d, lay),
+                    _ => self.draw_table(&g, ui, d, lay),
                 }
-                self.draw_band(&g, ui, &d, lay);
+                self.draw_strip(&g, d, lay);
+                self.draw_band(&g, ui, d, lay);
                 self.draw_nav(&g, ui, lay);
                 self.draw_run_dialog(&g, ui, lay);
                 self.draw_overlay(&g, ui, lay.client);
-                self.keep_looks(&g, ui, &d);
+                self.keep_looks(&g, ui, d);
                 winapi::um::wingdi::BitBlt(hdc, 0, 0, w, h, mem, 0, 0, winapi::um::wingdi::SRCCOPY);
                 winapi::um::wingdi::SelectObject(mem, old);
                 winapi::um::wingdi::DeleteObject(bmp as *mut _);
@@ -286,11 +302,7 @@ impl App {
                     let _ = std::fs::write(path, t);
                 }
             }
-            EndPaint(hwnd, &ps);
         }
-        drop(ui);
-        self.place_search();
-        self.place_run_input();
     }
 
     /// Ставит поле поиска в шапку (оно настоящее, а рамка вокруг нарисована).

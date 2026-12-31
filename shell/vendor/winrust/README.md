@@ -12,6 +12,11 @@ Changed for Vitral:
 - It looks like Vitral's settings: Vitral's palette and typeface (`ui/mod.rs`; Vitral leaves its colour in `tasks/look.txt`),
   pages with names in groups, tables and figures on cards, no title bar of Windows (`app/frame.rs`), soft edges with GDI+
   (`ui/canvas.rs`). No theme setting of its own: it follows Vitral's.
+- It wears Horizon's three looks (`ui/skin.rs`, the fourth line of `look.txt`; without it, Orbit), and changes them, the
+  colour and the typeface while it is open: instruments above the processes (`draw/strip.rs`), graphs and what is behind
+  the pages (`draw/orbit.rs`, `cockpit.rs`, `eclipse.rs`, `art.rs`), cards and what is chosen (`ui/surface.rs`). The
+  instruments move for a quarter of a second after a reading, only in the window in front.
+- `--tasks --still out.png` draws it into a picture, and `idle=20` measures it (`still.rs`).
 - Columns fill the table; those that do not fit are left out from the right (`fit_columns`).
 - `common` has only the modules this needs.
 

@@ -269,6 +269,9 @@ impl App {
             }
         }
         self.rebuild();
+        if let Some(h) = self.win.handle.hwnd() {
+            self.move_strip(h);
+        }
         self.invalidate_changed();
     }
 

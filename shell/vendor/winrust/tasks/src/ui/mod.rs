@@ -5,7 +5,11 @@ use winapi::um::wingdi::*;
 
 mod canvas;
 mod contrast;
+pub mod light;
 mod run;
+mod skin;
+pub use skin::Skin;
+mod surface;
 pub use canvas::G;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -24,6 +28,7 @@ impl Rgb {
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Theme {
+    pub skin: Skin,
     pub dark: bool,
     pub bg: Rgb,       // the window
     pub card: Rgb,     // what tables, graphs and settings lie on
@@ -51,13 +56,18 @@ pub struct Look {
     pub dark: bool,
     pub seed: Color,
     pub font: String,
+    pub skin: Skin,
 }
 
 const LOOK: &str = "look.txt";
 
 pub fn write_look(dir: &std::path::Path, look: &Look) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    std::fs::write(dir.join(LOOK), format!("{}\n{}\n{}", if look.dark { "dark" } else { "light" }, look.seed.hex(), look.font))
+    std::fs::write(dir.join(LOOK), format!("{}\n{}\n{}\n{}", if look.dark { "dark" } else { "light" }, look.seed.hex(), look.font, look.skin.name()))
+}
+
+pub fn is_worn(dir: &std::path::Path, look: &Look) -> bool {
+    std::fs::read_to_string(dir.join(LOOK)).is_ok_and(|t| parse_look(&t).as_ref() == Some(look))
 }
 
 fn parse_look(text: &str) -> Option<Look> {
@@ -67,33 +77,34 @@ fn parse_look(text: &str) -> Option<Look> {
         "light" => false,
         _ => return None,
     };
-    Some(Look { dark, seed: Color::parse(l.next()?)?, font: l.next().unwrap_or("").to_string() })
+    Some(Look { dark, seed: Color::parse(l.next()?)?, font: l.next().unwrap_or("").to_string(), skin: Skin::named(l.next().unwrap_or("")) })
 }
 
 pub fn look() -> Look {
     let kept = std::fs::read_to_string(crate::store::dir().join(LOOK)).ok();
-    kept.and_then(|t| parse_look(&t)).unwrap_or_else(|| Look { dark: crate::sys::system_dark(), seed: rgb(0x7aa7ff), font: String::new() })
+    kept.and_then(|t| parse_look(&t)).unwrap_or_else(|| Look { dark: crate::sys::system_dark(), seed: rgb(0x7aa7ff), font: String::new(), skin: Skin::default() })
 }
 
 pub fn current_theme() -> Theme {
     let l = look();
-    theme_of(l.dark, l.seed)
+    theme_of(l.dark, l.seed, l.skin)
 }
 
 #[cfg(test)]
 pub fn theme(dark: bool) -> Theme {
-    theme_of(dark, rgb(0x7aa7ff))
+    theme_of(dark, rgb(0x7aa7ff), Skin::Orbit)
 }
 
 /// Vitral's palette, each colour laid over the one below it: GDI has no glass.
-fn theme_of(dark: bool, seed: Color) -> Theme {
+fn theme_of(dark: bool, seed: Color, skin: Skin) -> Theme {
     let p = Palette::new(dark, seed, 0.3);
     let q = |c: Color| { let v = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8; Rgb(v(c.r), v(c.g), v(c.b)) };
     let over = |under: Rgb, c: Color| under.lerp(q(c), c.a);
     let bg = q(p.solid);
     let card = over(bg, p.card);
     let accent = q(p.accent);
-    Theme {
+    skin.dye(Theme {
+        skin,
         dark,
         bg,
         card,
@@ -113,7 +124,7 @@ fn theme_of(dark: bool, seed: Color) -> Theme {
         heat1: card.lerp(accent, 0.32),
         warn: q(p.warn),
         bad: q(p.bad),
-    }
+    })
 }
 
 /// The colours of the graphs: the accent first, then others as light and as strong as it, further round the wheel.
@@ -121,12 +132,12 @@ pub fn series(th: &Theme, i: usize) -> Rgb {
     let a = th.accent;
     let (l, c, h) = Color { r: a.0 as f32 / 255.0, g: a.1 as f32 / 255.0, b: a.2 as f32 / 255.0, a: 1.0 }.oklch();
     if i == 0 {
-        return a;
+        return th.skin.series(a, th.dark, 0);
     }
     let turn = [0.0f32, 45.0, 130.0, 200.0, 290.0][i.min(4)];
     let k = Color::from_oklch(l, c.max(0.1), h + turn.to_radians());
     let v = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
-    Rgb(v(k.r), v(k.g), v(k.b))
+    th.skin.series(Rgb(v(k.r), v(k.g), v(k.b)), th.dark, i.min(4))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -171,8 +182,9 @@ pub enum Font {
 }
 
 pub struct Fonts {
-    f: [HFONT; 8],
+    f: std::cell::Cell<[HFONT; 8]>,
     runs: [std::cell::RefCell<run::Runs>; 8],
+    worn: std::cell::RefCell<(String, Skin)>,
 }
 
 fn mk(face: &str, px: i32, weight: i32) -> HFONT {
@@ -199,31 +211,46 @@ fn own_face() -> &'static str {
 
 impl Fonts {
     pub fn new(s: f64) -> Fonts {
+        let Look { font, skin, .. } = look();
+        Fonts { f: Fonts::made(s, &font, skin).into(), runs: Default::default(), worn: (font, skin).into() }
+    }
+    /// Takes the typeface of another look. false: it is the same.
+    pub fn follow(&self, s: f64) -> bool {
+        let Look { font, skin, .. } = look();
+        if *self.worn.borrow() == (font.clone(), skin) {
+            return false;
+        }
+        for (f, runs) in self.f.replace(Fonts::made(s, &font, skin)).into_iter().zip(&self.runs) {
+            unsafe { DeleteObject(f as HGDIOBJ) };
+            runs.take();
+        }
+        self.worn.replace((font, skin));
+        true
+    }
+    fn made(s: f64, chosen: &str, skin: Skin) -> [HFONT; 8] {
         let p = |x: f64| (x * s).round() as i32;
-        let chosen = look().font;
-        let face = if chosen.is_empty() { own_face() } else { &chosen };
-        Fonts {
-            f: [
+        let face = if chosen.is_empty() { own_face() } else { chosen };
+        // where there is only light, large letters are thin
+        let large = if skin == Skin::Eclipse { 400 } else { 600 };
+            [
                 mk(face, p(13.0), 400),
                 mk(face, p(12.0), 400),
                 mk(face, p(13.0), 600),
-                mk(face, p(20.0), 600),
-                mk(face, p(17.0), 600),
+                mk(face, p(20.0), large),
+                mk(face, p(17.0), large),
                 mk(icon_face(), p(15.0), 400),
                 mk(icon_face(), p(12.0), 400),
                 mk(face, p(11.0), 600),
-            ],
-            runs: Default::default(),
-        }
+            ]
     }
     pub fn get(&self, f: Font) -> HFONT {
-        self.f[f as usize]
+        self.f.get()[f as usize]
     }
 }
 
 impl Drop for Fonts {
     fn drop(&mut self) {
-        for f in self.f {
+        for f in self.f.get() {
             unsafe { DeleteObject(f as HGDIOBJ) };
         }
     }
@@ -283,11 +310,14 @@ mod tests {
 
     #[test]
     fn the_look_vitral_leaves_is_read_back() {
-        let l = Look { dark: false, seed: rgb(0xd76689), font: "Segoe UI".into() };
+        let l = Look { dark: false, seed: rgb(0xd76689), font: "Segoe UI".into(), skin: Skin::Eclipse };
         let dir = std::env::temp_dir().join(format!("vitral-look-{}", std::process::id()));
         write_look(&dir, &l).unwrap();
-        assert_eq!(parse_look(&std::fs::read_to_string(dir.join(LOOK)).unwrap()), Some(l));
+        assert_eq!(parse_look(&std::fs::read_to_string(dir.join(LOOK)).unwrap()), Some(l.clone()));
+        assert!(is_worn(&dir, &l) && !is_worn(&dir, &Look { skin: Skin::Orbit, ..l.clone() }));
         let _ = std::fs::remove_dir_all(dir);
+        let older = parse_look("dark\n#ffffff\nSegoe UI").unwrap();
+        assert_eq!((older.skin, older.font.as_str()), (Skin::Orbit, "Segoe UI"));
         for bad in ["", "dark", "grey\n#ffffff", "dark\nred"] {
             assert_eq!(parse_look(bad), None);
         }
@@ -296,11 +326,12 @@ mod tests {
     #[test]
     fn everything_written_can_be_read_in_every_colour() {
         for hue in (0..360).step_by(30) {
-            for dark in [true, false] {
-                let th = theme_of(dark, Color::from_hsl(hue as f32, 0.7, 0.6));
+            for (dark, skin) in Skin::ALL.into_iter().flat_map(|s| [(true, s), (false, s)]) {
+                let th = theme_of(dark, Color::from_hsl(hue as f32, 0.7, 0.6), skin);
                 for back in [th.bg, th.card, th.raised, th.hover, th.track, th.panel, th.heat1] {
-                    assert!(th.text.contrast(back) >= 4.0, "hue {hue} dark {dark}: {:?} on {back:?}", th.text);
+                    assert!(th.text.contrast(back) >= 4.0, "{skin:?} hue {hue} dark {dark}: {:?} on {back:?}", th.text);
                 }
+                assert!(th.accent.contrast(th.card) >= 3.0 && th.faint.contrast(th.card) >= 3.0, "{skin:?} hue {hue} dark {dark}");
                 assert!(th.dim.contrast(th.card) >= 4.0, "hue {hue} dark {dark}");
                 assert!(th.on_accent.contrast(th.accent) >= 3.0, "hue {hue} dark {dark}");
             }

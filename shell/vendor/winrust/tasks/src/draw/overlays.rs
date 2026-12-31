@@ -8,7 +8,7 @@ impl App {
         g.clip(lay.body);
         for h in d.hints() {
             let r = R::new(lay.body.l, y, lay.body.r, y + hint_h(g, &h, lay.body.w()));
-            g.round(r, g.px(14.0), th.card);
+            g.card(r, g.px(14.0), th.card);
             g.glyph(R::new(r.l + g.px(14.0), r.t + g.px(13.0), r.l + g.px(34.0), r.t + g.px(33.0)), '\u{E945}', th.accent, false);
             g.text_wrapped(R::new(r.l + g.px(46.0), r.t + g.px(14.0), r.r - g.px(18.0), r.b), &h, Font::Ui, th.text);
             y = r.b + g.px(6.0);
@@ -21,7 +21,7 @@ impl App {
         let th = g.th;
         g.clip(lay.body);
         for (i, (r, id)) in lay.setting_cards.iter().enumerate() {
-            g.round(*r, g.px(14.0), if ui.hit == Hit::Setting(i) { th.hover } else { th.card });
+            g.card(*r, g.px(14.0), if ui.hit == Hit::Setting(i) { th.hover } else { th.card });
             let (title, desc) = setting_text(*id);
             let on = setting_on(*id, d);
             let enabled = !(*id == SettingId::Etw && !d.is_admin);
@@ -52,6 +52,7 @@ impl App {
         // затемняем рабочую область: окно читается как модальное
         g.veil(lay.client, if th.dark { 120 } else { 60 });
         g.round(p, g.px(20.0), th.bg);
+        g.card(p, g.px(20.0), th.card);
         g.text(R::new(p.l + g.px(24.0), p.t + g.px(18.0), p.r - g.px(24.0), p.t + g.px(48.0)), t!("Запустить новую задачу", "Run new task", ar: "تشغيل مهمة جديدة", ja: "新しいタスクの実行", pt: "Executar nova tarefa", zh: "运行新任务", es: "Ejecutar nueva tarea", de: "Neuen Task ausführen", fr: "Exécuter une nouvelle tâche", tr: "Yeni görev çalıştır", tw: "執行新工作", uk: "Запустити нове завдання", pl: "Uruchom nowe zadanie"), Font::Big, th.text);
         g.text_right(lay.run_label, t!("Открыть:", "Open:", ar: "فتح:", ja: "開く:", pt: "Abrir:", zh: "打开:", es: "Abrir:", tw: "開啟：", uk: "Відкрити:", fr: "Ouvrir :", de: "Öffnen:", tr: "Aç:", pl: "Otwórz:"), Font::Ui, th.text);
         // рамка поля ввода: сам контрол лежит поверх неё (place_run_input)

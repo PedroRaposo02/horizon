@@ -55,7 +55,7 @@ impl<'a> G<'a> {
     }
 
     /// A pen and brush with soft edges on this DC, within its clip.
-    fn soft(&self, draw: impl FnOnce(*mut gp::GpGraphics)) {
+    pub(super) fn soft(&self, draw: impl FnOnce(*mut gp::GpGraphics)) {
         let mut g = null_mut();
         unsafe {
             if gdiplus() && gp::GdipCreateFromHDC(self.dc as _, &mut g) == 0 {
@@ -67,28 +67,17 @@ impl<'a> G<'a> {
         }
     }
 
-    fn path(r: (f32, f32, f32, f32), radius: f32, draw: impl FnOnce(*mut gp::GpPath)) {
-        let (l, t, w, h) = r;
-        let d = (radius * 2.0).min(w).min(h).max(0.1);
-        let mut p = null_mut();
-        unsafe {
-            if gp::GdipCreatePath(gp::FillModeAlternate, &mut p) != 0 {
-                return;
-            }
-            for (x, y, a) in [(l, t, 180.0), (l + w - d, t, 270.0), (l + w - d, t + h - d, 0.0), (l, t + h - d, 90.0)] {
-                gp::GdipAddPathArc(p, x, y, d, d, a, 90.0);
-            }
-            gp::GdipClosePathFigure(p);
-            draw(p);
-            gp::GdipDeletePath(p);
-        }
+    fn path(&self, r: (f32, f32, f32, f32), radius: f32, draw: impl FnOnce(*mut gp::GpPath)) {
+        let p = super::light::outline(r, self.shape((r.2, r.3), radius));
+        draw(p);
+        unsafe { gp::GdipDeletePath(p) };
     }
 
     pub fn round(&self, r: R, radius: i32, c: Rgb) {
         if r.w() <= 0 || r.h() <= 0 || !self.shown(r) {
             return;
         }
-        self.soft(|g| Self::path((r.l as f32, r.t as f32, r.w() as f32, r.h() as f32), radius as f32, |p| unsafe {
+        self.soft(|g| self.path((r.l as f32, r.t as f32, r.w() as f32, r.h() as f32), radius as f32, |p| unsafe {
             let mut b = null_mut();
             gp::GdipCreateSolidFill(argb(c, 255), &mut b);
             gp::GdipFillPath(g, b as _, p);
@@ -100,7 +89,7 @@ impl<'a> G<'a> {
     pub fn ring(&self, r: R, radius: i32, c: Rgb) {
         let w = (2.0 * self.s) as f32;
         let r = (r.l as f32 + w / 2.0, r.t as f32 + w / 2.0, r.w() as f32 - w, r.h() as f32 - w);
-        self.soft(|g| Self::path(r, radius as f32 - w / 2.0, |p| unsafe {
+        self.soft(|g| self.path(r, radius as f32 - w / 2.0, |p| unsafe {
             let mut pen = null_mut();
             gp::GdipCreatePen1(argb(c, 255), w, gp::UnitPixel, &mut pen);
             gp::GdipDrawPath(g, pen, p);
@@ -192,19 +181,6 @@ impl<'a> G<'a> {
     pub fn glyph(&self, r: R, ch: char, c: Rgb, small: bool) {
         let mut b = [0u8; 4];
         self.text_center(r, ch.encode_utf8(&mut b), if small { Font::IconsSm } else { Font::Icons }, c);
-    }
-
-    pub fn polyline(&self, pts: &[POINT], c: Rgb, width: i32) {
-        if pts.len() < 2 {
-            return;
-        }
-        self.soft(|g| unsafe {
-            let mut pen = null_mut();
-            gp::GdipCreatePen1(argb(c, 255), width as f32, gp::UnitPixel, &mut pen);
-            gp::GdipSetPenLineJoin(pen, gp::LineJoinRound);
-            gp::GdipDrawLinesI(g, pen, pts.as_ptr() as _, pts.len() as i32);
-            gp::GdipDeletePen(pen);
-        });
     }
 
     pub fn polygon(&self, pts: &[POINT], c: Rgb) {

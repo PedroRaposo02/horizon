@@ -1421,13 +1421,14 @@ impl App {
         self.gfx.shared.halo.set(dark && sys.transparency && cfg.look.glass == Glass::Liquid && cfg.look.liquid == LiquidStyle::Clear);
         cfg.look.wear();
         let pal = cfg.look.skin.dye(Palette::new(dark, accent, cfg.look.tint));
-        if std::mem::replace(&mut self.st.pal, pal) != pal && winrust_tasks::is_open() {
+        self.st.pal = pal;
+        if winrust_tasks::is_open() {
             self.dress_tasks();
         }
     }
     /// The Task Manager is a program of its own: it finds the colours and the typeface in a file.
     pub fn dress_tasks(&self) {
-        winrust_tasks::wear(&file("tasks"), self.st.pal.dark, self.st.pal.accent, &self.st.cfg.look.font);
+        winrust_tasks::wear(&file("tasks"), self.st.pal.dark, self.st.pal.accent, &self.st.cfg.look.font, self.st.cfg.look.skin as u8);
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
