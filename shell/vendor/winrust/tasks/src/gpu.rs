@@ -128,6 +128,16 @@ fn locations() -> Vec<Device> {
     devices(winapi::shared::guiddef::GUID { Data1: 0x4d36e968, Data2: 0xe325, Data3: 0x11ce, Data4: [0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18] })
 }
 
+/// The name in the key of a driver, `{class}\0001`.
+fn driver_desc(driver: &str) -> Option<Vec<u16>> {
+    use winapi::um::winreg::{HKEY_LOCAL_MACHINE, RegGetValueW};
+    let (key, value) = (wide(&format!(r"SYSTEM\CurrentControlSet\Control\Class\{driver}")), wide("DriverDesc"));
+    let (mut buf, mut size) = ([0u16; 256], 512u32);
+    let rc = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), value.as_ptr(), 0x2 /*RRF_RT_REG_SZ*/, null_mut(), buf.as_mut_ptr().cast(), &mut size) };
+    let name: Vec<u16> = buf.into_iter().take_while(|&c| c != 0).collect();
+    (rc == 0 && !name.is_empty()).then_some(name)
+}
+
 /// The present devices of a setup class that have a bus address.
 fn devices(class: winapi::shared::guiddef::GUID) -> Vec<Device> {
     use winapi::um::setupapi::*;
@@ -151,8 +161,16 @@ fn devices(class: winapi::shared::guiddef::GUID) -> Vec<Device> {
             };
             let mut desc = [0u8; 512];
             let (mut bus, mut addr) = ([0u8; 4], [0u8; 4]);
-            if prop(SPDRP_DEVICEDESC, &mut desc) && prop(SPDRP_BUSNUMBER, &mut bus) && prop(SPDRP_ADDRESS, &mut addr) {
-                let w: Vec<u16> = desc.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&c| c != 0).collect();
+            if prop(SPDRP_BUSNUMBER, &mut bus) && prop(SPDRP_ADDRESS, &mut addr) {
+                let text = |b: &[u8]| -> Vec<u16> { b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&c| c != 0).collect() };
+                // Asked for its description, Windows looks the name up in the file of the driver, and reads all of it: with
+                // NVIDIA's that took one core for ten seconds and more. The key of the driver has the same name in plain words.
+                let named = if prop(SPDRP_DRIVER, &mut desc) { driver_desc(&String::from_utf16_lossy(&text(&desc))) } else { None };
+                let w = match named {
+                    Some(name) => name,
+                    None if prop(SPDRP_DEVICEDESC, &mut desc) => text(&desc),
+                    None => continue,
+                };
                 let (b, a) = (u32::from_le_bytes(bus), u32::from_le_bytes(addr));
                 out.push((String::from_utf16_lossy(&w), (b, (a >> 16) & 0xFFFF, a & 0xFFFF), tf!("PCI-шина {b}, устройство {}, функция {}", "PCI bus {b}, device {}, function {}", ar: "ناقل PCI {b}، الجهاز {}، الوظيفة {}", ja: "PCI バス {b}、デバイス {}、機能 {}", pt: "Barramento PCI {b}, dispositivo {}, função {}", zh: "PCI 总线 {b}，设备 {}，功能 {}", es: "Bus PCI {b}, dispositivo {}, función {}", de: "PCI-Bus {b}, Gerät {}, Funktion {}", fr: "Bus PCI {b}, périphérique {}, fonction {}", tr: "PCI veri yolu {b}, aygıt {}, işlev {}", tw: "PCI 匯流排 {b}、裝置 {}、函式 {}", uk: "PCI-шина {b}, пристрій {}, функція {}", pl: "magistrala PCI {b}, urządzenie {}, funkcja {}", (a >> 16) & 0xFFFF, a & 0xFFFF)));
             }

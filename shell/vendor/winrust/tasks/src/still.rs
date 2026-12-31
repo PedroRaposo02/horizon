@@ -142,12 +142,12 @@ fn idle(app: &App, c: &Canvas, all: R, secs: u32) {
             app.paint_on(c.dc, all.r, all.b, parts, &app.data.borrow(), &mut app.ui.borrow_mut());
         }
     };
-    let src = app.data.borrow_mut().sources();
     let (mut from, mut drawn) = (Duration::ZERO, Duration::ZERO);
     for i in 0..secs + 5 {
         if i == 5 { // the first ones read everything there is
             (from, drawn) = (spent(), Duration::ZERO);
         }
+        let src = app.data.borrow_mut().sources(); // also takes the counters once they are ready
         let g = gather(&src);
         let t = Instant::now();
         app.data.borrow_mut().apply(g);
