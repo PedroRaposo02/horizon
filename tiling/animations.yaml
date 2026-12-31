@@ -1,5 +1,5 @@
 animations:
-  # Tiles slide to their new place. Their size changes at once.
+  # Tiles glide to their new place and size, also between displays.
   window_move:
     enabled: true
     duration_ms: 170
@@ -9,9 +9,11 @@ animations:
     enabled: true
     duration_ms: 180
     easing: 'ease_out_cubic'
-  # Off: it resizes the real window on every frame, which is heavy.
+  # Only when a key asks for it. Games and apps that do it themselves are left alone.
   fullscreen:
-    enabled: false
+    enabled: true
+    duration_ms: 170
+    easing: 'ease_out_cubic'
   # Off: its fade makes fullscreen windows, so games too, transparent for a moment.
   window_focus:
     enabled: false
