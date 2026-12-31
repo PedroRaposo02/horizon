@@ -288,7 +288,7 @@ pub fn bead(ui: &mut Ui, b: Bead, open: bool) {
     let r = a.cut_top(head(ctx));
     let q = r.h / 2.0;
     if let Some((_, v)) = level(st, ctx, b).filter(|l| !open && l.1 > 0.0) {
-        ui.p.fill(rect(r.x, r.y, r.h + (r.w - r.h) * v.min(1.0), r.h), q, c.accent.alpha(0.36));
+        super::look::full(ui, r, q, v.min(1.0));
     }
     heading(ui, r, glyph, name, &value, warn);
     // The one that is open closes with the same click.
@@ -655,9 +655,7 @@ pub(super) fn sessions(ui: &mut Ui, mut a: Rect) {
         let line = r.cut_top(18.0);
         let v = if s.muted { 0.0 } else { s.volume };
         let b = rect(line.x, line.cy() - 3.0, line.w, 6.0);
-        ui.p.fill(b, 3.0, c.track);
-        ui.p.fill(rect(b.x, b.y, (b.w * v).max(6.0), 6.0), 3.0, c.accent);
-        ui.p.circle(b.x + 6.0 + (b.w - 12.0) * v, b.cy(), 7.0, c.accent.mix(c.text, 0.35));
+        super::look::thin(ui, b, v);
         let s = ui.spot(line, &name, 0.0, Act::Slide(Slide::App(s.exe.clone())));
         s.role = Role::Slider;
         s.glow = None;

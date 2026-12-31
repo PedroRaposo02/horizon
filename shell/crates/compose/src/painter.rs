@@ -93,6 +93,7 @@ impl Shared {
         }
     }
     fn format(&self, size: f32, weight: u16, align: Align, wrap: bool, icon: bool) -> Result<IDWriteTextFormat> {
+        let weight = if icon { weight } else { smooth_shapes::skin::weight(size, weight) };
         let key = ((size * 100.0) as u32, weight, align, wrap, icon);
         if let Some(f) = self.formats.borrow().get(&key) {
             return Ok(f.clone());
@@ -133,7 +134,8 @@ impl Shared {
     }
     /// Width and height of one line, or of a wrapped paragraph.
     pub fn measure(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> (f32, f32) {
-        let key = (text.to_string(), (size * 100.0) as u32, weight);
+        let text = &*smooth_shapes::skin::words(text, weight);
+        let key = (text.to_string(), (size * 100.0) as u32, smooth_shapes::skin::weight(size, weight));
         if let Some(m) = self.widths.borrow().get(&key).filter(|_| wrap.is_none()) {
             return *m;
         }
@@ -435,17 +437,34 @@ impl<'a> Painter<'a> {
         self.arc(x, y, 11.0 * u, 1.3 * u, 0.0, 1.0, Color::WHITE.alpha(0.5 * there));
     }
     #[allow(clippy::too_many_arguments)]
+    pub fn line(&self, a: (f32, f32), b: (f32, f32), width: f32, col: Color) {
+        if let Some(brush) = self.brush(col) {
+            unsafe { self.dc.DrawLine(v2(a.0, a.1), v2(b.0, b.1), &brush, width, None) }
+        }
+    }
+    /// Light around a point that is gone at `radius`.
+    pub fn glow(&self, x: f32, y: f32, radius: f32, col: Color) {
+        unsafe {
+            let stops: Vec<_> = [(0.0, 1.0), (0.25, 0.62), (0.5, 0.28), (0.75, 0.08), (1.0, 0.0)].map(|(position, k)| D2D1_GRADIENT_STOP { position, color: c(col.alpha(col.a * k)) }).to_vec();
+            let Ok(stops) = self.dc.cast::<ID2D1RenderTarget>().and_then(|t| t.CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)) else { return };
+            let at = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES { center: v2(x, y), gradientOriginOffset: v2(0.0, 0.0), radiusX: radius, radiusY: radius };
+            if let Ok(b) = self.dc.CreateRadialGradientBrush(&at, None, &stops) {
+                self.dc.FillEllipse(&D2D1_ELLIPSE { point: v2(x, y), radiusX: radius, radiusY: radius }, &b);
+            }
+        }
+    }
     /// An ellipse that is turned by `tilt`.
-    pub fn orbit(&self, (x, y): (f32, f32), (rx, ry): (f32, f32), tilt: f32, width: f32, col: Color) {
+    /// `part`: from where to where, 0–1; the first half is the one nearer to us.
+    pub fn orbit(&self, (x, y): (f32, f32), (rx, ry): (f32, f32), tilt: f32, width: f32, part: (f32, f32), col: Color) {
         let ((s, c), n) = (tilt.sin_cos(), 72);
         let at = |i: i32| {
-            let (v, u) = (i as f32 / n as f32 * std::f32::consts::TAU).sin_cos();
+            let (v, u) = ((part.0 + (part.1 - part.0) * i as f32 / n as f32) * std::f32::consts::TAU).sin_cos();
             v2(x + rx * u * c - ry * v * s, y + rx * u * s + ry * v * c)
         };
         let g = self.path(|p| unsafe {
             p.BeginFigure(at(0), D2D1_FIGURE_BEGIN_HOLLOW);
-            (1..n).for_each(|i| p.AddLine(at(i)));
-            p.EndFigure(D2D1_FIGURE_END_CLOSED);
+            (1..=n).for_each(|i| p.AddLine(at(i)));
+            p.EndFigure(D2D1_FIGURE_END_OPEN);
         });
         if let (Some(g), Some(b)) = (g, self.brush(col)) {
             unsafe { self.dc.DrawGeometry(&g, &b, width, None) }
@@ -509,6 +528,7 @@ impl<'a> Painter<'a> {
             return;
         }
         let Some(b) = self.brush(t.color) else { return };
+        let s = &*smooth_shapes::skin::words(s, t.weight);
         unsafe {
             let sh = &self.gfx.shared;
             let Ok(f) = sh.format(t.size, t.weight, t.align, t.wrap, false) else { return };
@@ -660,6 +680,26 @@ impl<'a> Painter<'a> {
         if let Some(s) = self.clips.pop() {
             self.seen = s;
             unsafe { self.dc.PopAxisAlignedClip() }
+        }
+    }
+    /// Nothing that is drawn meanwhile leaves the corners of `a`, `q` round.
+    pub fn within(&mut self, a: Rect, q: f32, draw: impl FnOnce(&mut Painter)) {
+        let shape = unsafe { self.dc.GetFactory() }.and_then(|f| unsafe { f.CreateRoundedRectangleGeometry(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }) });
+        let Ok(shape) = shape.and_then(|s| s.cast::<ID2D1Geometry>()) else { return };
+        let mut layer = D2D1_LAYER_PARAMETERS1 {
+            contentBounds: r(a),
+            geometricMask: std::mem::ManuallyDrop::new(Some(shape)),
+            maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            maskTransform: Matrix3x2::identity(),
+            opacity: 1.0,
+            opacityBrush: std::mem::ManuallyDrop::new(None),
+            layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+        };
+        unsafe { self.dc.PushLayer(&layer, None) };
+        draw(self);
+        unsafe {
+            self.dc.PopLayer();
+            std::mem::ManuallyDrop::drop(&mut layer.geometricMask);
         }
     }
     /// Black pixels of a rounded, blurred box: the shadow texture.

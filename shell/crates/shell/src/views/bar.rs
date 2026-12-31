@@ -256,7 +256,7 @@ pub fn speed(v: f64) -> String {
 fn gauge(f: &mut Flow, v: f32, glyph: char) {
     let c = f.c;
     f.add(24.0, |ui, r| {
-        ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, load_color(&c, v), c.track);
+        super::look::gauge(ui, (r.cx(), r.cy()), 11.0, 2.4, v, (load_color(&c, v), c.track), false);
         ui.p.icon(glyph, r, 10.0, c.dim);
     });
 }
@@ -459,7 +459,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let x = f.x;
                 f.text(short, 11.0, 700, c.text.alpha(0.72));
                 f.gap(6.0);
-                f.add(16.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 6.8, 2.4, v, c.accent, c.text.alpha(0.22)));
+                f.add(16.0, |ui, r| super::look::gauge(ui, (r.cx(), r.cy()), 6.8, 2.4, v, (c.accent, c.text.alpha(0.22)), true));
                 f.gap(6.0);
                 f.add(32.0, |ui, r| {
                     lit(ui, &percent(v), r, 14.0, 600, c.text);
@@ -616,7 +616,8 @@ fn tile(ui: &mut Ui, r: Rect, key: &str, draw: Drawn, name: &str, act: Act) {
 fn marker(st: &State, x: f32) -> Rect {
     use smooth_core::config::Skin;
     match st.cfg.look.skin {
-        Skin::Orbit => rect(x - 3.0, DOCK - 5.0, 6.0, 3.0),
+        // It has moons.
+        Skin::Orbit => rect(x, DOCK + 4.0, 0.0, 0.0),
         Skin::Cockpit => rect(x - 14.0, DOCK - 3.0, 28.0, 2.0),
         Skin::Eclipse => rect(x - 8.0, DOCK - 4.0, 16.0, 2.0),
     }
@@ -649,7 +650,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     if !tasks.is_empty() {
         f.apart();
     }
-    for t in &tasks[..n] {
+    for (n, t) in tasks[..n].iter().enumerate() {
         f.add(SLOT, |ui, r| {
             let name = st.app_name(&t.id);
             let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
@@ -657,9 +658,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Some(b) => Drawn::Icon(b, size, waiting(st, &t.id)),
                 None => Drawn::Letter(name.clone()),
             };
-            if t.windows.contains(&st.active) {
-                super::look::front(ui, r);
-            }
+            super::look::app(ui, r, n, t.windows.len(), t.windows.contains(&st.active), st.alert(t));
             tile(ui, r, &t.id, draw, &name, Act::App(t.id.clone()));
             let Some(s) = ui.out.spots.last_mut() else { return };
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));

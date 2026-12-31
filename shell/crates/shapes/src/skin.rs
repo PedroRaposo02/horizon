@@ -1,6 +1,7 @@
 //! What a look changes in every drawing at once: how round things are, and what the edge of the glass is like.
 //! One for the whole program, as its language is, so that no drawing has to be handed it.
 use crate::color::Color;
+use std::borrow::Cow;
 use std::sync::atomic::{AtomicU32, AtomicU8, Ordering::Relaxed};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,10 +16,30 @@ pub enum Edge {
 
 static ROUND: AtomicU32 = AtomicU32::new(1f32.to_bits());
 static EDGE: AtomicU8 = AtomicU8::new(Edge::None as u8);
+static KIND: AtomicU8 = AtomicU8::new(0);
+/// What `kind` can be, beside 0: Orbit.
+pub const COCKPIT: u8 = 1;
+pub const ECLIPSE: u8 = 2;
 
-pub fn wear(round: f32, edge: Edge) {
+pub fn wear(kind: u8, round: f32, edge: Edge) {
+    KIND.store(kind, Relaxed);
     ROUND.store(round.to_bits(), Relaxed);
     EDGE.store(edge as u8, Relaxed);
+}
+pub fn kind() -> u8 {
+    KIND.load(Relaxed)
+}
+/// The letters of instruments: what is written strongly is in capitals.
+pub fn words(s: &str, weight: u16) -> Cow<'_, str> {
+    if kind() == COCKPIT && weight >= 600 { s.to_uppercase().into() } else { s.into() }
+}
+/// Thin letters where there is only light. Small ones have to stay readable.
+pub fn weight(size: f32, weight: u16) -> u16 {
+    match kind() {
+        ECLIPSE if size >= 14.0 => weight.saturating_sub(300).max(300),
+        ECLIPSE => weight.saturating_sub(200).max(400),
+        _ => weight,
+    }
 }
 /// This corner, in the look of now.
 pub fn round(radius: f32) -> f32 {
@@ -55,6 +76,15 @@ pub fn shine(px: &mut [u8], n: usize, c: Color) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn each_look_has_its_letters() {
+        wear(COCKPIT, 1.0, Edge::None);
+        assert_eq!((&*words("Sound", 600), &*words("Sound", 400), weight(20.0, 600)), ("SOUND", "Sound", 600));
+        wear(ECLIPSE, 1.0, Edge::None);
+        assert_eq!((&*words("Sound", 600), weight(20.0, 600), weight(12.0, 600), weight(12.0, 400)), ("Sound", 300, 400, 400));
+        wear(0, 1.0, Edge::None);
+        assert_eq!((&*words("Sound", 600), weight(20.0, 600)), ("Sound", 600));
+    }
     #[test]
     fn light_comes_from_above_and_stays_within_its_alpha() {
         let mut px = [0, 0, 0, 100].repeat(9);
