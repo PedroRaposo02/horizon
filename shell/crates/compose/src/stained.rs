@@ -93,7 +93,7 @@ pub struct Live {
 const PLACES: usize = 12;
 impl Live {
     /// `win`: a window of ours that is on the screen, however small. The size is that of the screen.
-    fn new(device: &ID3D11Device, win: isize, (w, h): (u32, u32)) -> Result<Live> {
+    pub(crate) fn new(device: &ID3D11Device, win: isize, (w, h): (u32, u32)) -> Result<Live> {
         let k = (2560.0 / w.max(h) as f32).min(1.0);
         let big = ((w as f32 * k).round(), (h as f32 * k).round());
         let all = (big.0, big.1 + (big.1 / 3.0).floor() * (PLACES / 3) as f32);
@@ -212,8 +212,11 @@ impl Live {
     fn ready(&self, s: &Slot) -> bool {
         self.frames >= s.before + 2 && s.since.elapsed() > Duration::from_millis(30)
     }
+    pub(crate) fn seen(&self) -> Option<&ID3D11ShaderResourceView> {
+        self.last.as_ref().map(|l| &l.1)
+    }
     /// Takes the newest picture. Says whether there was one.
-    fn catch(&mut self) -> bool {
+    pub(crate) fn catch(&mut self) -> bool {
         // Nothing may have moved since a window was put there, and then there would be no picture of it.
         if self.slots.iter().chain(&self.large).any(|s| !self.ready(s)) {
             self.turn += 1;
@@ -522,6 +525,31 @@ impl Brush {
     }
 }
 
+/// Pictures of this size for the compositor, and what shows them.
+pub(crate) unsafe fn chain(gfx: &Gfx, device: &ID3D11Device, (w, h): (u32, u32)) -> Result<(IDXGISwapChain1, SpriteVisual)> {
+    let desc = DXGI_SWAP_CHAIN_DESC1 {
+        Width: w,
+        Height: h,
+        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+        BufferCount: 2,
+        Scaling: DXGI_SCALING_STRETCH,
+        SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+        AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
+        ..Default::default()
+    };
+    let dx = device.cast::<IDXGIDevice1>()?;
+    dx.SetMaximumFrameLatency(1)?;
+    let factory: IDXGIFactory2 = dx.GetAdapter()?.GetParent()?;
+    let swap = factory.CreateSwapChainForComposition(device, &desc, None)?;
+    let surface = gfx.compositor.cast::<ICompositorInterop>()?.CreateCompositionSurfaceForSwapChain(&swap)?;
+    let visual = gfx.compositor.CreateSpriteVisual()?;
+    visual.SetBrush(&gfx.compositor.CreateSurfaceBrushWithSurface(&surface)?)?;
+    visual.SetSize(Vector2 { X: w as f32, Y: h as f32 })?;
+    Ok((swap, visual))
+}
+
 /// The screen it is drawn on.
 pub struct Stage {
     brush: Brush,
@@ -537,26 +565,7 @@ impl Stage {
         unsafe {
             // The pictures of the windows arrive on a thread of the system.
             let _ = device.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
-            let desc = DXGI_SWAP_CHAIN_DESC1 {
-                Width: w,
-                Height: h,
-                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                BufferCount: 2,
-                Scaling: DXGI_SCALING_STRETCH,
-                SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
-                ..Default::default()
-            };
-            let dx = device.cast::<IDXGIDevice1>()?;
-            dx.SetMaximumFrameLatency(1)?;
-            let factory: IDXGIFactory2 = dx.GetAdapter()?.GetParent()?;
-            let swap = factory.CreateSwapChainForComposition(&device, &desc, None)?;
-            let surface = gfx.compositor.cast::<ICompositorInterop>()?.CreateCompositionSurfaceForSwapChain(&swap)?;
-            let visual = gfx.compositor.CreateSpriteVisual()?;
-            visual.SetBrush(&gfx.compositor.CreateSurfaceBrushWithSurface(&surface)?)?;
-            visual.SetSize(Vector2 { X: w as f32, Y: h as f32 })?;
+            let (swap, visual) = chain(gfx, &device, (w, h))?;
             Ok(Stage { brush: Brush::new(gfx, &device, (w, h), scale)?, swap, visual, screen: None, live: None })
         }
     }
@@ -602,6 +611,10 @@ pub fn offscreen(gfx: &Rc<Gfx>, (w, h): (u32, u32), scale: f32, screen: &[u8], l
     let brush = Brush::new(gfx, &d, (w, h), scale)?;
     let to = liquid::texture(&d, w, h, D3D11_BIND_RENDER_TARGET)?;
     brush.draw(&to, &brush.picture(w, h, screen)?, Some(&brush.picture(live.0, live.1, live.2)?), s)?;
+    read(&d, &brush.ctx, &to, (w, h))
+}
+/// What is in it: BGRA.
+pub(crate) fn read(d: &ID3D11Device, ctx: &ID3D11DeviceContext, to: &ID3D11Texture2D, (w, h): (u32, u32)) -> Result<Vec<u8>> {
     unsafe {
         let mut desc = D3D11_TEXTURE2D_DESC::default();
         to.GetDesc(&mut desc);
@@ -609,11 +622,11 @@ pub fn offscreen(gfx: &Rc<Gfx>, (w, h): (u32, u32), scale: f32, screen: &[u8], l
         let mut t = None;
         d.CreateTexture2D(&desc, None, Some(&mut t))?;
         let t = t.ok_or(E_FAIL)?;
-        brush.ctx.CopyResource(&t, &to);
+        ctx.CopyResource(&t, to);
         let mut m = D3D11_MAPPED_SUBRESOURCE::default();
-        brush.ctx.Map(&t, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+        ctx.Map(&t, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
         let out = (0..h as usize).flat_map(|y| std::slice::from_raw_parts((m.pData as *const u8).add(y * m.RowPitch as usize), w as usize * 4).to_vec()).collect();
-        brush.ctx.Unmap(&t, 0);
+        ctx.Unmap(&t, 0);
         Ok(out)
     }
 }

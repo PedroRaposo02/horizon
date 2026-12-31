@@ -23,7 +23,7 @@ use windows::Win32::System::Com::SAFEARRAY;
 use windows::Win32::System::Ole::{SafeArrayCreateVector, SafeArrayPutElement};
 use windows::Win32::System::Variant::{VARIANT, VT_I4};
 use windows::Win32::UI::Accessibility::*;
-use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, SystemParametersInfoW, SPI_GETSCREENREADER};
 
 /// What somebody wants from a place.
 #[derive(Clone, Debug, PartialEq)]
@@ -157,6 +157,7 @@ pub fn publish(a: &App) {
         Some(What::Start) => a.st.results.get(a.st.selected).map(|h| format!("{}, {}", h.title, h.kind)),
         Some(What::Clips) => a.st.clips.get(a.st.selected).and_then(|id| a.st.stash.get(*id)).map(crate::views::clips::title),
         Some(What::Switcher) => a.st.switch.get(a.st.selected).and_then(|h| a.st.win(*h)).map(|w| w.title.clone()),
+        _ if a.glass.as_ref().is_some_and(|g| g.shown) => a.st.switch.get(a.st.selected).and_then(|h| a.st.win(*h)).map(|w| w.title.clone()),
         _ => None,
     };
     let chosen = chosen.unwrap_or_default();
@@ -176,6 +177,14 @@ pub fn announce(a: &App, text: &str) {
             let _ = UiaRaiseNotificationEvent(&root, NotificationKind_Other, NotificationProcessing_ImportantMostRecent, &BSTR::from(text), &BSTR::from("smooth"));
         }
     }
+}
+/// Somebody has the screen read to them. Unlike `listening` this is not true for every tool that looks at windows.
+pub fn reads() -> bool {
+    let mut on = BOOL(0);
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_GETSCREENREADER, 0, Some(&mut on as *mut _ as _), Default::default());
+    }
+    on.as_bool()
 }
 fn listening() -> bool {
     unsafe { UiaClientsAreListening().as_bool() }

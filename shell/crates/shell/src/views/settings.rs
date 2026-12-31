@@ -1037,6 +1037,7 @@ fn tools_rows(l: &mut List) {
     l.pictured("Win+Shift+F", tr("Choose wallpapers"), cfg.general.fan, |c| c.general.fan ^= true);
     l.pictured_parent("Alt+Tab", tr("Live window switcher; type to filter, the X or Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true, |l| {
         let sub = match cfg.general.alt_tab_style {
+            SwitchStyle::Scene => tr("Every look has its own: a ring round the black hole, targets of a ship, or rows of light"),
             SwitchStyle::Grid => tr("All windows as pictures, the latest first"),
             SwitchStyle::Live => tr("The chosen one is seen where it is, the others wait below"),
             SwitchStyle::Groups => tr("Tab goes from group to group, up and down within one; a click on a name changes it, and windows can be dragged to another group"),
@@ -1045,7 +1046,7 @@ fn tools_rows(l: &mut List) {
         l.pick(
             tr("What it looks like"),
             sub,
-            picks!(cfg.general.alt_tab_style, general.alt_tab_style; tr("Side by side") => SwitchStyle::Grid, tr("The real window") => SwitchStyle::Live, tr("In groups") => SwitchStyle::Groups, tr("As stained glass") => SwitchStyle::Glass),
+            picks!(cfg.general.alt_tab_style, general.alt_tab_style; tr("The scene of the look") => SwitchStyle::Scene, tr("Side by side") => SwitchStyle::Grid, tr("The real window") => SwitchStyle::Live, tr("In groups") => SwitchStyle::Groups, tr("As stained glass") => SwitchStyle::Glass),
         );
     });
     if !cfg.general.only {

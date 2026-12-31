@@ -12,6 +12,7 @@ pub mod settings;
 pub mod song;
 pub mod stage;
 pub mod start;
+pub mod scene;
 pub mod switcher;
 pub mod update;
 pub mod user;

@@ -834,6 +834,7 @@ impl App {
                 self.restyle();
             }
             Tick::Trim => {
+                self.warm_glass();
                 if self.shown.panel.is_none() {
                     self.thin_out();
                     self.gfx.trim();

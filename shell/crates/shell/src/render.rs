@@ -40,6 +40,9 @@ pub fn run(args: &[String]) -> Result<()> {
         if args.first().is_some_and(|a| a == "tiles") {
             return crate::tiles::sample(args);
         }
+        if args.first().is_some_and(|a| a == "switcher") {
+            return crate::carousel::sample(&args[1..]);
+        }
         let has = |f: &str| args.iter().any(|a| a == f);
         let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
         smooth_core::i18n::set_spanish(has("es"));
@@ -275,7 +278,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.peek = Some(Peek::new(f, 1.0, Rc::new(Gfx::fonts().ok()?)));
             What::Peek
         }
-        "switcher" => What::Switcher,
+        "switcher" | "switcher-grid" => What::Switcher,
         "switcher-live" | "switcher-groups" | "switcher-arrange" => {
             st.cfg.general.alt_tab_style = if name == "switcher-live" { SwitchStyle::Live } else { SwitchStyle::Groups };
             for w in &mut st.wins {

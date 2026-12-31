@@ -1613,13 +1613,19 @@ impl App {
                     self.st.drafts.remove(&Field::Filter);
                     self.st.sort_switch(&self.switch_all);
                     // A quick press switches at once, without showing anything.
-                    self.after(Tick::Switcher, 90);
-                    if self.glassy() && self.glass.is_none() {
+                    self.after(Tick::Switcher, if self.st.cfg.general.alt_tab_style == SwitchStyle::Scene { 75 } else { 90 });
+                    if self.glassy() && self.glass.as_ref().is_none_or(|g| g.flag != self.glass_flag()) {
                         self.glasses += 1;
-                        self.glass = crate::stained::Glass::start(&self.link, self.here(), self.glasses);
+                        self.glass = crate::stained::Glass::start(self.glass_flag(), &self.link, self.here(), self.glasses);
                     }
                 }
                 self.turn_switch(if back { -1 } else { 1 }, fresh);
+                if fresh && self.glassy() && self.glass_flag() == crate::carousel::FLAG {
+                    let t = crate::carousel::Told::of(&self.st, self.motion, self.here());
+                    if let Some(g) = &mut self.glass {
+                        g.ready = g.say(t.line("ready"));
+                    }
+                }
             }
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
@@ -1643,7 +1649,7 @@ impl App {
         let to = self.st.switch.get(self.st.selected).copied();
         if let (Some(g), Some(h)) = (self.glass.as_mut().filter(|g| g.shown), to) {
             g.say(format!("take\t{h}"));
-            g.shown = false;
+            (g.shown, g.ready) = (false, false);
         }
         // Nobody else gets the keyboard on the way.
         self.kept = self.kept.filter(|_| to.is_none());
@@ -1798,12 +1804,38 @@ impl App {
         }
     }
     fn glassy(&self) -> bool {
-        self.st.cfg.general.alt_tab_style == SwitchStyle::Glass && !self.glass_failed && !self.motion.reduced
+        match self.st.cfg.general.alt_tab_style {
+            SwitchStyle::Glass => !self.glass_failed && !self.motion.reduced,
+            // Whoever has the screen read needs places to go to, which a picture does not have.
+            SwitchStyle::Scene => !self.glass_failed && !crate::uia::reads(),
+            _ => false,
+        }
+    }
+    /// The scene is ready before anybody asks for it. What another style left behind goes.
+    pub fn warm_glass(&mut self) {
+        let scene = self.glassy() && self.glass_flag() == crate::carousel::FLAG && self.st.cfg.general.alt_tab && !self.run.hands_off;
+        if self.glass.as_ref().is_some_and(|g| !g.shown && !g.ready && (!self.glassy() || g.flag != self.glass_flag())) {
+            self.glass = None;
+        }
+        if scene && self.glass.is_none() {
+            self.glasses += 1;
+            self.glass = crate::stained::Glass::start(crate::carousel::FLAG, &self.link, self.here(), self.glasses);
+        }
+    }
+    fn glass_flag(&self) -> &'static str {
+        if self.st.cfg.general.alt_tab_style == SwitchStyle::Scene { crate::carousel::FLAG } else { crate::stained::FLAG }
     }
     /// What the panes of glass are to show, if anything about it is new.
     pub fn tell_glass(&mut self) {
         use crate::stained::{Shown, Told};
         if !self.glass.as_ref().is_some_and(|g| g.shown) {
+            return;
+        }
+        if self.glass.as_ref().is_some_and(|g| g.flag == crate::carousel::FLAG) {
+            let t = crate::carousel::Told::of(&self.st, self.motion, self.here());
+            if !self.glass.as_mut().is_some_and(|g| g.say(t.line("show"))) {
+                self.glass_gone(false);
+            }
             return;
         }
         let page = self.st.selected / smooth_core::stained::MOST * smooth_core::stained::MOST;
@@ -1843,20 +1875,26 @@ impl App {
                 self.tell_glass();
             }
             Answer::Close(_) => {}
+            Answer::Turn(by) => {
+                self.choose(by);
+                self.tell_glass();
+            }
         }
     }
     /// If it was needed right now, the usual switcher takes its place.
     fn glass_gone(&mut self, well: bool) {
-        let shown = self.glass.take().is_some_and(|g| g.shown);
-        self.glass_failed |= !well;
+        let was = self.glass.take();
+        let shown = was.as_ref().is_some_and(|g| g.shown);
+        self.glass_failed |= !well && was.is_none_or(|g| g.flag == crate::stained::FLAG || g.hopeless());
+        self.after(Tick::Trim, 3000);
         if shown && keys::SWITCHING.load(Relaxed) {
             self.open(What::Switcher, Some(self.here()), None);
         }
     }
     pub fn end_switch(&mut self) {
-        if let Some(g) = self.glass.as_mut().filter(|g| g.shown) {
+        if let Some(g) = self.glass.as_mut().filter(|g| g.shown || g.ready) {
             g.say("away".into());
-            g.shown = false;
+            (g.shown, g.ready) = (false, false);
         }
         self.cancel(Tick::Switcher);
         if self.panel() == Some(&What::Switcher) {
