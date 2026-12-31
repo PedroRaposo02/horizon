@@ -446,7 +446,8 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
                 }
             }
         }
-        false
+        // One that is dark by itself.
+        first.as_ref().zip(view()).is_some_and(|(a, b)| far(a, &b) > 8)
     };
     let fresh = engine().is_none();
     // It may have noted the new one and still show the old one. After a rest its windows are new ones.
