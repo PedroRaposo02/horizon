@@ -84,8 +84,6 @@ struct Brush {
     card: ID3D11VertexShader,
     ground: ID3D11PixelShader,
     face: ID3D11PixelShader,
-    /// The same windows once more, on the other shelves of Eclipse.
-    shelf: Option<(ID3D11VertexShader, ID3D11PixelShader)>,
     params: ID3D11Buffer,
     sampler: ID3D11SamplerState,
     blend: ID3D11BlendState,
@@ -163,7 +161,6 @@ impl Brush {
                 card: vs(s!("vs_card"))?,
                 ground: ps(ground)?,
                 face: ps(face)?,
-                shelf: if kind == 2 { Some((vs(s!("vs_shelf"))?, ps(s!("ps_shelf"))?)) } else { None },
                 params: params.ok_or(E_FAIL)?,
                 sampler: sampler.ok_or(E_FAIL)?,
                 blend: blend.ok_or(E_FAIL)?,
@@ -248,11 +245,6 @@ impl Brush {
             c.Draw(3, 0);
             c.OMSetBlendState(&self.blend, None, u32::MAX);
             c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-            if let Some((vs, ps)) = &self.shelf {
-                c.VSSetShader(vs, None);
-                c.PSSetShader(ps, None);
-                c.DrawInstanced(4, 2 * count as u32, 0, 0);
-            }
             c.VSSetShader(&self.card, None);
             c.PSSetShader(&self.face, None);
             c.DrawInstanced(4, count as u32, 0, 0);

@@ -102,6 +102,7 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
     let ink = if s.skin == Skin::Cockpit { rgb(0xdce5ea) } else { Color::WHITE };
     let o = Over { p, faces, lamp: rgb(told.lamp), ink, dark, k: h, mid: (w / 2.0, h / 2.0), there };
     let of = |key: isize| told.wins.iter().position(|w| w.key == key).map(|i| (i, &told.wins[i]));
+    let mut last = None;
     for (nth, c) in cards.iter().enumerate() {
         let Some((i, w)) = of(c.key) else { continue };
         // Whether something nearer lies over this point.
@@ -122,6 +123,11 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
         match s.skin {
             Skin::Cockpit if !chosen && hidden((b.cx(), b.bottom() + 0.02)) => {}
             Skin::Cockpit => target(&o, s, c, (i, told.wins.len()), w, a),
+            Skin::Eclipse if chosen => {
+                // It stands in the middle before its window does, over everything.
+                let y = o.mid.1 + 0.217 * o.k;
+                last = Some((w, digit, (y + (low.1 - y) * c.lit + 12.0).min(h - 48.0)));
+            }
             _ if chosen => {
                 let y = (low.1 + 12.0).min(h - 48.0);
                 o.name(w, digit, (low.0, y), (o.k * 0.95).min(o.p.size.0 - 24.0), 16.0, a * c.lit, true);
@@ -137,17 +143,13 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
                 }
             }
             Skin::Eclipse => {
-                // The next one of the row stands before the outer half of it.
-                let first = !cards.iter().any(|n| n.key != c.key && !(n.key == s.chosen) && n.at[2] < c.at[2] && n.at[0] * c.at[0] > 0.0);
-                let side = -c.at[0].signum();
-                let foot = c.on_screen(if first { 0.0 } else { side * 0.5 }, 1.0);
-                let low = o.at(foot);
-                if hidden((foot.0, foot.1 + 0.02)) {
-                } else if first && b.w * o.k > 130.0 {
-                    o.name(w, digit, (low.0, low.1 + 4.0), b.w * o.k * 0.95, 13.0, a, false);
-                } else if c.light > 0.3 {
-                    let side = (b.h * o.k * 0.10).clamp(14.0, 26.0);
-                    o.face(w, rect(low.0 - side / 2.0, low.1 + 5.0, side, side), a * c.light);
+                let foot = c.on_screen(0.0, 1.0);
+                if c.at[2] < 2.34 || [b.x, foot.0, b.right()].iter().any(|x| hidden((*x, foot.1 + 0.02))) {
+                } else if b.h > 0.17 {
+                    o.name(w, digit, (low.0, low.1 + 3.0), b.w.max(b.h * 1.5) * o.k * 1.05, 12.5, a, false);
+                } else {
+                    let side = (b.h * o.k * 0.2).clamp(13.0, 20.0);
+                    o.face(w, rect(low.0 - side / 2.0, low.1 + 4.0, side, side), a * c.light);
                 }
             }
         }
@@ -158,6 +160,9 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
             let r = o.close(at, side, on_close == Some(c.key), a * if chosen { (c.lit - 0.9) * 10.0 } else { c.near }, s.skin != Skin::Cockpit);
             out.push((c.key, rect(r.x * scale, r.y * scale, r.w * scale, r.h * scale)));
         }
+    }
+    if let Some((w, digit, y)) = last {
+        o.name(w, digit, (o.mid.0, y), (o.k * 0.95).min(o.p.size.0 - 24.0), 16.0, there, true);
     }
     if s.skin == Skin::Cockpit {
         bridge(&o, s, told);
