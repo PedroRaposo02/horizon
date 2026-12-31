@@ -726,7 +726,7 @@ impl App {
                 if let Some(p) = self.passing.take() {
                     let ours = self.screens.iter().any(|s| s.input == p.holder);
                     if ours && wins::foreground() == p.holder && self.shown.panel.is_none() && wins::exists(p.before) {
-                        wins::activate(p.before);
+                        wins::resume(p.before);
                     }
                 }
             }
@@ -1336,6 +1336,10 @@ impl App {
                     self.restyle();
                 }
                 self.dirty |= topic::WALL;
+            }
+            Msg::Plans(mode, plans) => {
+                (st.mode, st.plans) = (mode, plans);
+                self.dirty |= topic::VIEW;
             }
             Msg::Folder(f, v) => {
                 if st.folder == Some(f) {
@@ -2200,8 +2204,9 @@ impl App {
                 self.st.now = util::local_now();
             }
             What::Quick(q) => {
-                self.st.mode = power::mode();
-                self.st.plans = power::plans();
+                if !matches!(q, Quick::Hidden | Quick::Tray(_)) {
+                    jobs::plans(&self.link);
+                }
                 let _ = self.to.light.send(power::Cmd::Refresh);
                 match q {
                     Quick::Open(Bead::Net) | Quick::Only(Bead::Wifi | Bead::Bluetooth) => {
@@ -2261,7 +2266,7 @@ impl App {
         self.put_away();
         let mine = wins::foreground();
         if back && self.before != 0 && self.screens.iter().any(|s| s.input == mine) && wins::exists(self.before) {
-            wins::activate(self.before);
+            wins::resume(self.before);
         }
         self.before = 0;
         if self.kept.is_some() {

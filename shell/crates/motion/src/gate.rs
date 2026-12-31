@@ -69,8 +69,8 @@ impl Motion {
     }
     /// The `n`th of `all` small things that come after another.
     pub fn file(&self, way: Way, n: usize, all: usize) -> Duration {
-        let first = if way == Way::Orbit { 65.0 } else { 100.0 };
-        self.time(first + 80.0 * n as f32 / all.max(8) as f32)
+        let first = if way == Way::Orbit { 25.0 } else { 45.0 };
+        self.time(first + 50.0 * n as f32 / all.max(8) as f32)
     }
     /// The arrow of the tray, from the one state to the other.
     pub fn latch(&self, way: Way) -> Option<Spring> {
