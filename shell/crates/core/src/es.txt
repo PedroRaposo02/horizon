@@ -1075,3 +1075,5 @@ How strongly the glass bends what is behind it = Cuánto dobla el vidrio lo que 
 Volume of each app = Volumen de cada aplicación
 Based on Vitral {} = Basado en Vitral {}
 One last question = Una última pregunta
+Over all displays = En todas las pantallas
+The fan of wallpapers goes on over the display beside it, except where a game or a film fills the screen = El abanico de fondos sigue en la pantalla de al lado, salvo donde un juego o una película ocupa toda la pantalla
