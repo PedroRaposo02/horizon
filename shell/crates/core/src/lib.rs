@@ -20,6 +20,7 @@ pub mod lyrics;
 pub mod quickadd;
 pub mod release;
 pub mod removal;
+pub mod scenes;
 pub mod search;
 pub mod skin;
 pub mod span;

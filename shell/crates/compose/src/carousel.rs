@@ -1,8 +1,10 @@
 //! Draws Alt+Tab as a scene of the look: `carousel.hlsl` does what is in space, `Painter` what is written over it.
 use crate::fan::any_device;
 use crate::gfx::Gfx;
+use crate::kept::Kept;
 use crate::liquid;
 use crate::painter::Painter;
+use crate::scenes::Parts;
 use crate::stained::{chain, read, Live};
 use smooth_shapes::color::Color;
 use smooth_shapes::Rect;
@@ -41,7 +43,7 @@ pub struct Card {
     pub near: f32,
 }
 pub struct Scene {
-    /// The number of the look: Orbit, Cockpit, Eclipse.
+    /// See `Parts::of`.
     pub kind: usize,
     pub cards: Vec<Card>,
     pub open: f32,
@@ -86,8 +88,9 @@ struct Brush {
     card: ID3D11VertexShader,
     ground: ID3D11PixelShader,
     face: ID3D11PixelShader,
-    /// What the windows of Eclipse throw into the depth.
-    light: Option<(ID3D11VertexShader, ID3D11PixelShader)>,
+    /// What the windows of Eclipse throw into the depth. See `Parts::light`.
+    light: Option<(ID3D11VertexShader, ID3D11PixelShader, u32, u32)>,
+    more: u32,
     /// A slow card draws what is behind the windows at half the size, and this enlarges it.
     half: Option<(ID3D11Texture2D, ID3D11ShaderResourceView, ID3D11PixelShader)>,
     drawn: Cell<Option<Instant>>,
@@ -96,6 +99,7 @@ struct Brush {
     blend: ID3D11BlendState,
     raster: ID3D11RasterizerState,
     dc: ID2D1DeviceContext,
+    kept: Kept,
     gfx: Rc<Gfx>,
     w: u32,
     h: u32,
@@ -103,17 +107,16 @@ struct Brush {
 }
 
 /// Compiling takes a third of a second, and what comes out is always the same: it is kept in this folder.
-fn code(kept: Option<&Path>, entry: PCSTR, target: PCSTR) -> Result<Vec<u8>> {
-    const SOURCE: &str = include_str!("carousel.hlsl");
+fn code(kept: Option<&Path>, source: &str, entry: PCSTR, target: PCSTR) -> Result<Vec<u8>> {
     let file = kept.map(|d| {
         let mut h = std::hash::DefaultHasher::new();
-        unsafe { (SOURCE, entry.as_bytes(), target.as_bytes()).hash(&mut h) };
+        unsafe { (source, entry.as_bytes(), target.as_bytes()).hash(&mut h) };
         d.join(format!("{:016x}.cso", h.finish()))
     });
     if let Some(b) = file.as_ref().and_then(|f| std::fs::read(f).ok()).filter(|b| b.starts_with(b"DXBC")) {
         return Ok(b);
     }
-    let b = liquid::compile(SOURCE, entry, target)?;
+    let b = liquid::compile(source, entry, target)?;
     if let Some(f) = file {
         let _ = std::fs::create_dir_all(f.parent().unwrap_or(Path::new(".")));
         // Never half a file under that name.
@@ -125,20 +128,16 @@ fn code(kept: Option<&Path>, entry: PCSTR, target: PCSTR) -> Result<Vec<u8>> {
 
 impl Brush {
     fn new(gfx: &Rc<Gfx>, d: &ID3D11Device, kind: usize, (w, h): (u32, u32), scale: f32, kept: Option<&Path>, slow: bool) -> Result<Brush> {
+        let parts = Parts::of(kind);
         let vs = |entry| -> Result<ID3D11VertexShader> {
             let mut s = None;
-            unsafe { d.CreateVertexShader(&code(kept, entry, s!("vs_4_0"))?, None, Some(&mut s))? };
+            unsafe { d.CreateVertexShader(&code(kept, parts.source, entry, s!("vs_4_0"))?, None, Some(&mut s))? };
             s.ok_or(E_FAIL.into())
         };
         let ps = |entry| -> Result<ID3D11PixelShader> {
             let mut s = None;
-            unsafe { d.CreatePixelShader(&code(kept, entry, s!("ps_4_0"))?, None, Some(&mut s))? };
+            unsafe { d.CreatePixelShader(&code(kept, parts.source, entry, s!("ps_4_0"))?, None, Some(&mut s))? };
             s.ok_or(E_FAIL.into())
-        };
-        let (ground, face) = match kind {
-            1 => (s!("ps_cockpit"), s!("ps_cockpit_card")),
-            2 => (s!("ps_eclipse"), s!("ps_eclipse_card")),
-            _ => (s!("ps_orbit"), s!("ps_orbit_card")),
         };
         unsafe {
             let (mut params, mut sampler, mut blend, mut raster) = (None, None, None, None);
@@ -164,12 +163,13 @@ impl Brush {
             Ok(Brush {
                 ctx: d.GetImmediateContext()?,
                 kind,
-                all: vs(s!("vs_all"))?,
-                card: vs(s!("vs_card"))?,
-                ground: ps(ground)?,
-                face: ps(face)?,
-                light: if kind == 2 { Some((vs(s!("vs_light"))?, ps(s!("ps_light"))?)) } else { None },
-                half: if kind == 2 && slow {
+                all: vs(parts.all)?,
+                card: vs(parts.card)?,
+                ground: ps(parts.ground)?,
+                face: ps(parts.face)?,
+                light: parts.light.map(|(v, p, each, once)| Ok::<_, Error>((vs(v)?, ps(p)?, each, once))).transpose()?,
+                more: parts.more,
+                half: if parts.halves && slow {
                     let t = liquid::texture(d, w.div_ceil(2), h.div_ceil(2), D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE)?;
                     Some((t.clone(), liquid::view(d, &t)?, ps(s!("ps_copy"))?))
                 } else {
@@ -181,6 +181,7 @@ impl Brush {
                 blend: blend.ok_or(E_FAIL)?,
                 raster: raster.ok_or(E_FAIL)?,
                 dc: gfx.factory.CreateDevice(&d.cast::<IDXGIDevice>()?)?.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?,
+                kept: Kept::default(),
                 device: d.clone(),
                 gfx: gfx.clone(),
                 w,
@@ -266,6 +267,9 @@ impl Brush {
             c.PSSetConstantBuffers(0, Some(&[Some(self.params.clone())]));
             c.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
             c.PSSetShaderResources(0, Some(&[Some(screen.clone()), live.cloned()]));
+            // Some take the colour of a window before they draw it.
+            c.VSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
+            c.VSSetShaderResources(1, Some(&[live.cloned()]));
             // Thirty times a second is enough for it on a slow card; the windows move as often as the screen can show.
             let fresh = self.half.is_none() || self.drawn.get().is_none_or(|t| t.elapsed() > Duration::from_millis(24));
             if fresh {
@@ -274,10 +278,10 @@ impl Brush {
                     None => onto(to, &mut p, self.w, self.h)?,
                 }
                 full(&self.ground);
-                if let Some((vs, ps)) = &self.light {
+                if let Some((vs, ps, each, once)) = &self.light {
                     c.VSSetShader(vs, None);
                     c.PSSetShader(ps, None);
-                    c.DrawInstanced(4, 4 * count as u32, 0, 0);
+                    c.DrawInstanced(4, each * count as u32 + once, 0, 0);
                 }
                 self.drawn.set(Some(Instant::now()));
             }
@@ -288,8 +292,9 @@ impl Brush {
             }
             c.VSSetShader(&self.card, None);
             c.PSSetShader(&self.face, None);
-            c.DrawInstanced(4, count as u32, 0, 0);
+            c.DrawInstanced(4, count as u32 + self.more, 0, 0);
             c.PSSetShaderResources(0, Some(&[None, None]));
+            c.VSSetShaderResources(1, Some(&[None]));
             c.OMSetBlendState(None, None, u32::MAX);
             c.OMSetRenderTargets(None, None);
             let out = self.write(to, over);
@@ -309,7 +314,9 @@ impl Brush {
         self.dc.SetTarget(&sheet);
         self.dc.BeginDraw();
         let k = self.scale;
-        let out = over(&mut Painter::new(&self.dc, &self.gfx, Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: 0.0, M32: 0.0 }, k, (self.w as f32 / k, self.h as f32 / k)));
+        let mut p = Painter::new(&self.dc, &self.gfx, Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: 0.0, M32: 0.0 }, k, (self.w as f32 / k, self.h as f32 / k));
+        p.kept = Some(&self.kept);
+        let out = over(&mut p);
         let r = self.dc.EndDraw(None, None);
         self.dc.SetTarget(None);
         r.map(|_| out)

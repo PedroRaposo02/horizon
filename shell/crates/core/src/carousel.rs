@@ -1,7 +1,8 @@
 //! Alt+Tab as a scene of the look: where every window stands in it, and how it moves there.
 //! Orbit: on a ring round a black hole. Cockpit: targets that the ship turns to. Eclipse: shelves round a black sun.
 //! Lengths on the screen are in its heights, from its middle. The camera is at 0 and looks along z; y goes down.
-use crate::config::Skin;
+use crate::config::{EclipseScene, Skin};
+use crate::scenes::{totality, walls, wheel, Sky, Way};
 use crate::stained::ease;
 use crate::{rect, Rect};
 use std::f32::consts::{PI, TAU};
@@ -83,11 +84,11 @@ impl Card {
     }
 }
 
-fn mix(a: f32, b: f32, t: f32) -> f32 {
+pub(crate) fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 /// The one in front hides what is behind it nearly from the first moment.
-fn solid(open: f32) -> f32 {
+pub(crate) fn solid(open: f32) -> f32 {
     (open * 4.0).min(1.0)
 }
 /// So many stay to the right and to the left of the chosen one when nothing moves.
@@ -163,18 +164,20 @@ fn track(s: f32) -> (f32, f32) {
 
 /// A frame that a window of any shape can stand in.
 #[derive(Clone, Copy, Debug)]
-struct Pose {
-    at: V3,
-    half: f32,
-    turn: f32,
-    there: f32,
-    light: f32,
-    lit: f32,
+pub(crate) struct Pose {
+    pub at: V3,
+    pub half: f32,
+    pub turn: f32,
+    /// As the hand of a clock.
+    pub lean: f32,
+    pub there: f32,
+    pub light: f32,
+    pub lit: f32,
 }
 impl Pose {
     fn mix(self, to: Pose, t: f32) -> Pose {
         let at = [0, 1, 2].map(|i| mix(self.at[i], to.at[i], t));
-        Pose { at, half: mix(self.half, to.half, t), turn: mix(self.turn, to.turn, t), there: mix(self.there, to.there, t), light: mix(self.light, to.light, t), lit: mix(self.lit, to.lit, t) }
+        Pose { at, half: mix(self.half, to.half, t), turn: mix(self.turn, to.turn, t), lean: mix(self.lean, to.lean, t), there: mix(self.there, to.there, t), light: mix(self.light, to.light, t), lit: mix(self.lit, to.lit, t) }
     }
     /// `long`: how many times as wide as high the window is.
     fn card(self, long: f32) -> Card {
@@ -183,7 +186,8 @@ impl Pose {
         let h = self.half.min(self.half * LONG / long);
         let w = h * long;
         let (s, c) = self.turn.sin_cos();
-        Card { key: 0, at: self.at, right: [w * c, 0.0, w * s], down: [0.0, h, 0.0], there: self.there, light: self.light, lit: self.lit, near: 0.0 }
+        let (ls, lc) = self.lean.sin_cos();
+        Card { key: 0, at: self.at, right: [w * c * lc, w * ls, w * s], down: [-h * ls, h * lc, 0.0], there: self.there, light: self.light, lit: self.lit, near: 0.0 }
     }
 }
 
@@ -203,6 +207,9 @@ struct Item {
 
 pub struct Carousel {
     pub skin: Skin,
+    /// Which one, in Eclipse.
+    pub scene: EclipseScene,
+    moon: totality::Moon,
     pub pace: Pace,
     wide: f32,
     items: Vec<Item>,
@@ -226,7 +233,46 @@ const CLOSE: f32 = 0.24;
 
 impl Carousel {
     pub fn new(skin: Skin, pace: Pace, wide: f32) -> Carousel {
-        Carousel { skin, pace, wide, items: vec![], chosen: 0, at: 0.0, speed: 0.0, to: 0.0, age: 0.0, going: false, grown: 0.0, flow: 0.0 }
+        Carousel { skin, scene: EclipseScene::Aisle, moon: totality::Moon::before(0), pace, wide, items: vec![], chosen: 0, at: 0.0, speed: 0.0, to: 0.0, age: 0.0, going: false, grown: 0.0, flow: 0.0 }
+    }
+    pub fn with(self, scene: EclipseScene) -> Carousel {
+        Carousel { scene, ..self }
+    }
+    fn total(&self) -> bool {
+        self.skin == Skin::Eclipse && self.scene == EclipseScene::Totality
+    }
+    /// The number of what is drawn: the look, and after the last one the other scenes of Eclipse.
+    pub fn kind(skin: Skin, scene: EclipseScene) -> usize {
+        skin as usize + if skin == Skin::Eclipse { scene as usize } else { 0 }
+    }
+    /// How low the window in front reaches, in Eclipse.
+    pub fn foot(&self) -> f32 {
+        let low = match self.scene {
+            EclipseScene::Aisle => return 0.217,
+            EclipseScene::Totality => totality::FOOT,
+            EclipseScene::Wheel => wheel::FOOT,
+            EclipseScene::Walls => walls::FOOT,
+        };
+        low * self.small()
+    }
+    /// What there is besides the windows. `long`: how many times as wide as high the one in front is.
+    pub fn sky(&self, long: f32) -> Sky {
+        let mut s = match self.scene {
+            EclipseScene::Aisle => Sky::default(),
+            EclipseScene::Totality => self.moon.sky(long, self.going),
+            EclipseScene::Wheel => wheel::sky(self.at, self.open()),
+            EclipseScene::Walls => walls::sky(self.at, self.open()),
+        };
+        s.disc = s.disc.map(|v| v * self.small());
+        s
+    }
+    /// Whose picture is in front.
+    pub fn shown(&self) -> isize {
+        if self.total() { self.moon.shown } else { self.chosen }
+    }
+    /// On a narrow screen everything is smaller.
+    pub fn small(&self) -> f32 {
+        (self.wide / 1.7).min(1.0)
     }
     fn live(&self) -> usize {
         self.items.iter().filter(|i| !i.leaving).count()
@@ -247,7 +293,16 @@ impl Carousel {
             self.items.iter_mut().for_each(|i| i.leaving = true);
             return;
         };
+        let other = self.chosen != *key;
         self.chosen = *key;
+        if self.items.is_empty() {
+            self.moon = totality::Moon::before(*key);
+        } else if other {
+            self.moon.turn();
+        }
+        if self.pace == Pace::Still {
+            self.moon.at_once(*key);
+        }
         if now == keys {
             // The short way round, and of two that are equally long the one Tab goes.
             let mut by = (chosen as f32 - self.to).rem_euclid(n as f32);
@@ -285,6 +340,7 @@ impl Carousel {
             self.chosen = key;
         }
         self.going = true;
+        self.moon.shown = self.chosen;
         if self.pace == Pace::Still {
             self.grown = 1.0;
         }
@@ -311,7 +367,7 @@ impl Carousel {
     }
     /// Nothing moves any more.
     pub fn rests(&self) -> bool {
-        !self.going && self.age > COME + 0.1 && self.speed.abs() < 0.004 && (self.at - self.to).abs() < 0.0008 && self.items.iter().all(|i| i.way >= 1.0 && i.there > 0.995 && !i.leaving && (i.near < 0.004 || i.near > 0.996))
+        (!self.total() || self.moon.rests()) && !self.going && self.age > COME + 0.1 && self.speed.abs() < 0.004 && (self.at - self.to).abs() < 0.0008 && self.items.iter().all(|i| i.way >= 1.0 && i.there > 0.995 && !i.leaving && (i.near < 0.004 || i.near > 0.996))
     }
     /// The light of Eclipse runs as long as it is open.
     pub fn alive(&self) -> bool {
@@ -321,10 +377,10 @@ impl Carousel {
         // Large steps would throw the spring off.
         let n = (time / 0.006).ceil().max(1.0);
         for _ in 0..n as usize {
-            self.small(time / n, near);
+            self.tick(time / n, near);
         }
     }
-    fn small(&mut self, d: f32, near: Option<isize>) {
+    fn tick(&mut self, d: f32, near: Option<isize>) {
         self.age += d;
         if self.going {
             self.grown = (self.grown + d / GROW).min(1.0);
@@ -340,11 +396,23 @@ impl Carousel {
             self.flow += d * 0.4;
         }
         self.flow += d * (self.speed.abs().min(9.0) * 0.22 + come * come * 0.9);
+        let was = self.moon.shown;
+        let next = !self.going && self.moon.step(d, self.chosen, self.pace == Pace::Calm);
+        let (total, shown) = (self.total(), self.moon.shown);
         let soft = |v: &mut f32, to: f32, k: f32| *v += (to - *v) * (1.0 - (-k * d).exp());
         for i in 0..self.items.len() {
             let item = &mut self.items[i];
             item.way = (item.way + d / CLOSE).min(1.0);
-            soft(&mut item.there, if item.leaving { 0.0 } else { 1.0 }, 18.0);
+            // Who is chosen leaves the row at once; it is in front as soon as the moon hides that.
+            let off = total && item.key == self.chosen && item.key != shown;
+            if total && next && !item.leaving {
+                if item.key == shown {
+                    (item.there, item.way) = (1.0, 1.0);
+                } else if item.key == was {
+                    item.there = 0.0;
+                }
+            }
+            soft(&mut item.there, if item.leaving || off { 0.0 } else { 1.0 }, if off { 45.0 } else { 18.0 });
             soft(&mut item.near, (near == Some(item.key)) as u8 as f32, 20.0);
         }
         self.items.retain(|i| !i.leaving || i.there > 0.02);
@@ -353,7 +421,7 @@ impl Carousel {
     /// Everything there is to see, the furthest first. `long`: how many times as wide as high a window is.
     pub fn cards(&self, long: impl Fn(isize) -> f32) -> Vec<Card> {
         // On a narrow screen everything is smaller, and further away.
-        let k = (self.wide / 1.7).min(1.0);
+        let k = self.small();
         let one = |i: usize| {
             let item = &self.items[i];
             let mut c = self.pose(i).card(long(item.key));
@@ -367,6 +435,9 @@ impl Carousel {
         if self.going && self.skin == Skin::Eclipse {
             // Let go in the middle of a turn: nobody stays in front of it.
             v.sort_by_key(|c| c.key == self.chosen);
+        } else if self.total() {
+            // The moon goes between it and the others.
+            v.sort_by_key(|c| c.key != self.moon.shown);
         }
         while v.len() > MOST {
             v.remove(0);
@@ -382,7 +453,8 @@ impl Carousel {
         let to = match self.skin {
             Skin::Orbit => self.orbit(d, n),
             Skin::Cockpit => self.cockpit(d, n),
-            Skin::Eclipse => self.eclipse(d, n, item.place),
+            Skin::Eclipse if self.scene == EclipseScene::Aisle => self.eclipse(d, n, item.place),
+            Skin::Eclipse => self.other(d, n, item),
         };
         item.from.filter(|_| item.way < 1.0).map_or(to, |from| from.mix(to, ease(item.way)))
     }
@@ -398,7 +470,7 @@ impl Carousel {
         // The ring lies flat in the world; the camera looks down on it.
         let at = [HOLE[0] + r * s, HOLE[1] + r * c * ps, HOLE[2] - r * c * pc];
         let light = mix(0.34, 0.86, (0.5 + 0.5 * c).powf(0.8)).max(lit);
-        Pose { at, half: mix(0.27, 0.41, lit) * mix(0.4, 1.0, o), turn: 0.62 * s, there: seen * mix(o, solid(o), lit), light, lit }
+        Pose { at, half: mix(0.27, 0.41, lit) * mix(0.4, 1.0, o), turn: 0.62 * s, lean: 0.0, there: seen * mix(o, solid(o), lit), light, lit }
     }
     fn cockpit(&self, d: f32, n: usize) -> Pose {
         let o = self.open();
@@ -410,7 +482,7 @@ impl Carousel {
         let (x, y) = (x * mix(0.6, 1.0, o), y * mix(0.6, 1.0, o));
         let at = [x * far / FOCUS, (y - 0.03 * lit) * far / FOCUS, far];
         let light = mix(0.78, 1.0, lit) * mix(1.0, 0.7, (s.abs() - 2.0).clamp(0.0, 1.0));
-        Pose { at, half: mix(0.29, 0.40, lit), turn: -0.62 * x, there: seen * mix(o, solid(o), lit), light, lit }
+        Pose { at, half: mix(0.29, 0.40, lit), turn: -0.62 * x, lean: 0.0, there: seen * mix(o, solid(o), lit), light, lit }
     }
     fn eclipse(&self, d: f32, n: usize, place: f32) -> Pose {
         const FRONT: (f32, f32, f32) = (0.004, 0.213, 2.35);
@@ -428,7 +500,21 @@ impl Carousel {
         let x = side * mix(a.0, b.0, t) * far.min(1.0);
         let z = of(|s| s.3, FRONT.2);
         let at = [x * z / FOCUS, (high * of(|s| s.1, 0.0) + FRONT.0) * z / FOCUS, z + (1.0 - o) * mix(2.5, 9.0, lit)];
-        Pose { at, half: of(|s| s.2, FRONT.1) * z / FOCUS, turn: -side * 0.80 * (1.0 - lit), there: seen * mix(o, solid(o), lit), light: of(|s| s.4, 1.0), lit }
+        Pose { at, half: of(|s| s.2, FRONT.1) * z / FOCUS, turn: -side * 0.80 * (1.0 - lit), lean: 0.0, there: seen * mix(o, solid(o), lit), light: of(|s| s.4, 1.0), lit }
+    }
+    fn other(&self, d: f32, n: usize, item: &Item) -> Pose {
+        let (s, seen) = beside(d, n);
+        let s = if n == 2 && item.place > 0.5 { -s } else { s };
+        let w = Way { s, n, seen, open: self.open() };
+        match self.scene {
+            EclipseScene::Wheel => wheel::pose(w),
+            EclipseScene::Walls => walls::pose(w),
+            _ => totality::pose(w, item.key == self.moon.shown),
+        }
+    }
+    /// Whether the moon of Totality is out of the way of the window in front.
+    pub fn clear(&self) -> bool {
+        !self.total() || self.moon.x.abs() > 0.9
     }
     /// What the pointer is on. `cards`: as they were drawn.
     pub fn under(&self, cards: &[Card], x: f32, y: f32) -> Option<isize> {

@@ -1052,6 +1052,19 @@ fn tools_rows(l: &mut List) {
             sub,
             picks!(cfg.general.alt_tab_style, general.alt_tab_style; tr("The scene of the look") => SwitchStyle::Scene, tr("Side by side") => SwitchStyle::Grid, tr("The real window") => SwitchStyle::Live, tr("In groups") => SwitchStyle::Groups, tr("As stained glass") => SwitchStyle::Glass),
         );
+        if cfg.general.alt_tab_style == SwitchStyle::Scene && cfg.look.skin == Skin::Eclipse {
+            let sub = match cfg.general.alt_tab_eclipse {
+                EclipseScene::Aisle => tr("Rows of light round a covered sun, and the windows stand on both sides"),
+                EclipseScene::Totality => tr("The moon goes over the window, and the next one comes out from behind it"),
+                EclipseScene::Wheel => tr("The windows stand on the edge of a black sun, and it carries them round"),
+                EclipseScene::Walls => tr("The windows are the walls of a hypercube that turns round a covered sun"),
+            };
+            l.pick(
+                tr("The scene of Eclipse"),
+                sub,
+                picks!(cfg.general.alt_tab_eclipse, general.alt_tab_eclipse; tr("Rows of light") => EclipseScene::Aisle, tr("Totality") => EclipseScene::Totality, tr("Corona wheel") => EclipseScene::Wheel, tr("Fourth wall") => EclipseScene::Walls),
+            );
+        }
     });
     if !cfg.general.only {
         l.pictured(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);

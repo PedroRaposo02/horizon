@@ -3,7 +3,7 @@ use crate::carousel::{Faces, Shown, Told};
 use smooth_compose::{Align, Painter, TextStyle};
 use smooth_core::carousel::{Card, Carousel};
 use smooth_core::color::{rgb, Color};
-use smooth_core::config::Skin;
+use smooth_core::config::{EclipseScene, Skin};
 use smooth_core::{rect, Rect};
 
 /// Between two windows, in degrees of the compass of Cockpit.
@@ -39,6 +39,9 @@ impl Over<'_, '_> {
     }
     /// A sign, a name and what goes on, in one line around `x`. `room`: no wider than this.
     fn name(&self, w: &Shown, key: Option<usize>, (x, y): (f32, f32), room: f32, size: f32, a: f32, plate: bool) {
+        self.named(w, key, (x, y), room, size, a, plate, false);
+    }
+    fn named(&self, w: &Shown, key: Option<usize>, (x, y): (f32, f32), room: f32, size: f32, a: f32, plate: bool, keep: bool) {
         let tall = size * 2.2;
         let pic = if self.faces.get(&w.icon).is_some_and(|f| f.is_some()) { size * 1.35 } else { 0.0 };
         let gap = if pic > 0.0 { size * 0.55 } else { 0.0 };
@@ -51,6 +54,17 @@ impl Over<'_, '_> {
         let note = if note < size * 3.0 { 0.0 } else { note };
         let all = pic + gap + name + digit + if note > 0.0 { note + size } else { 0.0 } + 1.7 * size;
         let r = rect((x - all / 2.0).clamp(8.0, (self.p.size.0 - all - 8.0).max(8.0)), y, all, tall);
+        // Many names at once, and all the time: each is drawn only once.
+        if keep {
+            let (rgb, all) = (self.lamp, r.w);
+            let key = format!("{}\t{}\t{}\t{num}\t{size}\t{all}\t{name}\t{note}\t{}\t{}\t{}", w.name, w.note, w.icon, rgb.r, rgb.g, rgb.b);
+            self.p.keep(&key, r, a, |p| Over { p, ..*self }.line(w, &num, (pic, gap, name, note, digit), rect(0.0, 0.0, r.w, r.h), size, 1.0, false));
+        } else {
+            self.line(w, &num, (pic, gap, name, note, digit), r, size, a, plate);
+        }
+    }
+    fn line(&self, w: &Shown, num: &str, (pic, gap, name, note, digit): (f32, f32, f32, f32, f32), r: Rect, size: f32, a: f32, plate: bool) {
+        let tall = r.h;
         if plate {
             self.p.fill(r, tall / 2.0, self.dark.alpha(0.78 * a));
             self.p.stroke(r, tall / 2.0, 1.0, self.lamp.alpha(0.35 * a));
@@ -67,7 +81,7 @@ impl Over<'_, '_> {
             self.text(&w.note, rect(x + size, r.y, note, tall), size * 0.86, 400, self.lamp.alpha(a), Align::Left);
         }
         if digit > 0.0 {
-            self.text(&num, rect(r.right() - digit - size * 0.4, r.y, digit, tall), size * 0.86, 600, self.ink.alpha(0.6 * a), Align::Center);
+            self.text(num, rect(r.right() - digit - size * 0.4, r.y, digit, tall), size * 0.86, 600, self.ink.alpha(0.6 * a), Align::Center);
         }
     }
     fn close(&self, c: (f32, f32), side: f32, on: bool, a: f32, round: bool) -> Rect {
@@ -125,7 +139,7 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
             Skin::Cockpit => target(&o, s, c, (i, told.wins.len()), w, a),
             Skin::Eclipse if chosen => {
                 // It stands in the middle before its window does, over everything.
-                let y = o.mid.1 + 0.217 * o.k;
+                let y = o.mid.1 + s.foot() * o.k;
                 last = Some((w, digit, (y + (low.1 - y) * c.lit + 12.0).min(h - 48.0)));
             }
             _ if chosen => {
@@ -142,6 +156,16 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
                     o.face(w, rect(low.0 - side / 2.0, low.1 + 5.0, side, side), a * ((far - 0.34) * 12.0).min(1.0));
                 }
             }
+            Skin::Eclipse if s.scene != EclipseScene::Aisle => {
+                // Everybody has a name here, also the smallest.
+                let size = if b.h > 0.13 { 12.5 } else { 11.5 };
+                // In steps, or a name that does not fit would be another one in every picture.
+                let room = ((b.w * 1.12 + 0.012).max(0.13) * o.k / 16.0).floor() * 16.0;
+                let a = a * (1.0 - c.lit * 2.2).max(0.0);
+                if a > 0.01 {
+                    o.named(w, digit, (low.0, low.1 + 4.0), room, size, a, false, true);
+                }
+            }
             Skin::Eclipse => {
                 let foot = c.on_screen(0.0, 1.0);
                 if c.lit > 0.45 || [b.x, foot.0, b.right()].iter().any(|x| hidden((*x, foot.1 + 0.02))) {
@@ -153,7 +177,7 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
                 }
             }
         }
-        if (chosen && c.lit > 0.9) || (c.near > 0.3 && !chosen) {
+        if (chosen && c.lit > 0.9 && s.clear()) || (c.near > 0.3 && !chosen) {
             let (x, y) = o.at(c.on_screen(1.0, -1.0));
             let side = if chosen { 28.0 } else { 24.0 };
             let at = if s.skin == Skin::Cockpit { (x - side / 2.0 - 12.0, y + side / 2.0 + 12.0) } else { (x - side * 0.2, y + side * 0.2) };
