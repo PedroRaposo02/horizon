@@ -419,14 +419,14 @@ pub fn gauge(ui: &mut Ui, (x, y): (f32, f32), r: f32, width: f32, v: f32, (col, 
                 p.arc(x, y, r, width, at + 0.012, at + 0.07, if at < v { col } else { track });
             }
         }
-        // The sun comes out from behind the moon as there is more to do.
+        // The moon stands whole before the sun, and more of its edge is alight the more there is to do.
         ECLIPSE if bare => {
-            p.glow(x, y, r * 2.0, col.alpha(0.15 + 0.5 * v));
-            p.circle(x, y, r, col.mix(Color::WHITE, 0.25));
-            let b = rect(x - r - 1.0, y - r - 1.0, 2.0 * r + 2.0, 2.0 * r + 2.0);
-            ui.p.clip(b);
-            ui.p.circle(x - (0.12 + 1.9 * v) * r, y + 0.1 * r, r * 1.0, Color::BLACK);
-            ui.p.unclip();
+            p.glow(x, y, r * 1.7, col.alpha(0.25 + 0.6 * v));
+            p.circle(x, y, r * 0.84, Color::BLACK);
+            p.arc(x, y, r * 0.92, 0.9, 0.0, 1.0, col.alpha(0.5));
+            p.arc(x, y, r * 0.92, 2.2, 0.0, v, col.mix(Color::WHITE, 0.3));
+            let (s, k) = (v * TAU).sin_cos();
+            p.glow(x + r * 0.92 * s, y - r * 0.92 * k, 4.0, Color::WHITE);
         }
         _ => {
             p.arc(x, y, r, 1.0, 0.0, 1.0, track.alpha((track.a * 1.6).min(1.0)));

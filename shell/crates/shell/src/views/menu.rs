@@ -135,6 +135,10 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Items {
                 _ => Page::Islands,
             };
             let mut v = vec![i(g::HIDE, tr("Remove from the bar"), act)];
+            if *what == Off::Part(Part::Bin) {
+                let empty = smooth_platform::trash::full().then(|| bad(g::DELETE, tr("Empty Recycle Bin"), Act::EmptyBin));
+                v.splice(0..0, [i(g::WINDOW, tr("Open"), Act::Url("shell:RecycleBinFolder".into()))].into_iter().chain(empty).chain([None]));
+            }
             let island = match &what {
                 Off::Island(i) => Some(*i),
                 Off::Part(Part::Music) => Some(Island::Pill),

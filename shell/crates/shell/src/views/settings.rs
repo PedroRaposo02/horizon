@@ -699,7 +699,10 @@ fn general_rows(l: &mut List) {
 fn look_rows(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
-    let open = |l: &mut List| l.button("Win+Shift+F", "", tr("Open"), Act::Walls);
+    let open = |l: &mut List| {
+        l.toggle(tr("Over all displays"), tr("The fan of wallpapers goes on over the display beside it, except where a game or a film fills the screen"), cfg.general.fan_all, |c| c.general.fan_all ^= true);
+        l.button("Win+Shift+F", "", tr("Open"), Act::Walls)
+    };
     if !cfg.general.only {
         l.section(tr("Wallpapers"));
         l.toggle(tr("Choose wallpapers"), tr("Win+Shift+F opens them like a fan; also in the menu of the desktop"), cfg.general.fan, |c| c.general.fan ^= true);

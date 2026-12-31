@@ -212,6 +212,9 @@ pub(crate) fn engine_config() -> (String, String) {
     let config = engine_exe().and_then(|e| std::fs::read_to_string(std::path::Path::new(&e).with_file_name("config.json")).ok());
     (config.unwrap_or_default(), std::env::var("USERNAME").unwrap_or_default())
 }
+pub(crate) fn engine_home() -> Option<std::path::PathBuf> {
+    std::path::Path::new(&engine_exe()?).parent().map(Into::into)
+}
 /// Where its wallpapers of the workshop are, and those of the user's own making.
 pub(crate) fn workshop() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
     let exe = std::path::PathBuf::from(engine_exe()?);
@@ -332,6 +335,11 @@ pub fn engine_has() -> Vec<Live> {
     }
     out
 }
+/// Are there any that were made for Horizon?
+pub fn has_ours() -> bool {
+    let mine = workshop().and_then(|w| std::fs::read_dir(w.1).ok());
+    mine.into_iter().flatten().flatten().any(|d| d.file_name().to_string_lossy().starts_with(smooth_core::walls::OURS))
+}
 /// It rests, and its windows are gone. Says which process that was.
 fn rest() -> u32 {
     let Some(pid) = engine() else { return 0 };
@@ -429,15 +437,17 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
                     plays = true;
                     tell_engine("play");
                 }
-                if plays && first.as_ref().zip(view()).is_some_and(|(a, b)| far(a, &b) > 8) {
+                // A page is black until it has read everything. The picture of it stays in front as long.
+                if plays && first.as_ref().zip(view()).is_some_and(|(a, b)| far(a, &b) > 8 && !dark(&b.shrink(64, 36))) {
                     return true;
                 }
-                if i > 25 {
+                if i > 25 && !view().is_some_and(|b| dark(&b.shrink(64, 36))) {
                     break;
                 }
             }
         }
-        false
+        // One that is dark by itself.
+        first.as_ref().zip(view()).is_some_and(|(a, b)| far(a, &b) > 8)
     };
     let fresh = engine().is_none();
     // It may have noted the new one and still show the old one. After a rest its windows are new ones.
@@ -450,6 +460,9 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
         was.write();
         return false;
     }
+    for (at, side) in crate::across::sides(file) {
+        tell_engine(&format!("applyProperties -properties RAW~({{\"display\":\"{side}\"}})~END -monitor {at}"));
+    }
     std::thread::sleep(Duration::from_millis(350));
     set(true);
     // Windows shows the same behind it, on every screen.
@@ -461,12 +474,31 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
 }
 /// Some wallpapers come out of the dark, for up to 3 s.
 const REVEAL: Duration = Duration::from_millis(3500);
+/// A page with much to read is dark for longer. Returns when there is something that stays as it is.
+fn steady() {
+    let (w, h) = main_screen();
+    let mut last: Option<Pixels> = None;
+    for _ in 0..STEADY {
+        let now = unsafe { crate::lock::shot_of(0, 0, w, h, false) }.ok().map(|p| p.shrink(64, 36)).filter(|p| !dark(p));
+        if last.as_ref().zip(now.as_ref()).is_some_and(|(a, b)| far(a, b) < 6) {
+            return;
+        }
+        last = now;
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+const STEADY: usize = 12;
+/// Nothing on it but the icons.
+fn dark(p: &Pixels) -> bool {
+    p.bgra.chunks_exact(4).filter(|c| c[..3].iter().any(|v| *v > 24)).count() * 50 < p.bgra.len() / 4
+}
 /// Something else is on the desktop. Returns when it has surely come out, after taking the picture of it that Windows is
 /// to show behind it, if there is none yet. Whether it is one of Wallpaper Engine's and still the same.
 pub fn settled() -> bool {
     let shows = || engine().and_then(|_| engine_set().1);
     let Some(file) = shows() else { return false };
     std::thread::sleep(REVEAL);
+    steady();
     if shows().as_ref() != Some(&file) {
         return false;
     }
@@ -480,6 +512,12 @@ pub fn settled() -> bool {
         }
     }
     true
+}
+#[cfg(test)]
+pub(crate) fn why() -> String {
+    let p = main_view(320, 180);
+    let light = p.as_ref().map(|p| p.bgra.iter().map(|v| *v as u64).sum::<u64>() / p.bgra.len() as u64).map_err(|e| e.to_string());
+    format!("engine {:?} set {:?} light {light:?} own guess {:?}", engine(), engine_set(), p.ok().and_then(|p| smooth_core::color::accent(&p.rgba())).map(|c| c.hex()))
 }
 /// Is there something to go back to?
 pub fn can_go_back() -> bool {
@@ -517,6 +555,7 @@ pub fn back(set: impl FnOnce(bool)) {
 pub fn keep(other: impl Fn()) {
     let state = || (engine().is_some(), crate::lock::stamp());
     let mut was = state();
+    let changes = crate::theme::Changes::new();
     loop {
         let t = Turn::read();
         if let (true, Some(pid)) = (t.rests != 0, engine()) {
@@ -530,7 +569,7 @@ pub fn keep(other: impl Fn()) {
                 Turn { rests: rest(), ..t }.write();
             }
         }
-        std::thread::sleep(Duration::from_secs(5));
+        changes.wait(engine());
         let now = state();
         if now != was {
             was = now;
@@ -670,6 +709,14 @@ mod tests {
         }
         super::cover(&mut p, &over);
         assert!(p.bgra.chunks_exact(4).all(|c| c == [10, 20, 30, 255]));
+    }
+    #[test]
+    fn a_page_that_is_still_loading_is_dark() {
+        let mut p = Pixels { w: 64, h: 36, bgra: [6, 4, 4, 255].repeat(64 * 36) };
+        p.bgra[..4 * 20].fill(200);
+        assert!(super::dark(&p), "only icons");
+        p.bgra[..4 * 200].fill(90);
+        assert!(!super::dark(&p));
     }
     #[test]
     #[ignore]
