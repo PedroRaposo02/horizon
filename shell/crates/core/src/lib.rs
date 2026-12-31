@@ -32,4 +32,16 @@ pub mod widgets;
 pub use smooth_shapes::{color, geom, rect, Rect};
 
 /// The one place the product name lives.
-pub const APP: &str = "Vitral Shell";
+pub const APP: &str = "Horizon";
+/// What `--version` answers. Horizon keeps the number of the Vitral it is made from.
+pub fn version_line(v: impl std::fmt::Display) -> String {
+    format!("{APP} {v} (based on Vitral {v})")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_name_and_where_it_comes_from() {
+        assert_eq!(super::version_line("2.3.3"), "Horizon 2.3.3 (based on Vitral 2.3.3)");
+    }
+}

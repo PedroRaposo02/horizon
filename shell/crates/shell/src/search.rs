@@ -144,7 +144,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
     }
     let commands: [(&'static str, char, Act); 15] = [
-        ("Vitral settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
+        ("Horizon settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Open(What::Menu(Menu::Ask(Session::Sleep)))),
         ("Restart", g::RESTART, Act::Open(What::Menu(Menu::Ask(Session::Restart)))),

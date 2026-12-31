@@ -2542,8 +2542,8 @@ impl App {
         match news {
             // The pages about it open by themselves.
             Some(News::Updated) if self.memory.owed => {}
-            Some(News::Updated) => self.say_update(&tr("Vitral is now {}").replace("{}", &own), tr("Click to see what is new")),
-            Some(News::Failed(v)) => self.say_update(&tr("Vitral {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
+            Some(News::Updated) => self.say_update(&tr("Horizon is now {}").replace("{}", &own), tr("Click to see what is new")),
+            Some(News::Failed(v)) => self.say_update(&tr("Horizon {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
             None => {}
         }
     }
@@ -2559,7 +2559,7 @@ impl App {
         if std::mem::take(&mut self.memory.owed) {
             let _ = store::save(&crate::update::memory_file(), &self.memory);
             if crate::views::welcome::skips(step) {
-                self.say(tr("What is new"), tr("In Settings > Vitral and you"));
+                self.say(tr("What is new"), tr("In Settings > Horizon and you"));
             }
         }
     }
@@ -2604,7 +2604,7 @@ impl App {
             if looking {
                 return;
             }
-            self.say_update(&tr("Vitral {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
+            self.say_update(&tr("Horizon {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
         }
     }
     /// A timer goes on in the next copy.

@@ -28,7 +28,7 @@ const GAP: f32 = 12.0;
 
 pub fn page(p: Page) -> (char, &'static str) {
     match p {
-        Page::General => (g::PERSON, tr("Vitral and you")),
+        Page::General => (g::PERSON, tr("Horizon and you")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Islands => (g::EVEN, tr("Islands")),
@@ -82,7 +82,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let q = head.cut_right((ui.p.measure(version, 12.0, 500) + 20.0).ceil());
     let q = q.center(q.w, 26.0);
     let newer = st.update.newer().is_some();
-    ui.spot(q, &format!("Vitral {}", env!("CARGO_PKG_VERSION")), 13.0, Act::Open(What::Settings(Page::General)));
+    ui.spot(q, &format!("Horizon {}", env!("CARGO_PKG_VERSION")), 13.0, Act::Open(What::Settings(Page::General)));
     ui.center(version, q, 12.0, 500, if newer { c.accent } else { c.dim });
     head.cut_left(4.0);
     ui.text(if find.is_some() { tr("Search") } else { page(p).1 }, head, 20.0, 600, c.text);
@@ -634,7 +634,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
-        Island::Gear => tr("Vitral settings"),
+        Island::Gear => tr("Horizon settings"),
     }
 }
 
@@ -666,7 +666,7 @@ fn general_rows(l: &mut List) {
     l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "English" => Lang::En, "Español" => Lang::Es, "Français" => Lang::Fr));
     l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
     l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, "24 h" => Clock::H24, "12 h" => Clock::H12));
-    let what = if cfg.general.only { tr("Only the tools; the Windows taskbar stays") } else { tr("All of Vitral") };
+    let what = if cfg.general.only { tr("Only the tools; the Windows taskbar stays") } else { tr("All of Horizon") };
     l.button(what, tr("Opens the installer, to choose again"), tr("Change"), Act::Setup);
     l.section("Windows");
     l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
@@ -678,7 +678,7 @@ fn general_rows(l: &mut List) {
     match (&u.stage, u.newer()) {
         _ if smooth_core::release::REPO.is_none() => drop(l.row(&title, &tr("Based on Vitral {}").replace("{}", env!("CARGO_PKG_VERSION")), 0.0)),
         (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
-        (_, Some(r)) => l.button(&title, &tr("Vitral {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
+        (_, Some(r)) => l.button(&title, &tr("Horizon {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
         (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
         (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
         (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
@@ -688,7 +688,7 @@ fn general_rows(l: &mut List) {
         l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
     }
     l.button(tr("What is new"), tr("What came with this version, with pictures"), tr("See it"), Act::Open(What::Welcome(super::welcome::NEWS)));
-    l.button(tr("Tour of Vitral"), tr("What you can do with it, with pictures"), tr("Open"), Act::Open(What::Welcome(super::welcome::GUIDE)));
+    l.button(tr("Tour of Horizon"), tr("What you can do with it, with pictures"), tr("Open"), Act::Open(What::Welcome(super::welcome::GUIDE)));
     l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
     l.section(tr("Privacy"));
     l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));

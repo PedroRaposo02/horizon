@@ -209,7 +209,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::User => Some((tr("Your folders").to_string(), Act::Toggle(What::User))),
-        Island::Gear => Some((tr("Vitral settings").to_string(), Act::Toggle(What::Settings(Page::General)))),
+        Island::Gear => Some((tr("Horizon settings").to_string(), Act::Toggle(What::Settings(Page::General)))),
         Island::Clock => Some((tr("Home").to_string(), Act::Toggle(What::Home))),
         Island::Status | Island::Apps => None,
     }

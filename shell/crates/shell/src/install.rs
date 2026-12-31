@@ -23,7 +23,7 @@ type Done = windows::core::Result<()>;
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's switch for it.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Vitral Shell";
+const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Horizon";
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -55,7 +55,7 @@ fn folder(var: &str, rest: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(var).unwrap_or_default()).join(rest)
 }
 fn home() -> PathBuf {
-    folder("LOCALAPPDATA", r"Programs\Vitral Shell")
+    folder("LOCALAPPDATA", r"Programs\Horizon")
 }
 fn menu(name: &str) -> PathBuf {
     folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs").join(format!("{name}.lnk"))
@@ -64,7 +64,7 @@ fn shortcut() -> PathBuf {
     menu(APP)
 }
 /// The tools that open by themselves, for whoever has only those: name in both languages, and the option.
-const TOOLS: [([&str; 3], &str); 2] = [(["Vitral Wallpapers", "Fondos Vitral", "Fonds Vitral"], crate::fan::FLAG), (["Vitral Task Manager", "Administrador de tareas Vitral", "Gestionnaire des tâches Vitral"], winrust_tasks::FLAG)];
+const TOOLS: [([&str; 3], &str); 2] = [(["Horizon Wallpapers", "Fondos Horizon", "Fonds Horizon"], crate::fan::FLAG), (["Horizon Task Manager", "Administrador de tareas Horizon", "Gestionnaire des tâches Horizon"], winrust_tasks::FLAG)];
 /// Shortcuts for them, those that were chosen.
 fn tools(exe: &str, on: [bool; 2]) -> Done {
     for ((names, how), on) in TOOLS.into_iter().zip(on) {
@@ -72,7 +72,7 @@ fn tools(exe: &str, on: [bool; 2]) -> Done {
             let _ = std::fs::remove_file(menu(n));
         }
         if on {
-            apps::write_link(&menu(names[if smooth_core::i18n::french() { 2 } else { smooth_core::i18n::spanish() as usize }]), exe, how, tr("A tool of Vitral"))?;
+            apps::write_link(&menu(names[if smooth_core::i18n::french() { 2 } else { smooth_core::i18n::spanish() as usize }]), exe, how, tr("A tool of Horizon"))?;
         }
     }
     Ok(())
@@ -93,7 +93,7 @@ fn stop(file: &Path) -> Done {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(wrong(tr("Vitral is still running")))
+    Err(wrong(tr("Horizon is still running")))
 }
 
 /// The welcome ended with *Install*, and whether to start with Windows from then on.
@@ -186,7 +186,7 @@ pub fn refresh() {
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
-    if ask(tr("Remove Vitral from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+    if ask(tr("Remove Horizon from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
     let to = home().join("vitral-shell.exe");
@@ -206,7 +206,7 @@ pub fn uninstall() -> Done {
     if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
         let _ = std::fs::remove_dir_all(util::data_dir());
     }
-    ask(tr("Vitral has been removed."), MB_OK | MB_ICONINFORMATION);
+    ask(tr("Horizon has been removed."), MB_OK | MB_ICONINFORMATION);
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.
@@ -224,7 +224,7 @@ pub fn failed(e: &Error) {
         return eprintln!("{e}");
     }
     unsafe {
-        MessageBoxW(None, &HSTRING::from(e.message()), w!("Vitral"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &HSTRING::from(e.message()), w!("Horizon"), MB_OK | MB_ICONERROR);
     }
 }
 

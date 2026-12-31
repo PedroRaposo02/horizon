@@ -154,7 +154,7 @@ impl Client {
                 Some(Err(())) => ("200 OK", smooth_core::i18n::tr("Spotify is not connected. You can close this page.")),
                 None => ("404 Not Found", ""),
             };
-            let page = format!("<!doctype html><meta charset=utf-8><title>Vitral</title><body style=\"font:18px system-ui;background:#10131c;color:#eee;display:grid;place-items:center;height:90vh\">{say}");
+            let page = format!("<!doctype html><meta charset=utf-8><title>Horizon</title><body style=\"font:18px system-ui;background:#10131c;color:#eee;display:grid;place-items:center;height:90vh\">{say}");
             let _ = write!(s, "HTTP/1.1 {code}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len());
             match a {
                 Some(Ok(code)) => break code,
