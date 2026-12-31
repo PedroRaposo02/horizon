@@ -284,8 +284,8 @@ enum Ask {
     Start,
     Like(From, Color),
     Words(String),
-    /// The ones of Wallpaper Engine with these words, or all of them.
-    Live(String),
+    /// The ones of Wallpaper Engine with these words, or all of them; or only those made for Horizon.
+    Live(String, bool),
 }
 fn kept() -> Vec<From> {
     let mut v: Vec<_> = std::fs::read_dir(wallpaper::folder()).into_iter().flatten().flatten().filter(|f| walls::id_of(&f.file_name().to_string_lossy()).is_some()).collect();
@@ -343,8 +343,8 @@ fn look_for(n: u32, ask: Ask, m: &Monitor, post: &Post) {
     let net = |v: Vec<Wall>| v.into_iter().map(|w| From::Net(Box::new(w))).collect::<Vec<_>>();
     match ask {
         Ask::Words(w) => post.send(News::Found(n, net(find(None, &w, 1, m)), false)),
-        Ask::Live(w) => {
-            let v = wallpaper::engine_has().into_iter().filter(|l| l.is(&w)).map(|l| From::Live(Box::new(l))).collect();
+        Ask::Live(w, ours) => {
+            let v = wallpaper::engine_has().into_iter().filter(|l| l.is(&w) && (!ours || l.ours())).map(|l| From::Live(Box::new(l))).collect();
             post.send(News::Found(n, v, w.is_empty()));
         }
         Ask::Like(from, c) => {
@@ -375,6 +375,15 @@ fn look_for(n: u32, ask: Ask, m: &Monitor, post: &Post) {
     }
 }
 
+/// Which search comes after this one: is it Wallpaper Engine, and only those made for Horizon?
+fn after(live: bool, ours: bool, has_ours: bool) -> (bool, bool) {
+    match (live, ours) {
+        (true, true) => (true, false),
+        (true, false) => (false, false),
+        _ => (true, has_ours),
+    }
+}
+
 struct Chooser {
     m: Monitor,
     /// The displays the fan goes on over.
@@ -388,6 +397,9 @@ struct Chooser {
     /// Can Wallpaper Engine be told something? And are its own looked through instead of the internet?
     engine: bool,
     live: bool,
+    /// Of those, only the ones made for Horizon; and are there any?
+    ours: bool,
+    has_ours: bool,
     /// The number of the last question, whether it is still open, and when the next is to be asked.
     asked: u32,
     looking: bool,
@@ -428,9 +440,9 @@ impl Chooser {
         (self.wanted, self.trouble) = (false, false);
         self.turned = Instant::now();
     }
-    /// From one search to the other.
+    /// From one search to the next: Horizon, Wallpaper Engine, Wallhaven.
     fn switch(&mut self) {
-        self.live ^= true;
+        (self.live, self.ours) = after(self.live, self.ours, self.has_ours);
         self.ask_at = Some(Instant::now());
     }
     fn choose(&mut self) {
@@ -522,7 +534,7 @@ impl Chooser {
                     let m = self.middle();
                     if m.from != From::Later {
                         let a = Ask::Like(m.from.clone(), m.tint);
-                        self.live = false;
+                        (self.live, self.ours) = (false, false);
                         self.typed.clear();
                         self.ask(a);
                     }
@@ -730,7 +742,7 @@ impl Chooser {
             if t <= Instant::now() {
                 self.ask_at = None;
                 let a = match self.typed.trim() {
-                    w if self.live => Ask::Live(w.into()),
+                    w if self.live => Ask::Live(w.into(), self.ours),
                     "" => Ask::Like(self.middle().from.clone(), self.middle().tint),
                     w => Ask::Words(w.into()),
                 };
@@ -769,14 +781,17 @@ impl Chooser {
             there: self.fan.there(),
             petals: self.fan.petals().into_iter().map(|(i, a, l)| (vivid(self.items[i].tint), a, l)).collect(),
             words: [&typed, &name, key],
-            hint: tr(if self.live { "Search in Wallpaper Engine (downloaded)" } else { "Search in Wallhaven" }),
+            hint: tr(if self.ours { "Wallpapers of Horizon" } else if self.live { "Search in Wallpaper Engine (downloaded)" } else { "Search in Wallhaven" }),
             writing: self.writing,
             signs: [
                 tr("Turn"),
                 match () {
                     _ if !self.engine => "",
-                    _ if self.live => tr("Switch to Wallhaven"),
-                    _ => tr("Switch to Wallpaper Engine"),
+                    _ => match after(self.live, self.ours, self.has_ours) {
+                        (true, true) => tr("Switch to Horizon"),
+                        (true, false) => tr("Switch to Wallpaper Engine"),
+                        _ => tr("Switch to Wallhaven"),
+                    },
                 },
             ],
         };
@@ -865,10 +880,13 @@ pub fn run(args: &[String]) -> Result<()> {
     let calm = !util::system_look().animations;
     let grey = color::rgb(0x2a2f45);
     let engine = wallpaper::engine_runs();
+    let has_ours = engine && wallpaper::has_ours();
     let mut c = Chooser {
         engine,
         // Whoever has one of those now most likely wants another.
-        live: engine && wallpaper::engine_draws(),
+        live: engine && (has_ours || wallpaper::engine_draws()),
+        ours: has_ours,
+        has_ours,
         side,
         items: around(std::iter::once(From::Now).chain(std::iter::repeat_n(From::Later, MANY - 1)).map(|f| Item::new(f, grey)).collect()),
         fan: Fan::new(MANY, calm),
@@ -896,7 +914,7 @@ pub fn run(args: &[String]) -> Result<()> {
         show: None,
     };
     // The answer takes longer than everything else.
-    c.ask(if c.live { Ask::Live(String::new()) } else { Ask::Start });
+    c.ask(if c.live { Ask::Live(String::new(), c.ours) } else { Ask::Start });
 
     win::register()?;
     let gfx = Gfx::new()?;
@@ -1062,6 +1080,12 @@ fn settle(gfx: &Rc<Gfx>, all: &[(&Stage, &Monitor, isize)], rx: &Receiver<News>,
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_searches_come_in_turn() {
+        let round = |has| (0..3).scan((true, has), |s, _| std::mem::replace(s, after(s.0, s.1, has)).into()).collect::<Vec<_>>();
+        assert_eq!(round(true), [(true, true), (true, false), (false, false)]);
+        assert_eq!(round(false), [(true, false), (false, false), (true, false)]);
+    }
     #[test]
     fn the_arrows_go_the_way_the_panes_go() {
         let all = |s| [VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN].map(|k| straight(s, k));

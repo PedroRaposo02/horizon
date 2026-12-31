@@ -87,6 +87,24 @@ fn spread(id: &str, project: &Path, gap: f32, config: &Value, user: &str) -> Opt
     Some(out)
 }
 
+/// Pages that draw one scene over two displays want to know which one they are on: the number of each, and its name there.
+pub fn sides(project: &str) -> Vec<(String, &'static str)> {
+    let find = || {
+        let page = json(Path::new(project))?;
+        let known = page["general"]["properties"]["display"]["options"].as_array()?;
+        if !["main", "left"].iter().all(|n| known.iter().any(|o| o["value"] == *n)) {
+            return None;
+        }
+        let (config, user) = crate::wallpaper::engine_config();
+        let (names, displays) = displays()?;
+        let places = span::places(&serde_json::from_str(config.trim_start_matches('\u{feff}')).ok()?, &user, &names)?;
+        let two = displays.len() == 2 && displays.iter().any(|d| d.x < 0);
+        let side = |x: i32| if !two { "single" } else if x < 0 { "left" } else { "main" };
+        Some(places.iter().zip(&displays).map(|(p, d)| (p.trim_start_matches("Monitor").to_string(), side(d.x))).collect())
+    };
+    find().unwrap_or_default()
+}
+
 /// What to open where for this project.json, which may be a preset of ours, and which of them stands for all: one part
 /// for each display if the user wants that and it is wide enough, or else the same at each of `at`.
 pub fn opens(file: &str, at: &[String]) -> (String, Opens) {
@@ -130,6 +148,14 @@ fn parts(id: &str, itself: &Path, mine: &Path, whole: &str, gap: f32) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "looks at this computer"]
+    fn which_side_each_display_is() {
+        let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+        for l in crate::wallpaper::engine_has().iter().filter(|l| l.ours()) {
+            println!("{} {:?}", l.title, sides(&l.project));
+        }
+    }
     /// `--ignored --nocapture`: the size of each one on this computer, and how the displays would share it. Writes nothing.
     #[test]
     #[ignore = "looks at this computer"]
