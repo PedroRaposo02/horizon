@@ -199,6 +199,11 @@ fn adapter_address(luid: (u32, i32)) -> Option<(u32, u32, u32)> {
     }
 }
 
+/// A card that also draws for a virtual display (Parsec and the like) is listed once more, with an address no device has.
+fn real(address: (u32, u32, u32), devices: &[Device]) -> bool {
+    devices.is_empty() || devices.iter().any(|d| d.1 == address)
+}
+
 /// Что отличает адаптеры друг от друга при перечислении.
 #[derive(Clone, Debug, PartialEq)]
 struct AdapterKey { name: String, dedicated: u64, shared: u64, address: Option<(u32, u32, u32)> }
@@ -242,7 +247,7 @@ pub fn adapters() -> Vec<Adapter> {
                 let u64_at = |o: usize| u64::from_le_bytes(d[o..o + 8].try_into().unwrap());
                 let flags = u32::from_le_bytes([d[304], d[305], d[306], d[307]]);
                 let luid = (u32::from_le_bytes([d[296], d[297], d[298], d[299]]), i32::from_le_bytes([d[300], d[301], d[302], d[303]]));
-                let key = AdapterKey { name: name.clone(), dedicated: u64_at(272), shared: u64_at(288), address: adapter_address(luid) };
+                let key = AdapterKey { name: name.clone(), dedicated: u64_at(272), shared: u64_at(288), address: adapter_address(luid).filter(|&a| real(a, &locs)) };
                 // одна карта под несколькими adapter ID — дубль; две одинаковые карты различаются адресом (#59, #1152)
                 let dup = keys.iter().any(|k| k.same(&key));
                 if flags & 2 == 0 && !dup && !name.to_lowercase().contains("basic render") {
@@ -291,6 +296,14 @@ mod tests {
     }
 
     #[test]
+    fn a_card_listed_again_for_a_virtual_display_stays_one() {
+        let devices = [("Intel(R) UHD Graphics".to_string(), (0, 2, 0), String::new())];
+        assert!(real((0, 2, 0), &devices) && !real((0, 0, 0), &devices));
+        assert!(real((0, 0, 0), &[]), "without a list of devices every address counts");
+        assert!(key("Intel(R) UHD Graphics", Some((0, 2, 0))).same(&key("Intel(R) UHD Graphics", None)));
+    }
+
+    #[test]
     fn real_adapters_have_names_and_directx() {
         if std::env::var_os("CI").is_some() {
             return; // GitHub's VMs have no GPU (DXGI lists no adapter)
@@ -298,7 +311,7 @@ mod tests {
         let a = adapters();
         assert!(!a.is_empty(), "DXGI должен вернуть хотя бы один адаптер");
         for g in &a {
-            eprintln!("{g:?} temp={:?}", temperature(g.luid));
+            eprintln!("{g:?} address={:?} temp={:?}", adapter_address(g.luid), temperature(g.luid));
             assert!(!g.name.is_empty() && g.dx.starts_with("DirectX"), "{g:?}");
         }
     }
