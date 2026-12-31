@@ -258,7 +258,8 @@ pub struct Bitmap {
     pub h: u32,
     /// Premultiplied BGRA.
     pub bgra: Vec<u8>,
-    gpu: RefCell<Option<(u64, ID2D1Bitmap1)>>,
+    /// What is on the card is of use only to the device that made it, and a scene brings one of its own.
+    gpu: RefCell<Option<(u64, ID2D1Device, ID2D1Bitmap1)>>,
 }
 
 impl Bitmap {
@@ -609,8 +610,9 @@ impl<'a> Painter<'a> {
     }
     fn upload(&self, b: &Bitmap) -> Option<ID2D1Bitmap1> {
         let gen = self.gfx.generation();
-        if let Some((g, x)) = b.gpu.borrow().as_ref() {
-            if *g == gen {
+        let device = unsafe { self.dc.GetDevice() }.ok()?;
+        if let Some((g, d, x)) = b.gpu.borrow().as_ref() {
+            if *g == gen && *d == device {
                 return Some(x.clone());
             }
         }
@@ -628,7 +630,7 @@ impl<'a> Painter<'a> {
             )
         }
         .ok()?;
-        *b.gpu.borrow_mut() = Some((gen, made.clone()));
+        *b.gpu.borrow_mut() = Some((gen, device, made.clone()));
         Some(made)
     }
     /// The image covering `a` (cropped, never stretched), with rounded corners.

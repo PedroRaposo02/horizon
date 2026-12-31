@@ -425,3 +425,26 @@ impl Paper {
         read(&self.brush.device, &self.brush.ctx, &self.to, (self.brush.w, self.brush.h))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Bitmap;
+    /// An icon stays in memory when another look, or another screen, takes over with a device of its own.
+    #[test]
+    fn an_icon_goes_from_one_look_to_the_next() {
+        let _ = unsafe { windows::Win32::System::WinRT::RoInitialize(windows::Win32::System::WinRT::RO_INIT_SINGLETHREADED) };
+        let q = unsafe { windows::Win32::System::WinRT::CreateDispatcherQueueController(windows::Win32::System::WinRT::DispatcherQueueOptions { dwSize: size_of::<windows::Win32::System::WinRT::DispatcherQueueOptions>() as u32, threadType: windows::Win32::System::WinRT::DQTYPE_THREAD_CURRENT, apartmentType: windows::Win32::System::WinRT::DQTAT_COM_STA }) };
+        let gfx = Gfx::new().unwrap();
+        let grey = [90u8; 8 * 8 * 4];
+        let icon = Bitmap::new(4, 4, [0, 0, 255, 255].repeat(16));
+        for kind in [0, 1, 2, 0] {
+            let p = Paper::new(&gfx, kind, (64, 48), 1.0, (8, 8, &grey), (8, 8, &grey), None, false).unwrap();
+            p.draw(&Scene { kind, cards: vec![], open: 1.0, left: 1.0, flow: 0.0, at: 0.0, speed: 0.0, focus: 1.0, lamp: Color::WHITE, hole: [0.0, 0.0, 0.2], world: [1.0; 4], large: Rect::default() }, |p| p.image(&icon, smooth_shapes::rect(16.0, 16.0, 16.0, 16.0), 0.0, 1.0)).unwrap();
+            let px = p.read().unwrap();
+            let at = (24 * 64 + 24) * 4;
+            assert!(px[at + 2] > 240 && px[at] < 15, "look {kind}: {:?}", &px[at..at + 4]);
+        }
+        drop(q);
+    }
+}
