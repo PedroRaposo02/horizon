@@ -269,8 +269,9 @@ impl Bitmap {
 }
 
 pub struct Painter<'a> {
-    dc: &'a ID2D1DeviceContext,
-    gfx: &'a Gfx,
+    pub(crate) dc: &'a ID2D1DeviceContext,
+    pub(crate) gfx: &'a Gfx,
+    pub(crate) kept: Option<&'a crate::kept::Kept>,
     base: Matrix3x2,
     pub scale: f32,
     pub size: (f32, f32),
@@ -297,7 +298,7 @@ impl<'a> Painter<'a> {
             dc.SetTransform(&base);
             dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
-        Self { dc, gfx, base, scale, size, seen: rect(0.0, 0.0, size.0, size.1), clips: vec![], taken: RefCell::default() }
+        Self { dc, gfx, kept: None, base, scale, size, seen: rect(0.0, 0.0, size.0, size.1), clips: vec![], taken: RefCell::default() }
     }
     pub fn taken(&self) -> Vec<Rect> {
         self.taken.borrow().clone()

@@ -1,12 +1,14 @@
 //! The drawing side of the shell. Containers live in the system compositor, which animates
 //! them on its own; what is inside them is painted with Direct2D only when it changes.
 pub mod carousel;
+mod scenes;
 pub mod effect;
 pub mod fan;
 mod front;
 pub mod gfx;
 pub mod glass;
 pub mod ink;
+mod kept;
 pub mod latch;
 pub mod liquid;
 pub mod painter;
