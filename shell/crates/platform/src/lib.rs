@@ -13,6 +13,7 @@ pub mod desk;
 pub mod desktop;
 pub mod files;
 pub mod film;
+pub mod flow;
 pub mod gif;
 pub mod image;
 pub mod keys;

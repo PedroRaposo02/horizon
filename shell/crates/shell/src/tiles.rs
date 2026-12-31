@@ -148,6 +148,7 @@ impl App {
             return;
         }
         let (t, skin, accent) = (self.st.cfg.tiling, self.st.cfg.look.skin, self.st.pal.accent);
+        smooth_platform::flow::wear(skin, accent);
         let link: Link = self.link.clone();
         let dress = Dress { look: t.dress.then(|| (glaze::corners(skin).to_string(), accent.hex())) };
         os::want(Wish { frames: t.frames, dress }, move || link.post(Msg::Tiles));

@@ -55,6 +55,7 @@ Everything is in `shell/crates`: `core` (logic and settings, no Windows), `shape
 | The colour taken from the screen | `shell/src/jobs.rs`: `accent`, `wallpaper` |
 | Wallpaper picker (Win + Shift + F) | `shell/src/fan.rs`, `compose/src/fan.rs` |
 | Wallpaper Engine projects | `core/src/walls.rs`: `Live`; `platform/src/wallpaper.rs`: `engine_has`, `play`, `keep` |
+| Flow Launcher in our looks | `flow/README.md`, `core/src/flow.rs`, `platform/src/flow.rs` |
 | Glass | `compose/src/glass.rs`, `liquid.rs`, `liquid.hlsl` |
 | Islands, dock, panels | `shell/src/views/*.rs`, `shell/src/layout.rs` |
 

@@ -9,6 +9,7 @@ pub mod desk;
 pub mod edit;
 pub mod fan;
 pub mod feeds;
+pub mod flow;
 pub mod glaze;
 pub mod groups;
 pub mod heard;
