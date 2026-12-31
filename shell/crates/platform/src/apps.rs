@@ -588,6 +588,14 @@ pub fn watch_pins(post: Post<Vec<Shortcut>>) {
     });
 }
 
+/// Reports whenever the recycle bin gets its first file or loses its last: Windows writes down which icon it has then.
+pub fn watch_bin(post: Post<()>) {
+    crate::util::thread("bin-watch", move || {
+        const ICON: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\DefaultIcon";
+        wait_loop(Source::reg(HKEY_CURRENT_USER, ICON, REG_NOTIFY_CHANGE_LAST_SET).into_iter().collect(), None, post);
+    });
+}
+
 /// Reports whenever apps are installed or removed; sleeps in between.
 pub fn watch(post: Post<()>) {
     crate::util::thread("apps-watch", move || {
@@ -617,6 +625,24 @@ mod tests {
         let cmd = format!("{}\\system32\\cmd.exe", std::env::var("SystemRoot").unwrap());
         let v = own_targets(vec![(a("Build prompt", &cmd), true), (a("Mail", r"C:\B\brave.exe"), true), (a("Brave", r"C:\B\brave.exe"), false), (a("Discord", r"C:\D\Update.exe"), true)]);
         assert_eq!(v.iter().map(|a| a.target.is_empty()).collect::<Vec<_>>(), [true, true, false, false]);
+    }
+    /// `cargo test -- --ignored --nocapture bin_tells`: put a file in the empty bin and take it out again meanwhile.
+    #[test]
+    #[ignore]
+    fn the_bin_tells_when_it_fills_and_empties() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let look = || icon("::{645FF040-5081-101B-9F08-00AA002F954E}", 64).map(|p| p.bgra).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        watch_bin(std::sync::Arc::new(move |()| _ = tx.send(())));
+        let (mut last, mut turns) = (look(), 0);
+        while turns < 2 {
+            rx.recv_timeout(std::time::Duration::from_secs(25)).expect("no word of a change");
+            let now = look();
+            if now != last {
+                (last, turns) = (now, turns + 1);
+                println!("another icon, {turns}");
+            }
+        }
     }
     #[test]
     fn kinds_of_files_have_an_icon() {
