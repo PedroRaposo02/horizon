@@ -37,6 +37,9 @@ pub fn run(args: &[String]) -> Result<()> {
         if args.first().is_some_and(|a| a == "stained") {
             return crate::stained::sample(&args[1..]);
         }
+        if args.first().is_some_and(|a| a == "tiles") {
+            return crate::tiles::sample(args);
+        }
         let has = |f: &str| args.iter().any(|a| a == f);
         let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
         smooth_core::i18n::set_spanish(has("es"));

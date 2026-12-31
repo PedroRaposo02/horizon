@@ -57,6 +57,14 @@ pub fn strip(st: &State, monitor: isize) -> Option<(Edge, f32)> {
         _ => None,
     }
 }
+/// What the islands at the top of a screen need while GlazeWM keeps no room for them: down to where they end, because
+/// it adds its own gap.
+pub fn head(st: &State, monitor: isize) -> Option<(Edge, f32)> {
+    let (g, b) = (&st.cfg.general, &st.cfg.bar);
+    let there = b.order.iter().any(|i| *i != Island::Apps && !b.below.contains(i));
+    let kept = reserves(st) && strip(st, monitor).is_some_and(|s| s.0 == Edge::Top);
+    (monitor == st.main && !g.only && b.hide == Hide::Never && there && !kept).then_some((Edge::Top, TOP + bar::H))
+}
 /// Whether the bar keeps maximised windows off its strip.
 pub fn reserves(st: &State) -> bool {
     let b = &st.cfg.bar;
@@ -679,6 +687,14 @@ mod tests {
         assert_eq!(strip(&st, 2), None);
         (st.cfg.general.only, st.cfg.general.replace_taskbar) = (false, true);
         assert_eq!(strip(&st, 1), Some((Edge::Bottom, STRIP)));
+        let (was, main) = (st.cfg.clone(), std::mem::replace(&mut st.main, 1));
+        assert_eq!((head(&st, 1), head(&st, 2)), (Some((Edge::Top, 46.0)), None), "only where the islands are");
+        st.cfg.bar.below = st.cfg.bar.order.clone();
+        assert_eq!(head(&st, 1), None, "all of them are beside the apps");
+        st.cfg.bar.below.clear();
+        st.cfg.bar.hide = Hide::Covered;
+        assert_eq!(head(&st, 1), None, "they leave when a window comes");
+        (st.cfg, st.main) = (was, main);
         st.cfg.bar.maximised = Maximised::Aside;
         assert!(!aside(&st, 1) && !on_window(&st, 1));
         // One that hides itself takes them along: the same row, right above it.

@@ -12,6 +12,7 @@ pub mod parts;
 pub mod play;
 pub mod stained;
 pub mod thumbs;
+pub mod tiles;
 
 pub use gfx::{Gfx, Layer};
 pub use glass::{Backdrop, Glass, GlassStyle, Shape};

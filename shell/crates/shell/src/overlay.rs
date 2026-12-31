@@ -186,6 +186,8 @@ pub struct Overlay {
     thumbs: Thumbs,
     thumbs_at: Option<Instant>,
     strip: Option<Strip>,
+    /// For the islands at the top, beside the one for the apps.
+    head: Option<Strip>,
     pub bar: Vec<(Island, Surface)>,
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
@@ -272,6 +274,7 @@ impl Overlay {
             thumbs: Thumbs::new(show),
             thumbs_at: None,
             strip: None,
+            head: None,
             bar: vec![],
             carriers: vec![],
             pop: None,
@@ -373,6 +376,14 @@ impl Overlay {
         let height = (h * self.scale).round() as i32;
         self.strip.get_or_insert_with(|| Strip::new(self.show, win::STRIP)).set(&self.m, edge == Edge::Top, height);
     }
+    pub fn reserve_head(&mut self, strip: Option<(Edge, f32)>) {
+        let Some((_, h)) = strip else {
+            self.head = None;
+            return;
+        };
+        // Windows knows a strip by its window, so it takes the other one of the two.
+        self.head.get_or_insert_with(|| Strip::new(self.input, win::STRIP)).set(&self.m, true, (h * self.scale).round() as i32);
+    }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self, (edge, h): (Edge, f32)) -> (i32, i32, i32, i32) {
         let (m, h) = (&self.m, (h * self.scale).round() as i32);
@@ -380,7 +391,7 @@ impl Overlay {
         (m.x, y, m.x + m.w, y + h)
     }
     pub fn forget_strip(&mut self) {
-        self.strip = None;
+        (self.strip, self.head) = (None, None);
     }
 
     /// Bring everything on this screen in line with the state.
@@ -1414,7 +1425,7 @@ impl Drop for Overlay {
         self.own = None;
         self.parting = None;
         self.thumbs.clear();
-        self.strip = None;
+        (self.strip, self.head) = (None, None);
         crate::uia::forget(self.input);
         crate::drop::refuse(self.input);
         win::destroy(self.input);

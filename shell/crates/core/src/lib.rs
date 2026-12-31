@@ -8,6 +8,7 @@ pub mod desk;
 pub mod edit;
 pub mod fan;
 pub mod feeds;
+pub mod glaze;
 pub mod groups;
 pub mod heard;
 pub mod i18n;

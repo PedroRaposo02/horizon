@@ -725,6 +725,11 @@ fn look_rows(l: &mut List) {
         l.ui.slider(r, cfg.look.corners, None, tr("Corners"), Slide::Corners);
     }
     l.pick(tr("Edges"), tr("What is drawn around the glass"), picks!(cfg.look.edge, look.edge; tr("None") => smooth_core::config::Edge::None, tr("Thin line") => smooth_core::config::Edge::Line, tr("Glow") => smooth_core::config::Edge::Glow));
+    if smooth_platform::tiles::runs() {
+        l.section(tr("Windows side by side"));
+        l.toggle(tr("Frames around them"), tr("In the gaps between the windows that GlazeWM places, in the form of the look"), cfg.tiling.frames, |c| c.tiling.frames ^= true);
+        l.toggle(tr("GlazeWM follows the look"), tr("Corners and border change with the look and the colour. Only in the settings that Horizon keeps for it."), cfg.tiling.dress, |c| c.tiling.dress ^= true);
+    }
     l.section(tr("Colours"));
     let theme = |pic, name, t: Theme| Tile { pic: Pic::Shown(pic), name, sub: "", on: cfg.look.theme == t, act: Act::Set(Rc::new(move |c| c.look.theme = t)) };
     l.tiles(tr("Theme"), true, vec![theme("dark", tr("Dark"), Theme::Dark), theme("light", tr("Light"), Theme::Light), theme("auto", tr("Like Windows"), Theme::Auto)]);
