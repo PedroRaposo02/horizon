@@ -34,6 +34,7 @@ pub enum Msg {
     Sound(os::audio::Sound),
     Net(os::net::Net),
     Screens(Vec<os::power::Screen>),
+    Plans(Option<os::power::Mode>, Vec<os::power::Plan>),
     InUse(os::privacy::InUse),
     Notes(os::notify::Event),
     Tray(os::tray::Event),
@@ -283,6 +284,11 @@ pub fn describe(link: &Link, exe: String) {
         let name = os::wins::describe(&exe);
         link.send(Msg::Name(exe, name));
     });
+}
+/// Windows takes a quarter of a second to answer.
+pub fn plans(link: &Link) {
+    let link = link.clone();
+    thread("plans", move || link.send(Msg::Plans(os::power::mode(), os::power::plans())));
 }
 pub fn folder(link: &Link, f: os::apps::Folder) {
     let link = link.clone();

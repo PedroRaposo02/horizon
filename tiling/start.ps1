@@ -10,6 +10,8 @@ $border = if ($settings -match '(?m)^accent = "(#[0-9a-fA-F]{6})"') { $Matches[1
 
 $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'glazewm.yaml'))
 $text = $text -replace "style: 'rounded'", "style: '$corner'" -replace "color: '#f2a65a'", "color: '$border'"
+# The frames of Horizon do it alone then: some programs put their border back with every change of the focus, and it flashes.
+if ($settings -match '(?m)^frames = true') { $text = $text -replace '(border:\r?\n +enabled:) true', '$1 false' }
 # Maximised is one big tile. Only our build knows this one, like the animations.
 if ($Animated) { $text = $text -replace '(?m)^( +)maximized: false', "`$1maximized: false`n`$1maximize_as_tile: true" }
 if ($Animated) { $text += "`n" + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'animations.yaml')) }

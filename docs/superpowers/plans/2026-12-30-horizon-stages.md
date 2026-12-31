@@ -20,21 +20,31 @@ Done ahead of their stage:
 
 Turn everything on or off: "Horizon on-off" in the Start menu or Flow Launcher (`tiling/toggle.ps1`). Wallpaper Engine is left alone. The program that runs is `C:\horizon-dev\app\vitral-shell.exe`, its settings are in `C:\horizon-dev`. After a build, turn it off, copy `shell\target\fast\vitral-shell.exe` there and turn it on.
 
-Done, and Pedro has seen it: three looks, tiling with GlazeWM, the four wallpapers over both displays, the picker over both displays with Horizon first, emptying the bin, clearer glass.
+The tiling is our own build of GlazeWM (`D:\Apps\glazewm-horizon`, pull request 1480 and our changes, nothing committed there; a copy of the changes is `C:\horizon-dev\glazewm-horizon.patch`). It runs from `target\release`, is built with `cargo build --release --locked --target-dir target-next`, and the one before is in `last-good`. Horizon's own one before is `C:\horizon-dev\app\vitral-shell.last-good.exe`. Two of its animation tests wait a fixed time and may fail while the PC is busy: run them again.
 
-Done and tested, but not yet judged by Pedro: Alt+Tab as a scene (black hole, cockpit, tesseract), frames around tiled windows, border and corners that follow look and wallpaper by themselves, laptop windows up to the upper edge, the exact colour of our wallpapers, wide scenes of Wallpaper Engine over both displays (Settings > Look, off by default).
+Done, and Pedro has seen it: three looks, tiling, the four wallpapers over both displays, the picker with sharp covers, emptying the bin, frames around tiled windows, the toggle, Flow Launcher in the three looks, panels and the tray arrow that open in the way of the look, the menu of Windows left alone, the tray that opens at once, minimised windows that stay minimised, Flow Launcher with its own keys and folders written `D:/Apps`.
+
+Done and tested, but not yet judged by Pedro:
+
+- Eclipse's Alt+Tab with the light of every app (`4b162db`): better, he wants to come back to it later. Orbit's and Cockpit's are slow on the Intel display: 38 and 18 ms per picture.
+- The outline no longer flashes: only Horizon's frames draw it now (`tiling/start.ps1`), not GlazeWM as well. Floating windows have none for that reason.
+- Maximised (Alt+M) is one big tile in front of the others (Pedro: "pretty good", leave it as it is); Alt+F is real full screen.
+- Windows glide in all directions, between displays, and when minimised and brought back.
+- Open panels let a little less through (`ground` in `shell/src/surface.rs`, `large` in `compose/src/liquid.rs`).
 
 To do, in this order:
 
-- [ ] Picker: sharp covers per display (`cover-main.jpg`, `cover-left.jpg`, painted by `wallpapers/build.mjs`) instead of the blurry preview, so that the wait for the live wallpaper is not seen.
-- [ ] GlazeWM (`D:\Apps\glazewm-horizon`, our build of its pull request 1480): glide also when the size changes (left/right to top/bottom) and between the two displays. Not begun.
-- [x] Lighter glass over moving wallpapers: tried and left out (branch `wip/lighter-glass`, b96714c). Processor 11.1% to 9.2% of one core, no difference on the graphics cards. Each present on the Intel display costs 2 to 4 ms of processor; a process of its own for that display might help, not tried.
+- [ ] Glass that is glass all over. Begun by an agent on a branch of its own (`git branch --sort=-committerdate`); its last commit says how far it is. Pedro: panels and widgets feel opaque, with the bending and the light only at their edges, and the rest is just a blurred part. He wants the whole piece to look like one solid, three-dimensional body of glass with rounded edges: thickness, a curved surface that bends and catches light across all of it, not only a rim. Text has to stay easy to read (he asked for slightly more solid panels on 31 December), so try depth and light before more tint. In `compose/src/liquid.hlsl` and `liquid.rs`; pictures of two or three directions for him first, and measure the cost on the Intel display.
+- [ ] The Task Manager in the three looks. Begun on the branch `worktree-agent-aeaf9e6038a077fc2`; its last commit says how far it is. Pedro wants to see pictures before it goes in.
+- [ ] Vitral 2.4.0 (`upstream/main`, 60714b0), on a branch of its own. A trial merge had 11 conflicts in 6 files. Of use: keys over programs that run as administrator, search for Windows settings, a light glass colour. Look most closely at light glass and Alt+Tab, and keep our own where the two disagree.
+- [ ] Orbit's and Cockpit's Alt+Tab on the Intel display: the background at half size, as Eclipse does it.
 - [ ] Measure the four wallpapers again while nothing is being built.
-- [ ] More of each look: Start, volume and notifications, how panels open and close.
+- [ ] More of each look: Start, volume and notifications.
 - [ ] Orbit's and Cockpit's light mode; warm accents turn brown there.
 - [ ] Wide films of Wallpaper Engine over both displays; only scenes work.
 - [ ] Which other Windows shortcuts need a Horizon answer; are all tray icons there?
 - [ ] Keyboard colours (RippleStudio): only looked into.
+- [x] Lighter glass over moving wallpapers: tried and left out (branch `wip/lighter-glass`, b96714c). Processor 11.1% to 9.2% of one core, no difference on the graphics cards.
 
 ## Stage 0: it runs, with nothing changed
 

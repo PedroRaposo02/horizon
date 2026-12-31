@@ -229,6 +229,15 @@ pub fn activate(h: isize) {
     }
     front(h);
 }
+/// Give the keyboard back to a window that had it. One that is minimised stays that way, and the desktop gets it.
+pub fn resume(h: isize) {
+    unsafe {
+        match IsIconic(hwnd(h)).as_bool() {
+            true => front(id(GetShellWindow())),
+            false => activate(h),
+        }
+    }
+}
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
     crate::util::earn_foreground();

@@ -873,7 +873,7 @@ impl Overlay {
     /// Tell the liquid glass where glass is.
     pub fn pour(&self, st: &State) {
         let Some(l) = &self.liquid else { return };
-        let bar = self.bar.iter().filter(|b| self.side.shows(b.0)).map(|(i, s)| Pane { rainbow: *i == Island::Apps && st.look.animations, turns: *i == Island::Apps && st.look.animations && self.near.get(), ..s.glass.pane() });
+        let bar = self.bar.iter().filter(|b| self.side.shows(b.0)).map(|(_, s)| s.glass.pane());
         // All glass is one picture, and a panel shows whatever is painted where it is. So what lies on panels, or is
         // on its way out, is painted before them, or its outline would show through them while it fades.
         let first = self.leaving.iter().map(|x| &x.0).chain([&self.sub, &self.menu].into_iter().flatten());
