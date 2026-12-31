@@ -172,6 +172,8 @@ pub enum Drawn {
     Icon(Rc<Bitmap>, f32, usize),
     /// Name to take a letter from while there is no icon.
     Letter(String),
+    /// A picture without a tile under it.
+    Bare(Rc<Bitmap>),
     Dot(Color),
     /// The mark of Start.
     Mark,
@@ -181,6 +183,7 @@ impl PartialEq for Drawn {
         match (self, o) {
             (Drawn::Icon(a, x, n), Drawn::Icon(b, y, m)) => Rc::ptr_eq(a, b) && x == y && n == m,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
+            (Drawn::Bare(a), Drawn::Bare(b)) => Rc::ptr_eq(a, b),
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
             _ => false,
@@ -232,6 +235,8 @@ pub struct Out {
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
     pub sung: Option<Sung>,
+    /// The arrow that leads to the icons in the background.
+    pub latch: Option<Rect>,
     /// Text fields: where the text starts, how wide it is, its size.
     pub edits: Vec<(Field, Rect, f32)>,
 }
@@ -479,6 +484,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     let t = rect(r.x + spill, r.y + spill, r.w - 2.0 * spill, r.h - spill);
     match d {
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Bare(b) => p.image_fit(b, r, 1.0),
         Drawn::Icon(b, size, n) => {
             if let Some(q) = square(b, t.inset(1.0, 1.0)) {
                 p.image(b, q, 0.0, 1.0);

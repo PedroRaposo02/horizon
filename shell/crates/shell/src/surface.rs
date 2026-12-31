@@ -18,6 +18,9 @@ use windows::core::*;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
+#[path = "gate.rs"]
+pub mod gate;
+
 /// What painting needs to know.
 pub struct Cx<'a> {
     pub gfx: &'a Rc<Gfx>,
@@ -256,6 +259,8 @@ pub struct Page {
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
     turned: bool,
+    latch: Option<smooth_compose::latch::Latch>,
+    ajar: bool,
     /// Follows the pointer, so it is not told where to be.
     pub held: Option<String>,
     pub out: Out,
@@ -288,6 +293,8 @@ impl Page {
             plates: HashMap::new(),
             gone: vec![],
             turned: false,
+            latch: None,
+            ajar: false,
             held: None,
             out: Out::default(),
         })
@@ -353,6 +360,7 @@ impl Page {
         let on = if moves { cx.motion.panel() } else { cx.motion.follow() };
         self.plates(cx, on)?;
         self.parts(cx, on)?;
+        self.arrow(cx)?;
         self.sprites(cx)?;
         match self.out.body {
             Some((area, total)) => {
@@ -952,6 +960,9 @@ impl Surface {
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
+        if r != self.rect {
+            self.glass.unhook()?;
+        }
         let key = views::key(cx.st, what);
         let mut change = views::change(&self.key, &key);
         let other = self.what != *what;
@@ -1019,6 +1030,7 @@ impl Surface {
             p.remove(&self.glass);
         }
         let mut next = Page::new(cx, &self.glass)?;
+        next.ajar = self.page.ajar;
         next.paint(cx, &self.glass, &self.what, self.rect, false)?;
         if let (Some(b), Some(old)) = (&mut next.body, &self.page.body) {
             b.resume(cx, &self.what, old.scroll)?;

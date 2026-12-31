@@ -41,7 +41,9 @@ pub(super) fn tray_icon(ui: &mut Ui, i: usize, q: Rect, size: f32) {
     let s = ui.spot(q, &tip, 11.0, Act::Tray(i));
     s.alt = Act::TrayMenu(i);
     s.tip = Some(tip);
-    ui.picture(&IconRef::File(format!("tray:{i}")), q.center(size, size));
+    if size > 0.0 {
+        ui.picture(&IconRef::File(format!("tray:{i}")), q.center(size, size));
+    }
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)
@@ -586,7 +588,12 @@ fn background(ui: &mut Ui, a: &mut Rect) {
     a.cut_top(4.0);
     for row in icons.chunks(TRAY_COLS) {
         for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
-            tray_icon(ui, *i, r.center(38.0, 38.0), 16.0);
+            let q = r.center(38.0, 38.0);
+            tray_icon(ui, *i, q, 0.0);
+            match ui.st.icon(&format!("tray:{i}")) {
+                Some(b) => ui.out.sprites.push(Sprite { key: format!("tray:{i}"), r: q.center(16.0, 16.0), draw: Drawn::Bare(b), magnify: false }),
+                None => ui.picture(&IconRef::File(format!("tray:{i}")), q.center(16.0, 16.0)),
+            }
             if let Some(s) = ui.out.spots.last_mut() {
                 s.drag = Some(ui.st.tray[*i].pin_key.clone());
             }
