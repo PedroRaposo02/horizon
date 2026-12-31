@@ -19,6 +19,7 @@ mod stained;
 mod state;
 mod surface;
 mod take;
+mod tiles;
 mod tiny;
 mod ui;
 mod uia;

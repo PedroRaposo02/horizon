@@ -194,6 +194,7 @@ pub struct App {
     pub unsaved: Unsaved,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
+    pub frames: crate::tiles::Frames,
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
@@ -355,6 +356,7 @@ impl App {
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
             walls: HashMap::new(),
+            frames: Default::default(),
             used_up: HashMap::new(),
             agents_at: None,
             hover: None,
@@ -1322,6 +1324,7 @@ impl App {
                 }
             }
             Msg::Settled => self.wallpaper(false),
+            Msg::Tiles(c) => self.side_by_side_now(c),
             Msg::Wallpaper(small, accent, blurred) => {
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
@@ -1435,6 +1438,7 @@ impl App {
             let wall = self.walls.get(&s.m.id).filter(|_| use_wall);
             let _ = s.restyle(&self.st, self.motion, solid, wall);
         }
+        self.side_by_side();
         self.dirty = topic::ALL;
     }
     pub fn wallpaper(&self, told: bool) {
@@ -1475,6 +1479,7 @@ impl App {
         for m in all {
             self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
         }
+        self.frames.again(&self.gfx, !self.motion.reduced);
         for s in &self.screens {
             crate::drop::accept(s.input);
         }
@@ -1621,7 +1626,7 @@ impl App {
         self.open_menu(What::Menu(Menu::Desk(Desk::Main)), id, x, y);
     }
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
-    fn reserve(&mut self) {
+    pub fn reserve(&mut self) {
         // A window that is maximised or no longer moves the islands, too.
         wins::FOLLOW.store(true, Relaxed);
         let on = crate::layout::reserves(&self.st) && !self.run.trial;
@@ -2688,6 +2693,9 @@ impl App {
             if let Some((_, c)) = now.alerts.sounds.iter().find(|(k, c)| was.alerts.sounds.get(*k) != Some(c)) {
                 notify::play(wave(*c));
             }
+        }
+        if was.tiling != now.tiling {
+            self.side_by_side();
         }
         if was.widgets != now.widgets {
             self.sing();

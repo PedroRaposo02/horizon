@@ -77,6 +77,8 @@ pub enum Msg {
     Wallpaper(Pixels, Color, Vec<(isize, Pixels)>),
     /// It has come out of the dark, if it does that.
     Settled,
+    /// About the windows that GlazeWM has put side by side.
+    Tiles(os::tiles::Change),
     Wallpapers(Vec<String>),
     /// What is new in a folder.
     Folder(os::apps::Folder, Vec<(String, String)>),
