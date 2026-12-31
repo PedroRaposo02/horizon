@@ -1,7 +1,7 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
 use crate::state::{Field, State, What};
-use crate::ui::{draw_sprite, Ctx, Drawn, Out, Plate, Spot, Sprite, Sung, Ui};
+use crate::ui::{draw_sprite, AROUND, Ctx, Drawn, Out, Plate, Spot, Sprite, Sung, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
 use smooth_compose::ink::Letters;
@@ -32,8 +32,6 @@ pub struct Cx<'a> {
 }
 
 const TILE: f32 = 480.0;
-/// How much an icon grows right under the pointer.
-const GROWTH: f32 = 1.4;
 /// How far its neighbours make way.
 const ASIDE: f32 = 6.0;
 
@@ -592,6 +590,9 @@ impl Page {
             let fresh = was.is_none();
             let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None });
             let q = r.h / 2.0;
+            // It stands on the same line as its app.
+            let around = matches!(s.draw, Drawn::Around(..));
+            let foot = if around { r.h - views::look::FOOT * k } else { r.h };
             match &s.draw {
                 Drawn::Dot(col) => {
                     if live.dot.is_none() {
@@ -610,7 +611,7 @@ impl Page {
                     if live.pic.is_none() {
                         let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
                         holder.Children()?.InsertAtTop(&l.visual)?;
-                        kids.InsertAtTop(&holder)?;
+                        if matches!(s.draw, Drawn::Around(..)) { kids.InsertAtBottom(&holder)? } else { kids.InsertAtTop(&holder)? };
                         live.pic = Some((holder, l));
                     }
                     let (holder, l) = live.pic.as_ref().unwrap();
@@ -628,16 +629,17 @@ impl Page {
                     if fresh {
                         // It stands on the edge of the screen; the mark turns around its middle.
                         let ground = if s.draw == Drawn::Mark { (r.h + views::bar::SPILL * k) / 2.0 } else { r.h };
+                        let ground = if around { foot } else { ground };
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
-                        holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: r.h, Z: 0.0 })?;
+                        holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: foot, Z: 0.0 })?;
                         if cx.st.cfg.bar.magnify && !cx.motion.reduced {
-                            cx.lens.attach(&holder.cast()?, 92.0 * k, GROWTH)?;
+                            cx.lens.attach(&holder.cast()?, 92.0 * k, views::look::growth())?;
                             cx.lens.aside(&l.visual.cast()?, &holder.cast()?, views::bar::SLOT * k, ASIDE * k)?;
                         }
                     }
-                    if self.held.as_deref() != Some(&s.key) {
+                    if self.held.as_deref() != Some(s.key.strip_prefix(AROUND).unwrap_or(&s.key)) {
                         glide(holder, r.x, r.y, cx.motion.follow().filter(|_| !fresh))?;
                     }
                     if fresh && !first {
@@ -667,15 +669,21 @@ impl Page {
     }
     /// Put a held sprite under the pointer.
     pub fn carry(&self, key: &str, x: f32, k: f32) -> Result<()> {
-        if let Some((l, s)) = self.sprites.get(key).and_then(|l| Some((l.pic.as_ref()?, &l.sprite))) {
+        for (l, s) in self.with_around(key) {
             glide(&l.0, ((x - s.r.w / 2.0) * k).round(), (s.r.y * k).round(), None)?;
         }
         Ok(())
     }
 
+    /// The picture of an app, and what is around it.
+    fn with_around(&self, key: &str) -> impl Iterator<Item = (&(ContainerVisual, Layer), &Sprite)> {
+        [self.sprites.get(key), self.sprites.get(&format!("{AROUND}{key}"))].into_iter().flatten().filter_map(|l| Some((l.pic.as_ref()?, &l.sprite)))
+    }
     /// Let a picture feel what happened to it.
     pub fn poke(&self, cx: &Cx, key: &str, p: Poke) -> Result<()> {
-        let Some((_, l)) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) else { return Ok(()) };
+        self.with_around(key).try_for_each(|((_, l), _)| self.poke_one(cx, l, p))
+    }
+    fn poke_one(&self, cx: &Cx, l: &Layer, p: Poke) -> Result<()> {
         let up = cx.scale;
         let v: Visual = l.visual.cast()?;
         match p {

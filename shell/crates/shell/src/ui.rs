@@ -166,6 +166,8 @@ pub struct Sprite {
     /// Grows when the pointer comes near.
     pub magnify: bool,
 }
+/// Before the name of an app: what is around it.
+pub const AROUND: &str = "around:";
 #[derive(Clone)]
 pub enum Drawn {
     /// An app: its picture, how large in the tile, and the number of notifications waiting.
@@ -174,7 +176,10 @@ pub enum Drawn {
     Letter(String),
     /// A picture without a tile under it.
     Bare(Rc<Bitmap>),
+    #[allow(dead_code)]
     Dot(Color),
+    /// What an app that is open has around it: how many windows, whether it is in front, whether it calls.
+    Around(usize, bool, bool),
     /// The mark of Start.
     Mark,
 }
@@ -186,6 +191,7 @@ impl PartialEq for Drawn {
             (Drawn::Bare(a), Drawn::Bare(b)) => Rc::ptr_eq(a, b),
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
+            (Drawn::Around(a, f, w), Drawn::Around(b, g, v)) => (a, f, w) == (b, g, v),
             _ => false,
         }
     }
@@ -485,6 +491,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         Drawn::Bare(b) => p.image_fit(b, r, 1.0),
+        Drawn::Around(n, front, alert) => crate::views::look::around(p, c, r, *n, *front, *alert),
         Drawn::Icon(b, size, n) => {
             if let Some(q) = square(b, t.inset(1.0, 1.0)) {
                 p.image(b, q, 0.0, 1.0);

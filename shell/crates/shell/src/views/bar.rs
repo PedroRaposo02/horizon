@@ -607,25 +607,19 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
 fn waiting(st: &State, id: &str) -> usize {
     st.notes.iter().filter(|n| st.sender(n) == id).count()
 }
-fn tile(ui: &mut Ui, r: Rect, key: &str, draw: Drawn, name: &str, act: Act) {
+/// Where the picture of an app is in its slot.
+pub fn tile_at(r: Rect) -> Rect {
     let t = rect(r.x + (SLOT - TILE) / 2.0, r.y + 8.0, TILE, TILE);
-    ui.out.sprites.push(Sprite { key: key.into(), r: rect(t.x - SPILL, t.y - SPILL, t.w + 2.0 * SPILL, t.h + SPILL), draw, magnify: true });
+    rect(t.x - SPILL, t.y - SPILL, t.w + 2.0 * SPILL, t.h + SPILL)
+}
+fn tile(ui: &mut Ui, r: Rect, key: &str, draw: Drawn, name: &str, act: Act) {
+    ui.out.sprites.push(Sprite { key: key.into(), r: tile_at(r), draw, magnify: true });
     let tip = ui.st.cfg.bar.labels.then(|| name.into());
     // The whole slot, so that there is no gap between two of them.
     let s = ui.spot(r, name, 12.0, act);
     s.glow = None;
     s.tip = tip;
     s.pic = Some(key.into());
-}
-/// What stands below an app that is open.
-fn marker(st: &State, x: f32) -> Rect {
-    use smooth_core::config::Skin;
-    match st.cfg.look.skin {
-        // It has moons.
-        Skin::Orbit => rect(x, DOCK + 4.0, 0.0, 0.0),
-        Skin::Cockpit => rect(x - 14.0, DOCK - 3.0, 28.0, 2.0),
-        Skin::Eclipse => rect(x - 8.0, DOCK - 4.0, 16.0, 2.0),
-    }
 }
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
@@ -664,14 +658,16 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 None => Drawn::Letter(name.clone()),
             };
             super::look::app(ui, r, n, t.windows.len(), t.windows.contains(&st.active), st.alert(t));
+            if !t.windows.is_empty() {
+                let around = Drawn::Around(t.windows.len(), t.windows.contains(&st.active), st.alert(t));
+                ui.out.sprites.push(Sprite { key: format!("{AROUND}{}", t.id), r: super::look::around_at(r), draw: around, magnify: true });
+            }
             tile(ui, r, &t.id, draw, &name, Act::App(t.id.clone()));
             let Some(s) = ui.out.spots.last_mut() else { return };
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
             s.drag = Some(t.id.clone());
             if !t.windows.is_empty() {
                 s.detail = plural(t.windows.len() as u64, "window", "windows", ["ventana", "ventanas"]);
-                let col = if st.alert(t) { c.warn } else { c.accent };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: marker(st, r.cx()), draw: Drawn::Dot(col), magnify: false });
             }
         });
     }

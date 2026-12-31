@@ -456,38 +456,81 @@ pub fn sky(ui: &mut Ui, r: Rect) {
 
 /// Behind an app on the dock: `n` is its place, `windows` how many it has open.
 pub fn app(ui: &mut Ui, r: Rect, n: usize, windows: usize, front: bool, alert: bool) {
-    let c = ui.c;
+    if kind() != COCKPIT {
+        return;
+    }
+    let (c, col) = (ui.c, if alert { ui.c.warn } else { ui.c.accent });
+    ui.p.fill(rect(r.x, r.y + 8.0, 1.0, DOCK - 16.0), 0.0, c.text.alpha(0.14));
+    // The number that opens it together with the Windows key.
+    if n < 9 {
+        ui.p.text(&format!("{}", n + 1), rect(r.x + 4.0, r.y + 3.0, 10.0, 9.0), Ui::style(8.0, 600, if front { col } else { c.text.alpha(0.6) }, Align::Left));
+    }
+    // A row of lamps, one lit for every window.
+    for i in 0..LAMPS {
+        let lamp = rect(r.cx() - 15.0 + i as f32 * 8.0, DOCK - 5.5, 6.0, 2.5);
+        if i < windows {
+            ui.p.glow(lamp.cx(), lamp.cy(), 6.0, col.alpha(0.45));
+        }
+        ui.p.fill(lamp, 0.0, if i < windows { col } else { c.text.alpha(0.14) });
+    }
+}
+const LAMPS: usize = 4;
+
+/// How large the place around an app is, and how much of it lies below the foot of the app: both grow from there.
+const AROUND: f32 = DOCK;
+pub const FOOT: f32 = 8.0;
+pub fn around_at(r: Rect) -> Rect {
+    rect(r.cx() - AROUND / 2.0, r.y, AROUND, AROUND)
+}
+/// What moves and grows together with an app that is open: `windows` is how many it has.
+pub fn around(p: &Painter, c: &Palette, r: Rect, windows: usize, front: bool, alert: bool) {
     let (x, y, col) = (r.cx(), r.y + 28.0, if alert { c.warn } else { c.accent });
     match kind() {
-        COCKPIT => {
-            ui.p.fill(rect(r.x, r.y + 8.0, 1.0, DOCK - 16.0), 0.0, c.text.alpha(0.14));
-            if front {
-                ui.p.fill(rect(r.x + 1.0, r.y + 1.5, r.w - 1.0, DOCK - 3.0), 0.0, col.alpha(0.2));
-                ui.p.fill(rect(r.x + 1.0, r.y, r.w - 1.0, 2.0), 0.0, col);
-            }
-            // The number that opens it together with the Windows key.
-            if n < 9 {
-                ui.p.text(&format!("{}", n + 1), rect(r.x + 4.0, r.y + 3.0, 10.0, 9.0), Ui::style(8.0, 600, c.text.alpha(0.6), Align::Left));
+        COCKPIT if front => {
+            // Locked on. The number stands in the fourth corner.
+            let (h, l) = (20.5, 7.0);
+            p.fill(rect(x - h, y - h, 2.0 * h, 2.0 * h), 0.0, col.alpha(0.1));
+            for (sx, sy) in [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                let (cx, cy) = (x + h * sx, y + h * sy);
+                p.line((cx + 0.8 * sx, cy), (cx - l * sx, cy), 1.6, col);
+                p.line((cx, cy), (cx, cy - l * sy), 1.6, col);
             }
         }
-        ECLIPSE if windows > 0 => {
-            let (w, most) = if front { (34.0, 0.85) } else { (22.0, 0.34) };
-            ui.p.fill_gradient(rect(x - w / 2.0, r.y, w, DOCK), 0.0, &[(0.0, col.alpha(0.0)), (0.45, col.alpha(most * 0.22)), (1.0, col.alpha(most))], false);
-        }
-        ECLIPSE => {}
-        _ if windows > 0 => {
-            ui.p.arc(x, y, 23.5, 1.0, 0.0, 1.0, col.alpha(if front { 0.9 } else { 0.38 }));
+        COCKPIT => {}
+        ECLIPSE => {
+            let hot = if alert { c.warn } else { lamp(c).mix(Color::WHITE, 0.55) };
             if front {
-                ui.p.glow(x, y, 32.0, col.alpha(0.5));
+                p.glow(x, y, 28.0, hot);
+                p.glow(x, y, 28.0, hot);
+                p.circle(x, y, 21.4, hot);
+                p.circle(x, y, 20.4, Color::BLACK);
+                p.glow(x + 14.8, y - 14.8, 9.0, Color::WHITE);
+            }
+            // A small sun behind its moon for every window.
+            let n = windows.min(4);
+            for i in 0..n {
+                let bx = x + (i as f32 - (n - 1) as f32 / 2.0) * 8.0;
+                p.glow(bx, y + 24.2, 5.5, hot.alpha(0.55));
+                p.circle(bx, y + 24.2, 2.6, hot);
+                p.circle(bx - 0.3, y + 24.5, 1.8, Color::BLACK);
+            }
+        }
+        _ => {
+            p.arc(x, y, 23.5, 1.0, 0.0, 1.0, col.alpha(if front { 0.9 } else { 0.38 }));
+            if front {
+                p.glow(x, y, 28.0, col.alpha(0.5));
             }
             // A moon for every window.
             for i in 0..windows.min(5) {
                 let (s, k) = (TAU * (0.125 + i as f32 * 0.085)).sin_cos();
-                ui.p.circle(x + 23.5 * s, y - 23.5 * k, 2.9, col);
+                p.circle(x + 23.5 * s, y - 23.5 * k, 2.9, col);
             }
         }
-        _ => {}
     }
+}
+/// How much an icon grows right under the pointer. In Orbit less, or its ring would run into the next one.
+pub fn growth() -> f32 {
+    if matches!(kind(), COCKPIT | ECLIPSE) { 1.4 } else { 1.25 }
 }
 
 /// The start button.
@@ -524,6 +567,16 @@ pub fn mark(p: &Painter, c: &Palette, t: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn what_is_around_an_app_grows_with_it() {
+        use crate::views::bar::{tile_at, SLOT};
+        let slot = rect(96.0, 0.0, SLOT, DOCK);
+        let (icon, ring) = (tile_at(slot), around_at(slot));
+        assert_eq!(icon.cx(), ring.cx());
+        // Both stand on the same line, so they stay around the same middle at any size.
+        assert_eq!(icon.bottom(), ring.bottom() - FOOT);
+        assert_eq!(ring.y + 28.0, icon.bottom() - 20.0);
+    }
     #[test]
     fn the_sky_stays_where_it_is() {
         let sky: Vec<f32> = (0..300).map(|i| chance(i, 1)).collect();
