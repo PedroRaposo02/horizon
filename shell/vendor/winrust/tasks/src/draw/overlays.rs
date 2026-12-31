@@ -8,7 +8,7 @@ impl App {
         g.clip(lay.body);
         for h in d.hints() {
             let r = R::new(lay.body.l, y, lay.body.r, y + hint_h(g, &h, lay.body.w()));
-            g.round(r, g.px(14.0), th.card);
+            g.card(r, g.px(14.0), th.card);
             g.glyph(R::new(r.l + g.px(14.0), r.t + g.px(13.0), r.l + g.px(34.0), r.t + g.px(33.0)), '\u{E945}', th.accent, false);
             g.text_wrapped(R::new(r.l + g.px(46.0), r.t + g.px(14.0), r.r - g.px(18.0), r.b), &h, Font::Ui, th.text);
             y = r.b + g.px(6.0);
@@ -21,7 +21,7 @@ impl App {
         let th = g.th;
         g.clip(lay.body);
         for (i, (r, id)) in lay.setting_cards.iter().enumerate() {
-            g.round(*r, g.px(14.0), if ui.hit == Hit::Setting(i) { th.hover } else { th.card });
+            g.card(*r, g.px(14.0), if ui.hit == Hit::Setting(i) { th.hover } else { th.card });
             let (title, desc) = setting_text(*id);
             let on = setting_on(*id, d);
             let enabled = !(*id == SettingId::Etw && !d.is_admin);

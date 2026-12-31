@@ -78,7 +78,7 @@ impl App {
     pub fn refresh_system_theme(&self) {
         // Setting changes can arrive synchronously during another UI operation.
         let Ok(ui) = self.ui.try_borrow() else { return };
-        let changed = ui.th != crate::ui::current_theme();
+        let changed = ui.th != crate::ui::current_theme() || self.fonts.follow(self.scale);
         drop(ui);
         if changed {
             self.apply_theme();
@@ -89,6 +89,7 @@ impl App {
         let th = crate::ui::current_theme();
         crate::draw::dress_series(&th);
         self.ui.borrow_mut().th = th;
+        self.fonts.follow(self.scale);
         if let Some(h) = self.win.handle.hwnd() {
             sys::set_titlebar(h, th);
         }
@@ -101,7 +102,10 @@ impl App {
         set_menu_theme(th.dark);
         self.invalidate();
         for h in [self.search.handle.hwnd(), self.run_input.handle.hwnd()].into_iter().flatten() {
-            unsafe { InvalidateRect(h, null(), 1) };
+            unsafe {
+                SendMessageW(h, WM_SETFONT, self.fonts.get(crate::ui::Font::Ui) as usize, 0);
+                InvalidateRect(h, null(), 1);
+            }
         }
     }
 

@@ -1,7 +1,12 @@
 //! Отрисовка страниц: боковая панель, шапка, таблицы, «Производительность», «Что тормозит», «Параметры».
 use crate::{data::*, model::*, ui::*};
 
+pub mod art;
+mod cockpit;
+mod eclipse;
 mod graph;
+mod orbit;
+pub mod strip;
 mod overlays;
 mod perf_cpu;
 mod perf_disk;

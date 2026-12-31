@@ -19,8 +19,10 @@ impl App {
         if !g.shown(lay.nav) {
             return;
         }
-        g.fill(lay.nav, th.bg);
-        g.vline(lay.nav.r, g.px(16.0), lay.nav.b - g.px(16.0), th.border);
+        self.art.borrow().again(g, lay.nav);
+        if th.skin == Skin::Orbit {
+            g.vline(lay.nav.r, g.px(16.0), lay.nav.b - g.px(16.0), th.border);
+        }
         let open = lay.nav.w() > g.px(NAV_W);
         // the same sign Vitral's search has for it
         let (l, t) = (if open { g.px(22.0) } else { (lay.nav.w() - g.px(20.0)) / 2 }, g.px(27.0));
@@ -39,7 +41,7 @@ impl App {
                 }
             }
             if sel {
-                g.ring(*r, g.px(12.0), th.accent);
+                g.chosen(*r, g.px(12.0));
             } else if ui.hit == Hit::Nav(i) {
                 g.round(*r, g.px(12.0), th.hover);
             }
@@ -57,7 +59,7 @@ impl App {
         if !g.shown(lay.band) {
             return;
         }
-        g.fill(lay.band, th.bg);
+        self.art.borrow().again(g, lay.band);
         g.text(lay.title, page_title(ui.page), Font::Title, th.text);
         let whole = self.win.handle.hwnd().is_some_and(|h| unsafe { winapi::um::winuser::IsZoomed(h) != 0 });
         for (i, (r, icon)) in lay.caption.iter().zip(['\u{E921}', if whole { '\u{E923}' } else { '\u{E922}' }, '\u{E711}']).enumerate() {
@@ -96,10 +98,10 @@ impl App {
         let xs = &lay.col_x;
         let area = lay.rows_area;
 
-        g.round(lay.card, g.px(16.0), th.card);
+        g.card(lay.card, g.px(16.0), th.card);
         // шапка
         let sort = ui.sort_of(page);
-        let tall = page == Page::Processes;
+        let tall = page == Page::Processes && lay.strip.h() == 0;
         for (i, &n) in lay.cols.iter().enumerate() {
             let c = &cols[n];
             let cell = R::new(xs[i], lay.header.t, xs[i + 1], lay.header.b);

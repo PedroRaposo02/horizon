@@ -17,7 +17,7 @@ pub fn val<'a>(args: &'a [String], key: &str) -> Option<&'a str> {
 pub fn folder(args: &[String]) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("horizon-still-{}", std::process::id()));
     let seed = val(args, "accent").and_then(Color::parse).unwrap_or(rgb(0xf2a65a));
-    let _ = write_look(&dir, &crate::ui::Look { dark: !args.iter().any(|a| a == "light"), seed, font: val(args, "font").unwrap_or("").into() });
+    let _ = write_look(&dir, &crate::ui::Look { dark: !args.iter().any(|a| a == "light"), seed, font: val(args, "font").unwrap_or("").into(), skin: Skin::named(val(args, "look").unwrap_or("")) });
     dir
 }
 

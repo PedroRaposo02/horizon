@@ -99,7 +99,8 @@ impl App {
         let sw = search_min_w(cue_w, s).min(right - left);
         let search = R::new(left, tool_t, left + sw, tool_b);
         let search_cue = search_cue_for_width(sw, cue_w, s, lang!());
-        let body = R::new(left, band.b, end, h - px(20.0));
+        let strip = crate::draw::strip::place(ui.page, left, end, band.b, h, s);
+        let body = R::new(left, strip.b, end, h - px(20.0));
         let mut lay = Lay {
             client: R::new(0, 0, w, h),
             nav,
@@ -110,6 +111,7 @@ impl App {
             search,
             search_cue,
             buttons,
+            strip,
             body,
             card: R::new(0, 0, 0, 0),
             header: R::new(0, 0, 0, 0),
@@ -132,7 +134,7 @@ impl App {
         };
         if ui.has_table() {
             let cols = columns(ui.page);
-            let hh = px(if ui.page == Page::Processes { 60.0 } else { 42.0 });
+            let hh = px(if ui.page == Page::Processes && strip.h() == 0 { 60.0 } else { 42.0 });
             // as high as its rows, at least a few of them
             let rows_h = (ui.rows.len() as i32).saturating_mul(px(ROW_H)).max(px(ROW_H * 4.0));
             let pad = px(8.0);
@@ -261,13 +263,14 @@ impl App {
                 }
                 let ui = &*ui;
                 let Some(lay) = &ui.lay else { unreachable!() };
-                g.fill(dirty, ui.th.bg);
+                self.art.borrow_mut().lay(&g, crate::draw::strip::places(lay), dirty);
                 match ui.page {
                     Page::Performance => self.draw_performance(&g, ui, d, lay),
                     Page::Insights => self.draw_insights(&g, ui, d, lay),
                     Page::Settings => self.draw_settings(&g, ui, d, lay),
                     _ => self.draw_table(&g, ui, d, lay),
                 }
+                self.draw_strip(&g, d, lay);
                 self.draw_band(&g, ui, d, lay);
                 self.draw_nav(&g, ui, lay);
                 self.draw_run_dialog(&g, ui, lay);

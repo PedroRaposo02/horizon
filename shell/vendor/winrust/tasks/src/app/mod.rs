@@ -82,6 +82,8 @@ pub struct Lay {
     pub search: R,
     pub search_cue: &'static str,
     pub buttons: Vec<(R, Btn, &'static str, char)>,
+    /// The instruments above the processes; empty in a low window.
+    pub strip: R,
     pub body: R,
     /// What the table lies on.
     pub card: R,
@@ -225,6 +227,7 @@ pub struct App {
     pub data: RefCell<Data>,
     pub ui: RefCell<Ui>,
     pub fonts: Fonts,
+    pub art: RefCell<crate::draw::art::Art>,
     pub scale: f64,
     pub edit_brush: Cell<isize>,
     pub search_rect: Cell<R>,

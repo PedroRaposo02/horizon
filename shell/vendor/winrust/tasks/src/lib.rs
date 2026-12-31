@@ -42,10 +42,10 @@ pub fn is_open() -> bool {
     single::appeared(Duration::ZERO)
 }
 
-/// Leaves what Vitral looks like where the window (open or not yet) finds it, and tells an open one.
-pub fn wear(dir: &std::path::Path, dark: bool, seed: smooth_shapes::color::Color, font: &str) {
-    let look = ui::Look { dark, seed, font: font.to_string() };
-    if ui::write_look(dir, &look).is_ok() {
+/// Leaves what Horizon looks like where the window (open or not yet) finds it, and tells an open one.
+pub fn wear(dir: &std::path::Path, dark: bool, seed: smooth_shapes::color::Color, font: &str, skin: u8) {
+    let look = ui::Look { dark, seed, font: font.to_string(), skin: Skin::of(skin) };
+    if !ui::is_worn(dir, &look) && ui::write_look(dir, &look).is_ok() {
         single::look_again();
     }
 }
@@ -182,6 +182,7 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
         data: RefCell::new(Data::new(cfg.clone())),
         ui: RefCell::new(ui),
         fonts,
+        art: RefCell::default(),
         scale,
         edit_brush: Cell::new(0),
         search_rect: Cell::new(R::new(0, 0, 0, 0)),
