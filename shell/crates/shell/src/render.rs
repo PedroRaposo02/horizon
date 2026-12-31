@@ -105,10 +105,16 @@ pub fn run(args: &[String]) -> Result<()> {
             };
             return layers(&gfx, staged, icons, &dir, &names, scale);
         }
+        // `film out.png quick-sound`: how that opens.
+        let filmed = name == "film";
+        let name = if filmed { args.get(2).map_or("hidden", |s| s.as_str()) } else { name };
         let Some(list) = pick(&mut st, name) else {
             eprintln!("unknown view: {name}");
             std::process::exit(2);
         };
+        if filmed {
+            return crate::film::sample(&gfx, &st, list.first().cloned().unwrap_or(What::Home), args.get(1).map_or("out.png", |s| s), args);
+        }
         let out = args.get(1).cloned().unwrap_or("out.png".into());
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
@@ -335,7 +341,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "carried" => What::Carried(61),
         "quick" => What::Quick(Quick::Main),
-        "tray-pins" | "tray-bar" => {
+        "tray-pins" | "tray-bar" | "tray" => {
             for (id, label) in [
                 ("Microsoft.Windows.Explorer", "Explorer"),
                 (r"C:\Windows\System32\notepad.exe", "Notepad"),
@@ -352,7 +358,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 icon.pin_key = id.into();
                 icon.image = Some(Arc::new(p));
                 st.tray.push(icon);
-                if matches!(i, 0 | 2 | 3) {
+                if name != "tray" && matches!(i, 0 | 2 | 3) {
                     st.cfg.bar.tray_pins.get_or_insert_default().push(id.into());
                 }
             }
@@ -362,6 +368,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     st.tasks.retain(|t| matches!(t.id.as_str(), "Microsoft.Windows.Explorer" | "MSEdge" | "Notes"));
                     st.code = None;
                     return Some(vec![]);
+                }
+                "tray" => {
+                    st.code = None;
+                    What::Quick(Quick::Hidden)
                 }
                 _ => What::Quick(Quick::Tray(false)),
             }
