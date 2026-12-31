@@ -1,5 +1,5 @@
 //! Lines and surfaces of light: half transparent, with gradients, at any place between two pixels.
-use super::{G, R, Rgb};
+use super::{G, R, Rgb, plate::Plate};
 use std::ptr::null_mut;
 use windows_sys::Win32::Graphics::GdiPlus as gp;
 
@@ -43,11 +43,12 @@ pub fn outline(r: (f32, f32, f32, f32), shape: Shape) -> *mut gp::GpPath {
     p
 }
 
-pub struct Light {
+pub struct Light<'a> {
     pub g: *mut gp::GpGraphics,
+    pub on: Option<&'a Plate>,
 }
 
-impl Light {
+impl Light<'_> {
     fn pen(&self, c: Rgb, a: f32, w: f32, draw: impl FnOnce(*mut gp::GpPen)) {
         if a <= 0.0 {
             return;
@@ -158,6 +159,10 @@ impl Light {
         }
     }
     pub fn plate(&self, r: R, shape: Shape, c: Rgb, a: f32) {
+        unsafe { gp::GdipFlush(self.g, gp::FlushIntentionSync) };
+        if self.on.is_some_and(|p| p.fill(r, &shape, c, a)) {
+            return;
+        }
         let p = outline((r.l as f32, r.t as f32, r.w() as f32, r.h() as f32), shape);
         self.brush(c, a, |b| unsafe { gp::GdipFillPath(self.g, b, p); });
         unsafe { gp::GdipDeletePath(p) };
@@ -182,6 +187,6 @@ impl G<'_> {
         v * self.s as f32
     }
     pub fn light(&self, draw: impl FnOnce(&Light)) {
-        self.soft(|g| draw(&Light { g }));
+        self.soft(|g| draw(&Light { g, on: self.on }));
     }
 }

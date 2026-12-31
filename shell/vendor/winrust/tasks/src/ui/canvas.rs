@@ -1,7 +1,7 @@
 use std::ptr::null_mut;
 use winapi::shared::windef::{HBRUSH, HDC, HGDIOBJ, POINT, RECT};
 use winapi::um::{wingdi::*, winuser::*};
-use super::{Font, Fonts, R, Rgb, Theme};
+use super::{Font, Fonts, R, Rgb, Theme, plate::Plate};
 use windows_sys::Win32::Graphics::GdiPlus as gp;
 
 /// GDI+ draws the edges soft; GDI cannot.
@@ -21,8 +21,8 @@ fn argb(c: Rgb, a: u8) -> u32 {
 /// Контекст рисования: DC + масштаб + тема + шрифты.
 pub struct G<'a> {
     pub dc: HDC,
-    /// The window itself, as far as it has to be painted.
-    pub seen: HDC,
+    /// The same, with its pixels.
+    pub on: Option<&'a Plate>,
     pub s: f64,
     pub th: Theme,
     pub fonts: &'a Fonts,
@@ -35,7 +35,7 @@ impl<'a> G<'a> {
 
     /// Is any of this painted now? The rest would be drawn for nothing.
     pub fn shown(&self, r: R) -> bool {
-        self.seen.is_null() || unsafe { RectVisible(self.seen, &r.rc()) != 0 }
+        self.on.is_none() || unsafe { RectVisible(self.dc, &r.rc()) != 0 }
     }
 
     pub fn fill(&self, r: R, c: Rgb) {
@@ -75,6 +75,10 @@ impl<'a> G<'a> {
 
     pub fn round(&self, r: R, radius: i32, c: Rgb) {
         if r.w() <= 0 || r.h() <= 0 || !self.shown(r) {
+            return;
+        }
+        let shape = self.shape((r.w() as f32, r.h() as f32), radius as f32);
+        if self.on.is_some_and(|p| p.fill(r, &shape, c, 1.0)) {
             return;
         }
         self.soft(|g| self.path((r.l as f32, r.t as f32, r.w() as f32, r.h() as f32), radius as f32, |p| unsafe {
@@ -203,14 +207,19 @@ impl<'a> G<'a> {
 
     pub fn clip(&self, r: R) {
         unsafe {
-            let rgn = CreateRectRgn(r.l, r.t, r.r, r.b);
-            SelectClipRgn(self.dc, rgn);
-            DeleteObject(rgn as HGDIOBJ);
+            SaveDC(self.dc);
+            IntersectClipRect(self.dc, r.l, r.t, r.r, r.b);
+        }
+        if let Some(p) = self.on {
+            p.narrow(r);
         }
     }
 
     pub fn unclip(&self) {
-        unsafe { SelectClipRgn(self.dc, null_mut()) };
+        unsafe { RestoreDC(self.dc, -1) };
+        if let Some(p) = self.on {
+            p.widen();
+        }
     }
 
     /// The same, with round corners.
@@ -221,20 +230,17 @@ impl<'a> G<'a> {
                 ExtSelectClipRgn(self.dc, rgn, RGN_AND);
                 DeleteObject(rgn as HGDIOBJ);
             }
+            if let Some(p) = self.on.filter(|_| radius > 0) {
+                p.odd();
+            }
             f()
         });
     }
 
     /// Intersects `r` with the current DC clip region and restores the previous clip on return.
     pub fn with_clip(&self, r: R, f: impl FnOnce()) {
-        let saved = unsafe {
-            let s = SaveDC(self.dc);
-            IntersectClipRect(self.dc, r.l, r.t, r.r, r.b);
-            s
-        };
+        self.clip(r);
         f();
-        if saved != 0 {
-            unsafe { RestoreDC(self.dc, saved) };
-        }
+        self.unclip();
     }
 }

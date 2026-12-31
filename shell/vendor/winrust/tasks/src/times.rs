@@ -1,6 +1,7 @@
 //! How long the window takes to answer. The real messages go to a window that is never shown, and what they ask for is painted
 //! into a picture: `--tasks --still times [look=cockpit] [scale=1.25] [size=1120x740]`; `first` is the way from the start of
-//! the program to the first picture and to the first list; `reading=20` takes in that many readings of this PC.
+//! the program to the first picture and to the first list; `reading=20` takes in that many readings of this PC;
+//! `check` compares every partial painting with a whole one.
 use crate::{app::{*, ask}, data::*, draw::strip::Motion, model::Page, still::{Canvas, made_up, private_mb, size, val}, ui::*};
 use std::{rc::Rc, time::{Duration, Instant}};
 use winapi::{shared::windef::HWND, um::{processthreadsapi::*, sysinfoapi::GetSystemTimePreciseAsFileTime, wingdi::*, winuser::*}};
@@ -9,6 +10,8 @@ struct Watch<'a> {
     app: &'a App,
     h: HWND,
     c: Canvas,
+    /// Whether what was painted is compared with a window painted as a whole.
+    check: bool,
 }
 
 /// Median and worst.
@@ -28,6 +31,9 @@ impl Watch<'_> {
     }
     /// Paints what was asked for, as WM_PAINT would.
     fn paint(&self) {
+        self.paint_all(false);
+    }
+    fn paint_all(&self, again: bool) {
         let asked = ask::taken();
         if asked.is_empty() {
             return;
@@ -35,24 +41,22 @@ impl Watch<'_> {
         unsafe {
             let mut rc = std::mem::zeroed();
             GetClientRect(self.h, &mut rc);
-            let rgn = CreateRectRgn(0, 0, 0, 0);
-            for r in asked {
-                let r = r.unwrap_or(R::new(0, 0, rc.right, rc.bottom));
-                let one = CreateRectRgn(r.l.max(0), r.t.max(0), r.r.min(rc.right), r.b.min(rc.bottom));
-                CombineRgn(rgn, rgn, one, RGN_OR);
-                DeleteObject(one as _);
-            }
-            let mut b = std::mem::zeroed();
-            if GetRgnBox(rgn, &mut b) > 1 {
-                SelectClipRgn(self.c.dc, rgn);
-                self.app.paint_on(self.c.dc, rc.right, rc.bottom, R::new(b.left, b.top, b.right, b.bottom), &self.app.data.borrow(), &mut self.app.ui.borrow_mut());
-                SelectClipRgn(self.c.dc, std::ptr::null_mut());
-                GdiFlush();
-            }
-            DeleteObject(rgn as _);
+            let all = R::new(0, 0, rc.right, rc.bottom);
+            self.app.paint_on(self.c.dc, all.r, all.b, asked.into_iter().map(|r| r.unwrap_or(all)).collect(), &self.app.data.borrow(), &mut self.app.ui.borrow_mut());
+            GdiFlush();
         }
         self.app.place_search();
         self.app.place_run_input();
+        if self.check && !again {
+            let was = self.c.pixels.to_vec();
+            self.app.invalidate();
+            self.paint_all(true);
+            let wrong: Vec<usize> = was.iter().zip(self.c.pixels).enumerate().filter(|(_, (a, b))| **a & 0xffffff != **b & 0xffffff).map(|(i, _)| i).collect();
+            if let Some(i) = wrong.first() {
+                let w = (2000.0 * self.app.scale) as usize;
+                println!("  {} pixels were not painted right, the first at {}, {}", wrong.len(), i % w, i / w);
+            }
+        }
     }
     fn time(&self, n: usize, mut act: impl FnMut(usize)) -> Vec<f64> {
         (0..n).map(|i| {
@@ -105,7 +109,7 @@ fn age() -> f64 {
 pub fn run(app: &Rc<App>, args: &[String]) {
     let (w, h) = size(args);
     let px = |v: i32| (v as f64 * app.scale) as i32;
-    let t = Watch { app, h: app.win.handle.hwnd().unwrap(), c: Canvas::new(px(2000), px(1200)) };
+    let t = Watch { app, h: app.win.handle.hwnd().unwrap(), c: Canvas::new(px(2000), px(1200)), check: args.iter().any(|a| a == "check") };
     t.sized(px(w), px(h));
     if args.iter().any(|a| a == "first") {
         first(&t);
@@ -142,7 +146,7 @@ fn readings(t: &Watch, n: usize) {
         let b = Instant::now();
         t.app.rebuild();
         let c = Instant::now();
-        t.app.invalidate_changed();
+        t.app.refresh();
         t.paint();
         if i >= 3 {
             for (v, d) in all.iter_mut().zip([b - a, c - b, c.elapsed()]) {

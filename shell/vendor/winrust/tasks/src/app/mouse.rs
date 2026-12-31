@@ -95,7 +95,7 @@ impl App {
         let text = row.cells.get(c).filter(|t| !t.is_empty())?;
         let need = unsafe {
             let dc = GetDC(hwnd);
-            let g = G { dc, seen: std::ptr::null_mut(), s: self.scale, th: ui.th, fonts: &self.fonts };
+            let g = G { dc, on: None, s: self.scale, th: ui.th, fonts: &self.fonts };
             let left = if c == 0 { name_x(&g, ui.page, row) } else { g.px(8.0) };
             let w = left + g.text_w(text, Font::Ui) + g.px(8.0);
             ReleaseDC(hwnd, dc);
@@ -111,7 +111,7 @@ impl App {
         ui.hover_list = !ui.run && ui.has_table() && ui.lay.as_ref().is_some_and(|l| l.rows_area.contains(x, y));
         if self.head_move(&mut ui, x) {
             drop(ui);
-            return self.invalidate();
+            return self.refresh();
         }
         // тянем границу колонки: ширина = начальная + сдвиг мыши
         if let Some((i, x0, w0)) = ui.col_drag {
@@ -133,7 +133,7 @@ impl App {
                     }
                     v[c] = w;
                 }
-                self.invalidate();
+                self.refresh();
                 return;
             }
         }
@@ -184,7 +184,7 @@ impl App {
             TrackMouseEvent(&mut t);
         }
         if redraw {
-            self.invalidate();
+            self.refresh();
         }
     }
 
@@ -200,7 +200,7 @@ impl App {
             let _ = std::fs::write(log, &tip.0); // только для автотестов: какой текст показала бы подсказка
         }
         self.ui.borrow_mut().tip = Some(tip);
-        self.invalidate();
+        self.refresh();
     }
 
     pub fn on_mouse_leave(&self) {
@@ -209,7 +209,7 @@ impl App {
         ui.hover_list = false;
         ui.tip = None;
         drop(ui);
-        self.invalidate();
+        self.refresh();
     }
 
 }

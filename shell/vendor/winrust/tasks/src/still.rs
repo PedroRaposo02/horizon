@@ -28,6 +28,7 @@ pub fn size(args: &[String]) -> (i32, i32) {
 pub struct Canvas {
     pub dc: windef::HDC,
     bmp: windef::HBITMAP,
+    pub pixels: &'static [u32],
 }
 use winapi::shared::windef;
 
@@ -39,7 +40,7 @@ impl Canvas {
             let (dc, mut bits) = (CreateCompatibleDC(null_mut()), null_mut());
             let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
             SelectObject(dc, bmp as _);
-            Canvas { dc, bmp }
+            Canvas { dc, bmp, pixels: std::slice::from_raw_parts(bits.cast(), (w * h) as usize) } // it lives as long as the program
         }
     }
     fn save(&self, path: &str) -> bool {
@@ -119,33 +120,25 @@ fn draw_all(app: &App, args: &[String]) {
         ui.sel = ui.rows.get(i).map(|r| r.key.clone());
         ui.hit = Hit::Row(i + 2);
     }
-    app.paint_on(c.dc, w, h, all, &app.data.borrow(), &mut app.ui.borrow_mut());
+    app.paint_on(c.dc, w, h, vec![all], &app.data.borrow(), &mut app.ui.borrow_mut());
     if !args.first().is_some_and(|out| c.save(out)) {
         eprintln!("no picture written");
     }
     let t = Instant::now();
     for _ in 0..50 {
-        app.paint_on(c.dc, w, h, all, &app.data.borrow(), &mut app.ui.borrow_mut());
+        app.paint_on(c.dc, w, h, vec![all], &app.data.borrow(), &mut app.ui.borrow_mut());
     }
     println!("whole window {:.2} ms, {:.1} MB", t.elapsed().as_secs_f64() * 20.0, private_mb());
 }
 
 /// As the window does it: a reading every second, then what looks different is painted.
 fn idle(app: &App, c: &Canvas, all: R, secs: u32) {
-    let paint = |parts: Option<Vec<R>>| unsafe {
-        let rgn = CreateRectRgn(0, 0, 0, 0);
-        for r in parts.unwrap_or_else(|| vec![all]) {
-            let one = CreateRectRgn(r.l, r.t, r.r, r.b);
-            CombineRgn(rgn, rgn, one, RGN_OR);
-            DeleteObject(one as _);
+    ask::time_it();
+    let paint = || {
+        let parts = ask::taken().into_iter().map(|r| r.unwrap_or(all)).collect::<Vec<_>>();
+        if !parts.is_empty() {
+            app.paint_on(c.dc, all.r, all.b, parts, &app.data.borrow(), &mut app.ui.borrow_mut());
         }
-        let mut b = std::mem::zeroed();
-        if GetRgnBox(rgn, &mut b) > 1 {
-            SelectClipRgn(c.dc, rgn);
-            app.paint_on(c.dc, all.r, all.b, R::new(b.left, b.top, b.right, b.bottom), &app.data.borrow(), &mut app.ui.borrow_mut());
-        }
-        SelectClipRgn(c.dc, null_mut());
-        DeleteObject(rgn as _);
     };
     let src = app.data.borrow_mut().sources();
     let (mut from, mut drawn) = (Duration::ZERO, Duration::ZERO);
@@ -157,7 +150,8 @@ fn idle(app: &App, c: &Canvas, all: R, secs: u32) {
         let t = Instant::now();
         app.data.borrow_mut().apply(g);
         app.rebuild();
-        app.after_reading(&paint);
+        app.refresh();
+        paint();
         drawn += t.elapsed();
         std::thread::sleep(Duration::from_millis(1000));
     }

@@ -228,39 +228,51 @@ impl App {
             return;
         };
         unsafe {
-            let mut ps: PAINTSTRUCT = std::mem::zeroed();
-            let hdc = BeginPaint(hwnd, &mut ps);
+            // what looks different may be more than what was asked for, and then it is painted too: hence not with the DC of the asking
+            let rgn = winapi::um::wingdi::CreateRectRgn(0, 0, 0, 0);
+            GetUpdateRgn(hwnd, rgn, 0);
+            let asked = plate::rects(rgn);
+            winapi::um::wingdi::DeleteObject(rgn as _);
+            ValidateRect(hwnd, null());
             let mut rc = std::mem::zeroed();
             GetClientRect(hwnd, &mut rc);
-            let (w, h) = (rc.right, rc.bottom);
-            if w > 0 && h > 0 {
-                self.paint_on(hdc, w, h, R::new(ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right, ps.rcPaint.bottom), &d, &mut ui);
+            if rc.right > 0 && rc.bottom > 0 && !asked.is_empty() {
+                let dc = GetDC(hwnd);
+                self.paint_on(dc, rc.right, rc.bottom, asked, &d, &mut ui);
+                ReleaseDC(hwnd, dc);
             }
-            EndPaint(hwnd, &ps);
         }
         drop(ui);
         self.place_search();
         self.place_run_input();
     }
 
-    /// Paints `dirty` of a window this large on `hdc`.
-    pub(crate) fn paint_on(&self, hdc: winapi::shared::windef::HDC, w: i32, h: i32, dirty: R, d: &Data, ui: &mut Ui) {
+    /// Paints these parts of a window this large on `hdc`, and what else looks different by now.
+    pub(crate) fn paint_on(&self, hdc: winapi::shared::windef::HDC, w: i32, h: i32, mut parts: Vec<R>, d: &Data, ui: &mut Ui) {
+        use winapi::um::wingdi::*;
         unsafe {
             {
-                let mem = winapi::um::wingdi::CreateCompatibleDC(hdc);
-                let bmp = winapi::um::wingdi::CreateCompatibleBitmap(hdc, w, h);
-                let old = winapi::um::wingdi::SelectObject(mem, bmp as *mut _);
-                let g = G { dc: mem, seen: hdc, s: self.scale, th: ui.th, fonts: &self.fonts };
-                let lay = self.compute_layout(&g, ui, d, w, h);
-                // прокрутка не должна выходить за содержимое
-                let area_h = self.scroll_area_h(ui, &lay);
-                let max_scroll = (self.content_height(&g, ui, &lay, d) - area_h).max(0.0);
-                ui.scroll = ui.scroll.clamp(0.0, max_scroll);
-                ui.lay = Some(lay);
-                // the wheel and the refresh move rows under a pointer that stands still
-                if ui.hover_list && ui.drag.is_none() && ui.col_drag.is_none() && ui.head_drag.is_none() {
-                    ui.hit = self.hit_test(ui, ui.mouse.0, ui.mouse.1);
+                let mut back = self.back.borrow_mut();
+                if back.as_ref().is_none_or(|b| b.w < w || b.h < h || b.w * b.h > (w + 256) * (h + 256) * 2) {
+                    *back = None; // the old one goes first
+                    let some = |v: i32| (v as u32).next_multiple_of(128) as i32; // or the edge of the window pulls a new one after it at every step
+                    *back = plate::Plate::new(some(w), some(h));
                 }
+                let Some(back) = back.as_ref() else { return };
+                let g = G { dc: back.dc, on: Some(back), s: self.scale, th: ui.th, fonts: &self.fonts };
+                self.settle(&g, ui, d, w, h);
+                let all = R::new(0, 0, w, h);
+                match self.new_looks(&g, ui, d) {
+                    Some(more) => parts.extend(more),
+                    None => parts = vec![all],
+                }
+                parts.iter_mut().for_each(|r| *r = r.and(all));
+                parts.retain(|r| !r.empty());
+                let rgn = plate::region(&parts);
+                back.only(&plate::rects(rgn));
+                let mut dirty = std::mem::zeroed();
+                GetRgnBox(rgn, &mut dirty);
+                let dirty = R::new(dirty.left, dirty.top, dirty.right, dirty.bottom);
                 let ui = &*ui;
                 let Some(lay) = &ui.lay else { unreachable!() };
                 self.art.borrow_mut().lay(&g, crate::draw::strip::places(lay), dirty);
@@ -275,11 +287,10 @@ impl App {
                 self.draw_nav(&g, ui, lay);
                 self.draw_run_dialog(&g, ui, lay);
                 self.draw_overlay(&g, ui, lay.client);
-                self.keep_looks(&g, ui, d);
-                winapi::um::wingdi::BitBlt(hdc, 0, 0, w, h, mem, 0, 0, winapi::um::wingdi::SRCCOPY);
-                winapi::um::wingdi::SelectObject(mem, old);
-                winapi::um::wingdi::DeleteObject(bmp as *mut _);
-                winapi::um::wingdi::DeleteDC(mem);
+                SelectClipRgn(hdc, rgn);
+                BitBlt(hdc, dirty.l, dirty.t, dirty.w(), dirty.h(), back.dc, dirty.l, dirty.t, SRCCOPY);
+                SelectClipRgn(hdc, std::ptr::null_mut());
+                DeleteObject(rgn as _);
                 if let Some(path) = layout_log_path() {
                     // только для автотестов: где лежат кнопки, шапка и первая строка (физические пиксели клиентской области)
                     let mut t = format!("scale={}\nrow0={:?}\nheader={:?}\n", self.scale, (lay.rows_area.l, lay.rows_area.t, lay.rows_area.r, lay.rows_area.b), (lay.header.l, lay.header.t, lay.header.r, lay.header.b));
@@ -296,7 +307,7 @@ impl App {
                             "perf_main={},{},{},{}\nperf_vbar={},{},{},{}\nperf_content_h={:.0}\nperf_scroll={:.0}\nperf_max_scroll={:.0}\nperf_last_bottom={}\n",
                             lay.perf_main.l, lay.perf_main.t, lay.perf_main.r, lay.perf_main.b,
                             lay.vbar.l, lay.vbar.t, lay.vbar.r, lay.vbar.b,
-                            lay.perf_content_h, ui.scroll, max_scroll, lay.perf_last_bottom
+                            lay.perf_content_h, ui.scroll, (lay.perf_content_h - lay.perf_main.h() as f64).max(0.0), lay.perf_last_bottom
                         );
                     }
                     let _ = std::fs::write(path, t);

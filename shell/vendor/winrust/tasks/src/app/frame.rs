@@ -68,7 +68,7 @@ impl App {
             TrackMouseEvent(&mut t);
         }
         if changed || tip {
-            self.invalidate();
+            self.refresh();
         }
     }
 

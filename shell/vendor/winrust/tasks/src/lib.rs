@@ -192,6 +192,7 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
         run_rect: Cell::new(R::new(0, 0, 0, 0)),
         last_tick: Cell::new(Instant::now()),
         painted: RefCell::default(),
+        back: RefCell::default(),
         dress: Cell::default(),
         gathering: Cell::new(false),
         gathered: std::sync::mpsc::channel(),

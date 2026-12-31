@@ -77,7 +77,7 @@ impl App {
         if mods & !MOD_SHIFT == MOD_CONTROL {
             let page = next_page(self.ui.borrow().page, mods & MOD_SHIFT != 0);
             self.go_page(page);
-            self.invalidate();
+            self.refresh();
         } else if mods & !MOD_SHIFT == 0 && self.ui.borrow().page_has_search() {
             self.search.set_focus();
         }
@@ -108,7 +108,7 @@ impl App {
                 if let Some(t) = first {
                     self.select_row(t);
                 }
-                self.invalidate();
+                self.refresh();
             }
             VK_F1..=VK_F24 => self.on_key(hwnd, vk, false), // F5 refreshes from here too
             _ => return false,
@@ -134,7 +134,7 @@ impl App {
             let below = |i: usize| lay.rows_area.t + ((i + 1) as f64 * (ROW_H * self.scale).round() - ui.scroll) as i32;
             if perf { Some((lay.perf_main.l, lay.perf_main.t)) } else { row.map(|i| (lay.rows_area.l + (40.0 * self.scale) as i32, below(i))) }
         };
-        self.invalidate();
+        self.refresh();
         if let Some((x, y)) = at {
             self.popup(hwnd, &if perf { self.perf_menu(true) } else { self.row_menu() }, x, y);
         }

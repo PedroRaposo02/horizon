@@ -1,0 +1,204 @@
+//! What the window is painted on before it is shown: its pixels are at hand, so that surfaces can be filled here many times
+//! faster than GDI+ does it.
+use super::{R, Rgb, light::Shape};
+use std::{cell::RefCell, ptr::null_mut};
+use winapi::{shared::{minwindef::HRGN, windef::{HBITMAP, HDC}}, um::wingdi::*};
+
+pub struct Plate {
+    pub dc: HDC,
+    bmp: HBITMAP,
+    bits: *mut u32,
+    pub w: i32,
+    pub h: i32,
+    /// Where may be drawn now, inside where might be before. None: not made of rectangles, only GDI knows it.
+    clips: RefCell<Vec<Option<Vec<R>>>>,
+}
+
+/// These rectangles as Windows has them.
+pub fn region(parts: &[R]) -> HRGN {
+    unsafe {
+        let all = CreateRectRgn(0, 0, 0, 0);
+        for r in parts {
+            let one = CreateRectRgn(r.l, r.t, r.r, r.b);
+            CombineRgn(all, all, one, RGN_OR);
+            DeleteObject(one as _);
+        }
+        all
+    }
+}
+
+/// What a region is made of: rectangles that do not touch each other's pixels.
+pub fn rects(rgn: HRGN) -> Vec<R> {
+    unsafe {
+        let n = GetRegionData(rgn, 0, null_mut()) as usize;
+        let mut data = vec![0u32; n.div_ceil(4)];
+        if n == 0 || GetRegionData(rgn, n as u32, data.as_mut_ptr().cast()) == 0 {
+            return vec![];
+        }
+        let at = size_of::<RGNDATAHEADER>() / 4;
+        data[at..].as_chunks::<4>().0.iter().map(|r| R::new(r[0] as i32, r[1] as i32, r[2] as i32, r[3] as i32)).filter(|r| r.w() > 0 && r.h() > 0).collect()
+    }
+}
+
+/// `over` on `under`, `a` of 256.
+fn lay(under: u32, over: u32, a: u32) -> u32 {
+    let one = |mask: u32| ((under & mask) * (256 - a) + (over & mask) * a) >> 8 & mask;
+    // half a step up, or many thin layers would darken
+    one(0xff00ff) | ((((under >> 8 & 0xff) * (256 - a) + (over >> 8 & 0xff) * a + 128) >> 8) << 8)
+}
+
+/// How much of the pixel (x, y) from the corner lies within the shape, for a corner this large.
+fn within(shape: &Shape, x: i32, y: i32, cut: bool) -> f32 {
+    let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+    match *shape {
+        Shape::Round(r) => (r + 0.5 - (r - x).max(0.0).hypot((r - y).max(0.0))).clamp(0.0, 1.0),
+        Shape::Cut(c) if cut => ((x + y - c) * std::f32::consts::FRAC_1_SQRT_2 + 0.5).clamp(0.0, 1.0),
+        Shape::Cut(_) => 1.0,
+    }
+}
+
+impl Plate {
+    pub fn new(w: i32, h: i32) -> Option<Plate> {
+        unsafe {
+            let mut bi: BITMAPINFO = std::mem::zeroed();
+            bi.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+            let (dc, mut bits) = (CreateCompatibleDC(null_mut()), null_mut());
+            let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+            if bmp.is_null() {
+                DeleteDC(dc);
+                return None;
+            }
+            SelectObject(dc, bmp as _);
+            Some(Plate { dc, bmp, bits: bits.cast(), w, h, clips: RefCell::new(vec![Some(vec![R::new(0, 0, w, h)])]) })
+        }
+    }
+
+    /// From now on only these parts are drawn.
+    pub fn only(&self, parts: &[R]) {
+        let all = R::new(0, 0, self.w, self.h);
+        self.clips.replace(vec![Some(parts.iter().map(|r| r.and(all)).filter(|r| !r.empty()).collect())]);
+        unsafe {
+            let rgn = region(parts);
+            SelectClipRgn(self.dc, rgn);
+            DeleteObject(rgn as _);
+        }
+    }
+    pub(super) fn narrow(&self, r: R) {
+        let mut c = self.clips.borrow_mut();
+        let now = c.last().and_then(|c| c.as_ref()).map(|c| c.iter().map(|p| p.and(r)).filter(|p| !p.empty()).collect());
+        c.push(now);
+    }
+    pub(super) fn odd(&self) {
+        *self.clips.borrow_mut().last_mut().unwrap() = None;
+    }
+    pub(super) fn widen(&self) {
+        self.clips.borrow_mut().pop();
+    }
+
+    /// The pixels, once GDI is done with them. Each piece: where it begins (x, y), and its row.
+    pub fn rows(&self, r: R, mut each: impl FnMut(i32, i32, &mut [u32])) -> bool {
+        let clips = self.clips.borrow();
+        let Some(parts) = clips.last().and_then(|c| c.as_ref()) else { return false };
+        let mut flushed = false;
+        for p in parts.iter().map(|p| p.and(r)).filter(|p| !p.empty()) {
+            if !flushed {
+                unsafe { GdiFlush() };
+                flushed = true;
+            }
+            for y in p.t..p.b {
+                each(p.l, y, unsafe { std::slice::from_raw_parts_mut(self.bits.add((y * self.w + p.l) as usize), p.w() as usize) });
+            }
+        }
+        true
+    }
+
+    /// A surface with this outline. false: GDI+ has to do it.
+    pub fn fill(&self, r: R, shape: &Shape, c: Rgb, a: f32) -> bool {
+        let half = r.w().min(r.h()) as f32 / 2.0;
+        let shape = match *shape {
+            Shape::Round(k) => Shape::Round(k.min(half)),
+            Shape::Cut(k) => Shape::Cut(k.clamp(0.0, half)),
+        };
+        let (Shape::Round(k) | Shape::Cut(k)) = shape;
+        let k = k.ceil() as i32;
+        let over = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
+        let much = (a.clamp(0.0, 1.0) * 256.0).round() as u32;
+        self.rows(r, |x, y, row| {
+            let (up, down) = (y - r.t, r.b - 1 - y);
+            let end = x + row.len() as i32;
+            let (mut from, mut to) = (x, end);
+            if up < k || down < k {
+                let corner = |px: &mut u32, x: i32| {
+                    let (left, right) = (x - r.l, r.r - 1 - x);
+                    let in_it = within(&shape, left.min(right), up.min(down), (left < right) == (up < down));
+                    *px = lay(*px, over, (much as f32 * in_it + 0.5) as u32);
+                };
+                (from, to) = ((r.l + k).clamp(x, end), (r.r - k).clamp(x, end));
+                to = to.max(from);
+                for i in (x..from).chain(to..end) {
+                    corner(&mut row[(i - x) as usize], i);
+                }
+            }
+            let mid = &mut row[(from - x) as usize..(to - x) as usize];
+            if much == 256 {
+                mid.fill(over);
+            } else {
+                mid.iter_mut().for_each(|p| *p = lay(*p, over, much));
+            }
+        })
+    }
+}
+
+impl Drop for Plate {
+    fn drop(&mut self) {
+        unsafe {
+            DeleteDC(self.dc);
+            DeleteObject(self.bmp as _);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pixels(p: &Plate) -> Vec<u32> {
+        let mut out = vec![];
+        p.rows(R::new(0, 0, p.w, p.h), |_, _, row| out.extend_from_slice(row));
+        out
+    }
+
+    #[test]
+    fn a_surface_has_its_corners_and_keeps_to_its_place() {
+        let p = Plate::new(40, 30).unwrap();
+        assert!(p.fill(R::new(5, 5, 35, 25), &Shape::Round(8.0), Rgb(200, 100, 50), 1.0));
+        let v = pixels(&p);
+        let at = |x: usize, y: usize| v[y * 40 + x];
+        assert_eq!((at(20, 15), at(5, 15), at(5, 5), at(34, 24), at(4, 15)), (0xc86432, 0xc86432, 0, 0, 0));
+        assert_eq!(at(6, 9), at(33, 20), "the corners are alike");
+        // half of it, and only in two places
+        p.only(&[R::new(0, 0, 10, 30), R::new(20, 0, 30, 30)]);
+        assert!(p.fill(R::new(0, 0, 40, 30), &Shape::Cut(6.0), Rgb(0, 0, 0), 0.5));
+        p.only(&[R::new(0, 0, 40, 30)]);
+        let w = pixels(&p);
+        assert_eq!((w[15 * 40 + 8] >> 16, w[15 * 40 + 15] >> 16, w[15 * 40 + 25] >> 16), (100, 200, 100));
+    }
+
+    #[test]
+    fn a_region_comes_back_as_its_rectangles() {
+        let rgn = region(&[R::new(0, 0, 10, 10), R::new(10, 0, 20, 10), R::new(5, 30, 8, 40)]);
+        let v = rects(rgn);
+        unsafe { DeleteObject(rgn as _) };
+        assert_eq!(v.iter().map(|r| (r.l, r.t, r.r, r.b)).collect::<Vec<_>>(), [(0, 0, 20, 10), (5, 30, 8, 40)]);
+    }
+
+    #[test]
+    fn nothing_comes_through_a_clip_that_is_not_made_of_rectangles() {
+        let p = Plate::new(10, 10).unwrap();
+        p.narrow(R::new(0, 0, 5, 5));
+        p.odd();
+        assert!(!p.fill(R::new(0, 0, 10, 10), &Shape::Round(2.0), Rgb(255, 0, 0), 1.0));
+        p.widen();
+        assert!(p.fill(R::new(0, 0, 10, 10), &Shape::Round(2.0), Rgb(255, 0, 0), 1.0));
+    }
+}

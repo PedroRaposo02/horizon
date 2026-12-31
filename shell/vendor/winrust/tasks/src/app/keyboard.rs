@@ -73,7 +73,7 @@ impl App {
             };
             if moved {
                 drop(ui);
-                self.invalidate();
+                self.refresh();
             }
             return;
         }
@@ -110,7 +110,7 @@ impl App {
             let t = skip_header(&self.ui.borrow().rows, t, !matches!(vk as i32, VK_UP | VK_PRIOR)); // the section headings are no rows to land on
             self.select_row(t);
         }
-        self.invalidate();
+        self.refresh();
     }
 
     // ================= страницы, строки =================
@@ -272,7 +272,7 @@ impl App {
         if let Some(h) = self.win.handle.hwnd() {
             self.move_strip(h);
         }
-        self.invalidate_changed();
+        self.refresh();
     }
 
     pub fn toast(&self, msg: &str) {
@@ -280,7 +280,7 @@ impl App {
         if let Some(h) = self.win.handle.hwnd() {
             unsafe { SetTimer(h, TOAST_TIMER, 4000, None) }; // also while updates are paused; a newer message starts it again
         }
-        self.invalidate();
+        self.refresh();
     }
 
     pub fn on_search_changed(&self) {
@@ -293,7 +293,7 @@ impl App {
             ui.rows.clear();
         }
         self.rebuild();
-        self.invalidate();
+        self.refresh();
     }
 
     // ================= кнопки, настройки =================

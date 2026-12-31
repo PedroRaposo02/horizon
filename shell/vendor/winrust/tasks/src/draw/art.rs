@@ -105,7 +105,7 @@ pub fn ground(g: &G, r: R, percent: bool, draw: impl FnOnce(&G, R)) {
                 SelectObject(dc, bmp as _);
                 (dc, bmp)
             };
-            let on = G { dc, seen: null_mut(), s: g.s, th: g.th, fonts: g.fonts };
+            let on = G { dc, on: None, s: g.s, th: g.th, fonts: g.fonts };
             let at = R::new(0, 0, w, h);
             on.fill(at, g.th.card);
             draw(&on, at);
@@ -151,7 +151,7 @@ fn draw(g: &G, at: Places) -> Option<(HDC, HBITMAP)> {
             });
         }
     });
-    let on = G { dc, seen: null_mut(), s: g.s, th, fonts: g.fonts };
+    let on = G { dc, on: None, s: g.s, th, fonts: g.fonts };
     match th.skin {
         Skin::Orbit => {}
         Skin::Cockpit => cockpit::fittings(&on, &at),

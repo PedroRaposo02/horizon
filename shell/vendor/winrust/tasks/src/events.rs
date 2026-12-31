@@ -183,7 +183,7 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool, args: &[String]) {
             WM_TIMER if w == TOAST_TIMER => {
                 unsafe { KillTimer(hwnd, w) };
                 a.ui.borrow_mut().toast = None;
-                a.invalidate();
+                a.refresh();
                 Some(0)
             }
             WM_TIMER if w == 77 => {
