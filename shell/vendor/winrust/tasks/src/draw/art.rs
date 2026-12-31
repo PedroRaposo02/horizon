@@ -1,7 +1,8 @@
-//! What is behind everything in the window: drawn once for a size and a look, then only copied.
-use super::{cockpit, eclipse, orbit};
-use crate::ui::*;
-use std::{hash::{DefaultHasher, Hash, Hasher}, ptr::null_mut};
+//! What is behind everything in the window. Its pieces are made once for a look and put together for each size, then it is
+//! only copied.
+use super::{cockpit, eclipse, orbit, sprite::Sprite};
+use crate::ui::{plate::Plate, *};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use winapi::um::wingdi::*;
 use winapi::shared::windef::{HBITMAP, HDC};
 
@@ -18,7 +19,36 @@ pub struct Places {
 
 #[derive(Default)]
 pub struct Art {
-    kept: Option<(Places, Theme, HDC, HBITMAP)>,
+    kept: Option<(Places, Theme, Plate)>,
+    pieces: Pieces,
+}
+
+/// Red, green and blue, and how much of what is below still comes through.
+pub type Ink = [f32; 4];
+
+/// The pieces of the look of now, each by its name and what its size hangs on.
+#[derive(Default)]
+pub struct Pieces {
+    of: Option<Theme>,
+    all: Vec<((&'static str, i32), Sprite)>,
+}
+
+impl Pieces {
+    /// The piece of this name; `make` makes it if it is not there or `size` was another.
+    pub fn get(&mut self, name: &'static str, size: i32, make: impl FnOnce() -> Sprite) -> &Sprite {
+        if let Some(i) = self.all.iter().position(|p| p.0 == (name, size)) {
+            return &self.all[i].1;
+        }
+        self.all.retain(|p| p.0.0 != name);
+        self.all.push(((name, size), make()));
+        &self.all[self.all.len() - 1].1
+    }
+}
+
+/// Less than half a step up or down, from a small tile.
+pub fn grain(x: i32, y: i32) -> f32 {
+    static TILE: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
+    TILE.get_or_init(|| (0..128 * 128).map(|i| (noise(i % 128, i / 128) - 0.5) * 0.99).collect())[((y & 127) << 7 | x & 127) as usize]
 }
 
 pub fn noise(x: i32, y: i32) -> f32 {
@@ -44,37 +74,31 @@ pub fn seed(name: &str) -> f32 {
 }
 
 impl Art {
-    /// Copies `r` of it, drawing it anew if the window is not what it was.
+    /// Copies `r` of it, putting it together anew if the window is not what it was.
     pub fn lay(&mut self, g: &G, at: Places, r: R) {
         if self.kept.as_ref().is_none_or(|k| k.0 != at || k.1 != g.th) {
-            self.clear();
-            self.kept = draw(g, at).map(|(dc, bmp)| (at, g.th, dc, bmp));
+            if self.pieces.of != Some(g.th) {
+                self.pieces = Pieces { of: Some(g.th), all: vec![] };
+            }
+            let (w, h) = at.size;
+            let old = self.kept.take().map(|k| k.2).filter(|p| p.fits(w, h));
+            self.kept = old.or_else(|| Plate::with_room(w, h)).map(|p| {
+                draw(&G { dc: p.dc, on: Some(&p), s: g.s, th: g.th, fonts: g.fonts }, &p, &at, &mut self.pieces);
+                (at, g.th, p)
+            });
         }
-        match &self.kept {
-            Some((_, _, dc, _)) => unsafe { BitBlt(g.dc, r.l, r.t, r.w(), r.h(), *dc, r.l, r.t, SRCCOPY); },
-            None => g.fill(r, g.th.bg),
-        }
+        self.again(g, r);
     }
     /// The same, over what has been drawn since.
     pub fn again(&self, g: &G, r: R) {
         match &self.kept {
-            Some((_, _, dc, _)) => unsafe { BitBlt(g.dc, r.l, r.t, r.w(), r.h(), *dc, r.l, r.t, SRCCOPY); },
+            Some((_, _, p)) => unsafe { BitBlt(g.dc, r.l, r.t, r.w(), r.h(), p.dc, r.l, r.t, SRCCOPY); },
             None => g.fill(r, g.th.bg),
         }
     }
+    /// Nobody sees the window: its memory is better used elsewhere.
     pub fn clear(&mut self) {
-        if let Some((_, _, dc, bmp)) = self.kept.take() {
-            unsafe {
-                DeleteDC(dc);
-                DeleteObject(bmp as _);
-            }
-        }
-    }
-}
-
-impl Drop for Art {
-    fn drop(&mut self) {
-        self.clear();
+        *self = Art::default();
     }
 }
 
@@ -116,60 +140,33 @@ pub fn ground(g: &G, r: R, percent: bool, draw: impl FnOnce(&G, R)) {
     });
 }
 
-fn draw(g: &G, at: Places) -> Option<(HDC, HBITMAP)> {
-    let (w, h) = at.size;
-    let (th, s) = (g.th, g.s as f32);
-    let (dc, bmp, bits) = unsafe {
-        let mut bi: BITMAPINFO = std::mem::zeroed();
-        bi.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
-        let (dc, mut bits) = (CreateCompatibleDC(g.dc), null_mut());
-        let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-        if bmp.is_null() {
-            DeleteDC(dc);
-            return None;
-        }
-        SelectObject(dc, bmp as _);
-        (dc, bmp, std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize))
-    };
-    let base = [th.bg.0 as f32, th.bg.1 as f32, th.bg.2 as f32];
-    let rows = (h as usize).div_ceil(4);
-    std::thread::scope(|sc| {
-        for (n, part) in bits.chunks_mut(rows * w as usize).enumerate() {
-            sc.spawn(move || {
-                for (i, px) in part.iter_mut().enumerate() {
-                    let (x, y) = ((i % w as usize) as i32, (n * rows + i / w as usize) as i32);
-                    let mut c = base;
-                    match th.skin {
-                        Skin::Orbit => orbit::sky(&mut c, x, y, s, &at, &th),
-                        Skin::Cockpit => cockpit::metal(&mut c, x, y, s, &at, &th),
-                        Skin::Eclipse => eclipse::dark(&mut c, x, y, s, &at, &th),
-                    }
-                    let d = noise(x, y) - 0.5; // or the gradients would show steps
-                    let v = |c: f32| (c + d).round().clamp(0.0, 255.0) as u32;
-                    *px = v(c[0]) << 16 | v(c[1]) << 8 | v(c[2]);
-                }
-            });
-        }
-    });
-    let on = G { dc, on: None, s: g.s, th, fonts: g.fonts };
-    match th.skin {
-        Skin::Orbit => {}
-        Skin::Cockpit => cockpit::fittings(&on, &at),
-        Skin::Eclipse => eclipse::lattice(&on, &at),
+fn draw(g: &G, p: &Plate, at: &Places, pieces: &mut Pieces) {
+    p.only(&[R::new(0, 0, at.size.0, at.size.1)]);
+    match g.th.skin {
+        Skin::Orbit => orbit::sky(g, p, at, pieces),
+        Skin::Cockpit => cockpit::metal(g, p, at, pieces),
+        Skin::Eclipse => eclipse::dark(g, p, at, pieces),
     }
     unsafe { GdiFlush() };
-    Some((dc, bmp))
 }
 
-pub fn add(c: &mut [f32; 3], light: Rgb, much: f32) {
+/// The colour of a pixel, with the noise that hides the steps.
+pub fn pixel(c: [f32; 3], x: i32, y: i32) -> u32 {
+    let d = grain(x, y) + 0.5;
+    let v = |c: f32| (c + d).clamp(0.0, 255.0) as u32;
+    v(c[0]) << 16 | v(c[1]) << 8 | v(c[2])
+}
+
+pub fn add(c: &mut Ink, light: Rgb, much: f32) {
     c[0] += light.0 as f32 * much;
     c[1] += light.1 as f32 * much;
     c[2] += light.2 as f32 * much;
 }
 
-pub fn mix(c: &mut [f32; 3], to: Rgb, much: f32) {
+pub fn mix(c: &mut Ink, to: Rgb, much: f32) {
     let m = much.clamp(0.0, 1.0);
     c[0] += (to.0 as f32 - c[0]) * m;
     c[1] += (to.1 as f32 - c[1]) * m;
     c[2] += (to.2 as f32 - c[2]) * m;
+    c[3] *= 1.0 - m;
 }

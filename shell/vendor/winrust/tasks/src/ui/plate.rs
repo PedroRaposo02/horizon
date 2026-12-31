@@ -73,6 +73,16 @@ impl Plate {
         }
     }
 
+    /// With room to grow, or the edge of the window would pull a new one after it at every step.
+    pub fn with_room(w: i32, h: i32) -> Option<Plate> {
+        let some = |v: i32| (v as u32).next_multiple_of(128) as i32;
+        Plate::new(some(w), some(h))
+    }
+    /// Large enough, and not far too large.
+    pub fn fits(&self, w: i32, h: i32) -> bool {
+        self.w >= w && self.h >= h && self.w * self.h <= (w + 256) * (h + 256) * 2
+    }
+
     /// From now on only these parts are drawn.
     pub fn only(&self, parts: &[R]) {
         let all = R::new(0, 0, self.w, self.h);

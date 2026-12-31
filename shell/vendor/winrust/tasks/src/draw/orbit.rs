@@ -1,7 +1,7 @@
 //! Orbit: a black hole and what circles it. The load of each part of the PC is how far it has come on its way around;
 //! programs are bodies, nearer and brighter the busier they are.
-use super::{art::{Places, add, cloud, mix, noise}, strip::Readings};
-use crate::ui::{light::P, *};
+use super::{art::{Ink, Pieces, Places, add, cloud, mix, noise, pixel}, sprite::Sprite, strip::Readings};
+use crate::ui::{light::P, plate::Plate, *};
 
 /// How flat the orbits are seen, and how far they lean.
 const FLAT: f32 = 0.31;
@@ -10,7 +10,7 @@ const HOLE: f32 = 17.0;
 const DISC: f32 = 60.0;
 
 fn centre(r: R) -> P {
-    (r.l as f32 + r.w() as f32 * 0.69, (r.t + r.b) as f32 / 2.0)
+    ((r.l as f32 + r.w() as f32 * 0.69).round(), ((r.t + r.b) / 2) as f32)
 }
 
 fn on(c: P, r: f32, turn: f32) -> P {
@@ -23,37 +23,97 @@ fn way(c: P, r: f32, from: f32, to: f32) -> Vec<P> {
     (0..=n).map(|i| on(c, r, from + (to - from) * i as f32 / n as f32)).collect()
 }
 
-pub fn sky(c: &mut [f32; 3], x: i32, y: i32, s: f32, at: &Places, th: &Theme) {
-    let (px, py, h) = (x as f32 / s, y as f32 / s, at.size.1 as f32 / s);
-    let day = !th.dark;
-    let white = Rgb(255, 255, 255);
-    // far clouds, warm at the top right
+/// How high the clouds reach.
+const CLOUDS: f32 = 260.0;
+
+pub fn sky(g: &G, p: &Plate, at: &Places, pieces: &mut Pieces) {
+    let (th, s) = (g.th, g.s as f32);
+    let (w, h) = at.size;
+    let ground = [th.bg.0 as f32, th.bg.1 as f32, th.bg.2 as f32];
+    let clouds = ((CLOUDS * s) as i32).min(h);
+    g.fill(R::new(0, clouds, w, h), th.bg);
+    // the clouds are soft: one point of every eight is enough, and between them the way is straight
+    let step = 8;
+    let n = (w / step + 2) as usize;
+    let line = |j: i32| -> Vec<[f32; 3]> {
+        (0..n as i32).map(|i| {
+            let mut c = [ground[0], ground[1], ground[2], 1.0];
+            haze(&mut c, (i * step) as f32 / s, (j * step) as f32 / s, &th);
+            [c[0], c[1], c[2]]
+        }).collect()
+    };
+    let (mut above, mut below, mut at_line) = (line(0), line(1), 0);
+    p.rows(R::new(0, 0, w, clouds), |x, y, row| {
+        if y / step != at_line {
+            at_line = y / step;
+            above = std::mem::replace(&mut below, line(at_line + 1));
+        }
+        let v = (y % step) as f32 / step as f32;
+        let mix = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] { std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t) };
+        for (i, cell) in row.chunks_mut(step as usize).enumerate() {
+            let (a, b) = (mix(above[i], below[i], v), mix(above[i + 1], below[i + 1], v));
+            let each: [f32; 3] = std::array::from_fn(|k| (b[k] - a[k]) / step as f32);
+            for (k, px) in cell.iter_mut().enumerate() {
+                let c = std::array::from_fn(|i| a[i] + each[i] * k as f32);
+                *px = pixel(c, x + (i as i32 * step) + k as i32, y);
+            }
+        }
+    });
+    if th.dark {
+        stars(p, w, h, s, &th);
+    }
+    let nav = at.nav.w() as f32 / s;
+    // the world is as large as ever, and rises from the lower edge
+    let (tall, wide) = ((308.0 * s).ceil() as i32, ((nav * 0.18 + 472.0) * s) as i32);
+    let world = pieces.get("world", at.nav.w(), || Sprite::new(wide, tall, |c, x, y| planet(c, x as f32 / s, (y - tall) as f32 / s, 0.0, nav, &th)));
+    world.put(p, 0, h - tall, R::new(0, 0, w, h));
+    if at.strip.h() > 0 {
+        let (m, half) = (centre(at.strip), (140.0 * s) as i32);
+        let up = at.strip.h() / 2;
+        let one = pieces.get("hole", at.strip.h(), || Sprite::new(half * 2, at.strip.h(), |c, x, y| hole(c, (x - half) as f32 / s, (y - up) as f32 / s, &th)));
+        one.put(p, m.0 as i32 - half, at.strip.t, at.strip);
+    }
+}
+
+/// Far clouds, warm at the top right.
+fn haze(c: &mut Ink, px: f32, py: f32, th: &Theme) {
     let haze = cloud(px / 170.0 + 3.0, py / 110.0) * 0.6 + cloud(px / 60.0, py / 48.0 + 9.0) * 0.4;
-    let up = (1.0 - py / 260.0).max(0.0);
-    if day {
-        mix(c, white, 0.5 * up);
-        mix(c, th.accent, 0.16 * haze * up);
-    } else {
+    let up = (1.0 - py / CLOUDS).max(0.0);
+    if th.dark {
         add(c, th.accent, 0.085 * haze * up * (px / 900.0).min(1.2));
         add(c, Rgb(60, 96, 210), 0.10 * (1.0 - haze) * up);
-        // stars
-        let (i, j) = ((px / 23.0).floor() as i32, (py / 23.0).floor() as i32);
-        let n = noise(i * 7 + 1, j * 13 + 5);
-        if n > 0.72 {
-            let (sx, sy) = ((i as f32 + 0.15 + 0.7 * noise(i, j + 99)) * 23.0, (j as f32 + 0.15 + 0.7 * noise(i + 77, j)) * 23.0);
-            let d2 = (px - sx).powi(2) + (py - sy).powi(2);
-            add(c, if n > 0.93 { th.accent.lerp(white, 0.5) } else { Rgb(190, 208, 255) }, (n - 0.66) * 2.1 * (-d2 * 2.2).exp());
-        }
+    } else {
+        mix(c, Rgb(255, 255, 255), 0.5 * up);
+        mix(c, th.accent, 0.16 * haze * up);
     }
-    planet(c, px, py, h, at.nav.w() as f32 / s, th);
-    if at.strip.h() > 0 && at.strip.contains(x, y) {
-        let m = centre(at.strip);
-        hole(c, (x as f32 - m.0) / s, (y as f32 - m.1) / s, th);
+}
+
+fn stars(p: &Plate, w: i32, h: i32, s: f32, th: &Theme) {
+    let reach = (1.8 * s).ceil() as i32;
+    for j in 0..(h as f32 / s / 23.0) as i32 + 1 {
+        for i in 0..(w as f32 / s / 23.0) as i32 + 1 {
+            let n = noise(i * 7 + 1, j * 13 + 5);
+            if n <= 0.72 {
+                continue;
+            }
+            let (sx, sy) = ((i as f32 + 0.15 + 0.7 * noise(i, j + 99)) * 23.0, (j as f32 + 0.15 + 0.7 * noise(i + 77, j)) * 23.0);
+            let light = if n > 0.93 { th.accent.lerp(Rgb(255, 255, 255), 0.5) } else { Rgb(190, 208, 255) };
+            let (x, y) = ((sx * s) as i32, (sy * s) as i32);
+            p.rows(R::new(x - reach, y - reach, x + reach + 1, y + reach + 1), |l, t, row| {
+                for (k, px) in row.iter_mut().enumerate() {
+                    let d2 = ((l + k as i32) as f32 / s - sx).powi(2) + (t as f32 / s - sy).powi(2);
+                    let mut c = [(*px >> 16 & 255) as f32, (*px >> 8 & 255) as f32, (*px & 255) as f32, 1.0];
+                    add(&mut c, light, (n - 0.66) * 2.1 * (-d2 * 2.2).exp());
+                    let v = |c: f32| c.round().min(255.0) as u32;
+                    *px = v(c[0]) << 16 | v(c[1]) << 8 | v(c[2]);
+                }
+            });
+        }
     }
 }
 
 /// The night side of a world below, with the light coming up behind its edge.
-fn planet(c: &mut [f32; 3], x: f32, y: f32, h: f32, nav: f32, th: &Theme) {
+fn planet(c: &mut Ink, x: f32, y: f32, h: f32, nav: f32, th: &Theme) {
     let r = 380.0;
     let (cx, cy) = (nav * 0.18 - 40.0, h + r - 178.0);
     let (dx, dy) = (x - cx, y - cy);
@@ -63,7 +123,9 @@ fn planet(c: &mut [f32; 3], x: f32, y: f32, h: f32, nav: f32, th: &Theme) {
     }
     let lit = (-((dx / r - 0.33) / 0.30).powi(2)).exp();
     let glow = th.accent.lerp(Rgb(255, 255, 255), 0.25);
-    if d > 0.0 {
+    if d < -90.0 {
+        mix(c, if th.dark { Rgb(3, 5, 13) } else { th.panel }, if th.dark { 0.96 } else { 0.7 });
+    } else if d > 0.0 {
         let air = (-d / 6.0).exp() * 0.55 + (-d / 34.0).exp() * 0.22;
         if th.dark { add(c, th.accent, air * lit) } else { mix(c, th.accent, air * lit * 0.8) }
     } else {
@@ -74,13 +136,13 @@ fn planet(c: &mut [f32; 3], x: f32, y: f32, h: f32, nav: f32, th: &Theme) {
     }
 }
 
-fn hole(c: &mut [f32; 3], x: f32, y: f32, th: &Theme) {
+fn hole(c: &mut Ink, x: f32, y: f32, th: &Theme) {
     let (u, v) = (x * LEAN.cos() + y * LEAN.sin(), -x * LEAN.sin() + y * LEAN.cos());
     let away = x.hypot(y);
     let white = Rgb(255, 246, 228);
-    let burn = |c: &mut [f32; 3], light: Rgb, much: f32| if th.dark { add(c, light, much) } else { mix(c, light, much) };
+    let burn = |c: &mut Ink, light: Rgb, much: f32| if th.dark { add(c, light, much) } else { mix(c, light, much) };
     burn(c, th.accent, 0.28 * (-(away / 62.0).powi(2)).exp());
-    let disc = |c: &mut [f32; 3]| {
+    let disc = |c: &mut Ink| {
         let r = u.hypot(v / FLAT);
         if r > HOLE * 1.25 && r < DISC * 1.35 {
             let t = (r - HOLE * 1.25) / (DISC - HOLE * 1.25);

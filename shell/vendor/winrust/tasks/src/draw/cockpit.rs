@@ -1,6 +1,6 @@
 //! Cockpit: a panel of painted metal with round instruments, scales and lamps that come on under heavy load.
-use super::{art::{Places, add, mix, noise}, strip::{HIGH, Readings}};
-use crate::ui::{light::{Light, P, Shape, brackets}, *};
+use super::{art::{Ink, Pieces, Places, add, mix, noise, pixel}, sprite::Sprite, strip::{HIGH, Readings}};
+use crate::ui::{light::{Light, P, Shape, brackets}, plate::Plate, *};
 
 /// Where a dial begins, and how far it goes. Degrees from three o'clock, clockwise.
 const FROM: f32 = 140.0;
@@ -22,42 +22,54 @@ fn cells(r: R, s: f32) -> Vec<(R, P, f32)> {
         let side = if w > 152.0 * s { 81.0 * s } else { 12.0 * s };
         let rad = (h / 2.0 - 8.0 * s).min((w - side) / 2.0);
         let x = if w > rad * 2.0 + 60.0 * s { l + rad + 9.0 * s } else { l + w / 2.0 };
-        (cell, (x, r.t as f32 + h / 2.0 + 3.0 * s), rad)
+        (cell, (x.round(), (r.t as f32 + h / 2.0 + 3.0 * s).round()), rad)
     }).collect()
 }
 
-pub fn metal(c: &mut [f32; 3], x: i32, y: i32, s: f32, at: &Places, th: &Theme) {
-    let (w, h) = (at.size.0 as f32, at.size.1 as f32);
-    let sheen = 1.0 - (y as f32 / h) * 0.9 - ((x as f32 / w) - 0.55).abs() * 0.5;
-    let brushed = noise(y / 2, 3) * 0.6 + noise(x / 5, y) * 0.4 - 0.5;
-    let white = Rgb(255, 255, 255);
-    if th.dark {
-        add(c, white, 0.030 * sheen + 0.012 * brushed);
-    } else {
-        mix(c, white, 0.28 * sheen.max(0.0));
-        add(c, white, 0.02 * brushed);
-    }
-    if at.nav.contains(x, y) {
-        mix(c, Rgb(0, 0, 0), if th.dark { 0.22 } else { 0.05 });
-    }
-    if at.strip.contains(x, y) {
-        for (cell, m, r) in cells(at.strip, s) {
-            if !cell.contains(x, y) {
-                continue;
-            }
-            // the dial lies deep in the plate, and its glass takes some light from above
-            let d = (x as f32 - m.0).hypot(y as f32 - m.1) - r;
-            let deep = (0.5 - d).clamp(0.0, 1.0);
-            mix(c, th.panel, deep);
-            let up = (y as f32 - m.1) / r;
-            if d < 0.0 {
-                mix(c, Rgb(0, 0, 0), 0.55 * (1.0 + d / (7.0 * s)).clamp(0.0, 1.0) * (0.6 - up * 0.4));
-                add(c, white, 0.045 * (-up - 0.1).max(0.0));
-            } else if d < 3.0 * s {
-                mix(c, white, if th.dark { 0.20 } else { 0.5 } * (0.5 - up * 0.5));
-                mix(c, Rgb(0, 0, 0), 0.4 * (0.5 + up * 0.5));
+pub fn metal(g: &G, p: &Plate, at: &Places, pieces: &mut Pieces) {
+    let (th, s) = (g.th, g.s as f32);
+    let (w, h) = at.size;
+    let nav = if th.dark { 0.78 } else { 0.95 };
+    let (sheen, brush) = if th.dark { (0.030 * 255.0, 0.012 * 255.0) } else { (0.28, 0.02 * 255.0) };
+    // the light falls off from a line a little right of the middle
+    let across: Vec<f32> = (0..w).map(|x| 1.0 - (x as f32 / w as f32 - 0.55).abs() * 0.5).collect();
+    p.rows(R::new(0, 0, w, h), |x0, y, row| {
+        let (down, stripe) = (y as f32 / h as f32 * 0.9, noise(y / 2, 3) * 0.6 - 0.5);
+        for (i, five) in row.chunks_mut(5).enumerate() {
+            let brushed = (stripe + noise(i as i32, y) * 0.4) * brush;
+            for (k, px) in five.iter_mut().enumerate() {
+                let x = x0 + (i * 5 + k) as i32;
+                let lit = (across[x as usize] - down) * sheen;
+                let one = |c: u8| {
+                    let c = c as f32;
+                    (if th.dark { c + lit + brushed } else { c + (255.0 - c) * lit.max(0.0) + brushed }) * if x < at.nav.r { nav } else { 1.0 }
+                };
+                *px = pixel([one(th.bg.0), one(th.bg.1), one(th.bg.2)], x, y);
             }
         }
+    });
+    if at.strip.h() > 0 {
+        for (cell, m, r) in cells(at.strip, s) {
+            let half = (r + 3.0 * s).ceil() as i32 + 1;
+            let one = pieces.get("dial", (r * 16.0) as i32, || Sprite::new(half * 2 + 1, half * 2 + 1, |c, x, y| dial(c, (x - half) as f32, (y - half) as f32, r, s, &th)));
+            one.put(p, m.0 as i32 - half, m.1 as i32 - half, cell);
+        }
+    }
+    fittings(g, at);
+}
+
+/// It lies deep in the plate, and its glass takes some light from above.
+fn dial(c: &mut Ink, x: f32, y: f32, r: f32, s: f32, th: &Theme) {
+    let white = Rgb(255, 255, 255);
+    let d = x.hypot(y) - r;
+    mix(c, th.panel, (0.5 - d).clamp(0.0, 1.0));
+    let up = y / r;
+    if d < 0.0 {
+        mix(c, Rgb(0, 0, 0), 0.55 * (1.0 + d / (7.0 * s)).clamp(0.0, 1.0) * (0.6 - up * 0.4));
+        add(c, white, 0.045 * (-up - 0.1).max(0.0));
+    } else if d < 3.0 * s {
+        mix(c, white, if th.dark { 0.20 } else { 0.5 } * (0.5 - up * 0.5));
+        mix(c, Rgb(0, 0, 0), 0.4 * (0.5 + up * 0.5));
     }
 }
 
@@ -70,7 +82,7 @@ fn screw(l: &Light, c: P, s: f32, turn: f32, th: &Theme) {
 }
 
 /// The lines, scales and screws that never change.
-pub fn fittings(g: &G, at: &Places) {
+fn fittings(g: &G, at: &Places) {
     let (th, s) = (g.th, g.s as f32);
     let (nav, h) = (at.nav.r as f32, at.size.1 as f32);
     g.light(|l| {

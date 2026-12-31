@@ -253,10 +253,9 @@ impl App {
         unsafe {
             {
                 let mut back = self.back.borrow_mut();
-                if back.as_ref().is_none_or(|b| b.w < w || b.h < h || b.w * b.h > (w + 256) * (h + 256) * 2) {
+                if !back.as_ref().is_some_and(|b| b.fits(w, h)) {
                     *back = None; // the old one goes first
-                    let some = |v: i32| (v as u32).next_multiple_of(128) as i32; // or the edge of the window pulls a new one after it at every step
-                    *back = plate::Plate::new(some(w), some(h));
+                    *back = plate::Plate::with_room(w, h);
                 }
                 let Some(back) = back.as_ref() else { return };
                 let g = G { dc: back.dc, on: Some(back), s: self.scale, th: ui.th, fonts: &self.fonts };
