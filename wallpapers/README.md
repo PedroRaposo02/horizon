@@ -1,6 +1,6 @@
 # Horizon wallpapers
 
-Black Hole, Violet Nebula, Blue Galaxy and Aurora, for Wallpaper Engine and Horizon's picker. Open any `ready\horizon-*\index.html` in a browser to look at one.
+Black Hole, Violet Nebula, Blue Galaxy, Aurora, Crimson Pillars, Pulsar, Red Quasar, Dying Red Star, Supernova Remnant, Ringed Giant and Star Birth, for Wallpaper Engine and Horizon's picker. Open any `ready\horizon-*\index.html` in a browser to look at one.
 
 ## How it works, and why it is light
 

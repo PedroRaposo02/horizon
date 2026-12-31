@@ -40,7 +40,8 @@ ${Object.keys(D).filter(k => !/\d$/.test(k)).map(k => `uniform sampler2D ${k};`)
 #define TWO ${mode === 'single' ? 0 : 1}
 #define LEFT ${mode === 'left' ? 1 : 0}
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-float soft(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+float soft(vec2 p){ vec2 i=floor(p),f=clamp(p-i,0.,1.); // not fract(p): that may round the other way, and show as a line
+  f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 // A picture of stars, each of them flickering in its own time. Only what stands out from its surroundings flickers.
 vec3 flicker(vec3 c,vec3 around,vec2 p){ vec3 more=max(c-around,0.); if(more.r+more.g+more.b<.02) return c;
   float n=soft(p+vec2(time*1.5,-time*.8)); return min(c,around)+more*(.10+4.4*n*n*n+1.1*n*n); }
@@ -54,9 +55,14 @@ float motes(vec2 s,vec2 go){ float r=0.; for(int k=0;k<2;k++){ float n=k==0?6.:1
 float meteor(vec2 s){ float r=0.; for(int k=0;k<2;k++){ float T=k==0?5.:9., q=time/T+float(k)*.37, i=floor(q), a=fract(q)*T; if(a>1.15) continue; float h=hash(vec2(i,k*17+3)), g=hash(vec2(i,k*17+9)), l=hash(vec2(i,k*17+5));
     vec2 dir=normalize(vec2(h<.5?1.:-1.,-.16-.34*g)), p=vec2(TWO==1?mix(-3.7,1.4,l):mix(-1.5,1.5,l),mix(-.05,.95,g))-dir*.5+dir*a*(1.1+.7*l), d=s-p; float t=-dot(d,dir), b=abs(d.x*dir.y-d.y*dir.x), L=.22+.25*g;
     if(t>-.01&&t<L&&b<.03){ float f=1.-max(t,0.)/L; r+=f*f*exp(-b*b/(6e-6*(.3+f)))*smoothstep(0.,.12,a)*smoothstep(1.15,.55,a); } } return r; }
+mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
 vec3 over(vec3 a,vec3 b){ return 1.-(1.-a)*(1.-b); }
+// Two pictures mixed as light and not as paint, or bright threads would turn grey halfway.
+vec3 blend(vec3 a,vec3 b,float k){ a/=1.10-a; b/=1.10-b; vec3 g=mix(a,b,k); return g*1.10/(1.+g); }
+// Dimmed light turns redder, or keeps the colour given as last, and never grey.
+vec3 dim(vec3 c,float k,vec3 last){ return k<1.?pow(max(c,1e-4),1.+(1.-k)*(1.-last)*1.6)*mix(1.,k,.5):min(c*k,1.); }
 // The stream that joins the two displays: a strip of gas laid along a curve. Both pages work it out from the same formula.
-#if TWO
+#if ${S.link ? 'TWO' : 0}
 const vec4 LINK=vec4(${(S.link?.from || [0, 0]).concat(S.link?.to || [1, 1]).map(n => n.toFixed(4)).join()}); const vec4 LINK2=vec4(${[...(S.link?.slopes || [0, 0]), ...(S.link?.width || [.1, .1])].map(n => n.toFixed(4)).join()});
 vec3 stream(vec2 s){
   float L=LINK.z-LINK.x, x=(s.x-LINK.x)/L; if(x<0.||x>1.) return vec3(0.);
@@ -66,7 +72,7 @@ vec3 stream(vec2 s){
   // The seam where u starts again must not be seen by the card, or it would blur a line there.
   vec2 a=vec2(dFdx(s.x)*${(S.link?.repeat || .5).toFixed(4)},0.), b=vec2(0.,dFdy(v)*.5); return textureGrad(strip,vec2(fract(u),v*.5+.5),a,b).rgb*smoothstep(0.,.10,x)*smoothstep(1.,${(S.link?.fade || .72).toFixed(3)},x)*${(S.link?.light || 1).toFixed(3)}; }
 #endif
-#if LEFT
+#if ${S.second ? 'LEFT' : 0}
 const vec3 AT=vec3(${(S.second?.at || [-2.9, -.4]).concat(S.second?.size || .30).map(n => n.toFixed(4)).join()});
 vec3 second(vec3 c,vec2 s){ vec2 p=(s-AT.xy)/AT.z; if(max(abs(p.x),abs(p.y))>=1.) return c; ${S.second?.solid ? 'float w=fwidth(p.y); c*=smoothstep(.55-w,.55+w,length(p));' : ''} return over(c,texture(thing,p*.5+.5).rgb); }
 #endif
