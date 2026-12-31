@@ -400,6 +400,12 @@ fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT,
     r.left <= q.left && r.top <= q.top && r.right >= q.right && r.bottom >= q.bottom
 }
 
+/// GlazeWM's full screen leaves the window its frame. Where part of the screen is kept free, one that only fills `rcWork`
+/// does not reach over all of it, so a frame says nothing there.
+fn without_frame(style: WINDOW_STYLE, zoomed: bool, free: RECT, q: RECT) -> WINDOW_STYLE {
+    if zoomed || style.contains(WS_MAXIMIZE) || free == q { style } else { style & !WS_THICKFRAME }
+}
+
 /// The monitor a window covers completely, taskbar area included.
 pub fn fullscreen(h: isize) -> Option<isize> {
     unsafe {
@@ -424,7 +430,8 @@ pub fn fullscreen(h: isize) -> Option<isize> {
             return None;
         }
         let style = WINDOW_STYLE(GetWindowLongW(w, GWL_STYLE) as u32);
-        is_fullscreen_window(&class(w), style, IsZoomed(w).as_bool(), r, i.rcMonitor).then_some(m.0 as isize)
+        let zoomed = IsZoomed(w).as_bool();
+        is_fullscreen_window(&class(w), without_frame(style, zoomed, i.rcWork, i.rcMonitor), zoomed, r, i.rcMonitor).then_some(m.0 as isize)
     }
 }
 pub fn maximised(h: isize) -> bool {
@@ -623,6 +630,18 @@ mod tests {
         for p in all {
             assert!(listed_game(&p.to_lowercase()), "{p}");
         }
+    }
+    #[test]
+    fn full_screen_with_a_frame_counts_where_room_is_kept_free() {
+        let screen = RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
+        let free = RECT { top: 46, bottom: 1024, ..screen };
+        let over = RECT { left: -7, top: 0, right: 1927, bottom: 1087 };
+        let brave = WS_CAPTION | WS_THICKFRAME;
+        let full = |style, zoomed, r, free| is_fullscreen_window("Chrome_WidgetWin_1", without_frame(style, zoomed, free, screen), zoomed, r, screen);
+        assert!(full(brave, false, over, free));
+        assert!(!full(brave, false, over, screen), "the taskbar is hidden, and it only fills what is free");
+        assert!(!full(brave, false, free, free));
+        assert!(!full(brave | WS_MAXIMIZE, true, over, free));
     }
     #[test]
     fn borderless_maximised_windows_are_not_full_screen() {
