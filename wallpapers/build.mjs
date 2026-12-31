@@ -36,7 +36,8 @@ function cover(out, display, t) {
 // Runs in the browser. Nobody knows when the cover will be needed, so without a time it finds the moment that is the
 // most like all others: the picture then only seems to begin to move. No shooting star is on it (`meteor` in engine.js).
 async function paint(t) {
-  while (!window.READY) await new Promise(ok => setTimeout(ok, 50));
+  // The engine lets go of its data once the last picture of a series is there too.
+  while (!window.READY || window.DATA || window.DATA_LEFT || window.DATA_TWO) await new Promise(ok => setTimeout(ok, 50));
   const c = document.getElementById('c'), small = document.createElement('canvas'), g = small.getContext('2d', { willReadFrequently: true });
   small.width = 96; small.height = 54; g.imageSmoothingQuality = 'high';
   const look = t => { window.step(t); g.drawImage(c, 0, 0, 96, 54); return g.getImageData(0, 0, 96, 54).data; };
