@@ -87,6 +87,11 @@ choice!(
     SwitchStyle { #[serde(alias = "grid")] Scene, #[serde(rename = "side-by-side")] Grid, Live, Groups, Glass }
 );
 choice!(
+    /// The scene of Alt+Tab in Eclipse. `Aisle`: shelves of light. `Totality`: the moon goes over the window. `Wheel`: the
+    /// windows stand on the edge of the sun, and it turns. `Walls`: they are the walls of a hypercube. See `scenes`.
+    EclipseScene { Aisle, Totality, Wheel, Walls }
+);
+choice!(
     /// The sounds of ours that can take the place of an app's own.
     Chime { Bells, Crystal, Marimba, Breath, Tap }
 );
@@ -208,6 +213,7 @@ pub struct General {
     pub win_key: bool,
     pub alt_tab: bool,
     pub alt_tab_style: SwitchStyle,
+    pub alt_tab_eclipse: EclipseScene,
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
@@ -483,6 +489,7 @@ impl Default for General {
             win_key: true,
             alt_tab: true,
             alt_tab_style: SwitchStyle::Scene,
+            alt_tab_eclipse: EclipseScene::Aisle,
             media_keys: true,
             clips_key: true,
             clock: Clock::H12,
@@ -844,6 +851,15 @@ mod tests {
         for s in SwitchStyle::ALL {
             c.general.alt_tab_style = *s;
             assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        }
+    }
+    #[test]
+    fn the_scene_of_eclipse_is_kept_and_an_older_file_has_the_first() {
+        assert_eq!(Config::parse("[general]\nalt_tab = true").general.alt_tab_eclipse, EclipseScene::Aisle);
+        for s in EclipseScene::ALL {
+            let mut c = Config::default();
+            c.general.alt_tab_eclipse = *s;
+            assert_eq!(Config::parse(&toml::to_string(&c).unwrap()).general.alt_tab_eclipse, *s);
         }
     }
     #[test]
