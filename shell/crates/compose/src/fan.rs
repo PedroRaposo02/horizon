@@ -63,6 +63,31 @@ impl Side {
     }
 }
 
+/// The part of a fan that one of several displays shows. Lengths are the ones of the display the fan comes out of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    /// Pixels.
+    unit: f32,
+    /// From this display's left upper corner.
+    hub: (f32, f32),
+    /// To the furthest corner of all of them.
+    pub far: f32,
+    /// The directions there are on this display.
+    span: (f32, f32),
+}
+impl View {
+    /// This display is so large and lies there; the fan comes out of one that is `wide`.
+    pub fn new(side: Side, wide: f32, off: f32, unit: f32, (x, y, w, h): (f32, f32, f32, f32)) -> View {
+        let hub = side.hub((wide, 720.0), off);
+        let all = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)].map(|p| side.polar(p, (wide, 720.0), off));
+        let (lo, hi) = all.iter().fold((4.0f32, -4.0f32), |s, p| (s.0.min(p.0), s.1.max(p.0)));
+        let far = (all.iter().fold(0.0f32, |f, p| f.max(p.1)) + 60.0).max(1750.0);
+        // One that lies behind the hub, or has it, sees every direction.
+        let span = if hi - lo > 3.0 { (-4.0, 4.0) } else { (lo - 0.1, hi + 0.1) };
+        View { unit, hub: (hub.0 - x, hub.1 - y), far, span }
+    }
+}
+
 /// A picture on the graphics card.
 #[derive(Clone)]
 pub struct Pic {
@@ -93,6 +118,12 @@ impl Loader {
         let mut t = None;
         unsafe { self.0.CreateTexture2D(&desc, Some(&data), Some(&mut t))? };
         Ok(Pic { view: liquid::view(&self.0, &t.ok_or(E_FAIL)?)?, w: w as f32, h: h as f32 })
+    }
+    /// One that something else paints on, again and again, also from its own threads.
+    pub fn canvas(&self, w: u32, h: u32) -> Result<(Pic, ID3D11Texture2D)> {
+        let _ = unsafe { self.0.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true) };
+        let t = liquid::texture(&self.0, w, h, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE)?;
+        Ok((Pic { view: liquid::view(&self.0, &t)?, w: w as f32, h: h as f32 }, t))
     }
 }
 
@@ -194,6 +225,8 @@ struct Brush {
     scale: f32,
     side: Side,
     hub: f32,
+    /// Only with several displays.
+    view: Option<View>,
     icons: RefCell<Option<ID2D1Bitmap1>>,
     /// Where the signs were drawn, the small ones before what they lie on.
     places: RefCell<Vec<(Sign, Rect)>>,
@@ -243,6 +276,7 @@ impl Brush {
                 scale,
                 side,
                 hub,
+                view: None,
                 icons: Default::default(),
                 places: Default::default(),
             })
@@ -292,8 +326,12 @@ impl Brush {
             let hub = self.side.hub(size, self.hub);
             // From the side of a very wide screen it is further to the other end than anywhere else.
             let far = (hub.0.max(size.0 - hub.0).hypot(hub.1.max(size.1 - hub.1)) + 60.0).max(1750.0);
+            let View { unit, hub, far, span } = self.view.unwrap_or(View { unit, hub, far, span: (-4.0, 4.0) });
             // The one in the middle last: its lines lie over its neighbours.
             for (p, flood) in behind.iter().map(|p| (p, false)).chain(s.panes.iter().rev().map(|p| (p, s.flood.is_some()))) {
+                if p.to < span.0 && p.to != ends.1 || p.from > span.1 && p.from != ends.0 {
+                    continue;
+                }
                 let v = Params {
                     size: [self.w as f32, self.h as f32],
                     unit,
@@ -489,6 +527,22 @@ impl Stage {
     /// The size is in pixels. `show` is the visual that goes into the window.
     pub fn new(gfx: &Rc<Gfx>, monitor: isize, (w, h): (u32, u32), scale: f32, side: Side, hub: f32) -> Result<Stage> {
         let device = liquid::device_for(monitor).map(|d| d.0).or_else(|_| any_device(D3D_DRIVER_TYPE_HARDWARE)).or_else(|_| any_device(D3D_DRIVER_TYPE_WARP))?;
+        Stage::on(gfx, device, (w, h), scale, side, hub)
+    }
+    /// Another display that shows its part of the same fan, with the same pictures.
+    pub fn beside(&self, (w, h): (u32, u32), scale: f32, displays: u32) -> Result<Stage> {
+        let s = Stage::on(&self.gfx, self.brush.device.clone(), (w, h), scale, self.brush.side, self.brush.hub)?;
+        // The limit counts for the whole device: one picture for each display.
+        unsafe {
+            let d = s.brush.device.cast::<IDXGIDevice1>()?;
+            d.SetMaximumFrameLatency(displays)?;
+        }
+        Ok(s)
+    }
+    pub fn view(&mut self, v: View) {
+        self.brush.view = Some(v);
+    }
+    fn on(gfx: &Rc<Gfx>, device: ID3D11Device, (w, h): (u32, u32), scale: f32, side: Side, hub: f32) -> Result<Stage> {
         unsafe {
             let desc = DXGI_SWAP_CHAIN_DESC1 {
                 Width: w,
@@ -541,6 +595,13 @@ impl Stage {
             self.swap.Present(1, DXGI_PRESENT(0)).ok()
         }
     }
+    /// Draws right after another one has waited, for the same moment.
+    pub fn follow(&self, s: &Scene) -> Result<()> {
+        unsafe {
+            self.brush.draw(&self.swap.GetBuffer(0)?, s)?;
+            self.swap.Present(0, DXGI_PRESENT(0)).ok()
+        }
+    }
     /// One of its two places fades away in this time.
     pub fn fade(&self, v: &SpriteVisual, time: std::time::Duration) -> Result<()> {
         let a = self.gfx.compositor.CreateScalarKeyFrameAnimation()?;
@@ -557,8 +618,13 @@ pub(crate) fn any_device(kind: D3D_DRIVER_TYPE) -> Result<ID3D11Device> {
 
 /// One picture of it in memory, drawn on the processor: BGRA. The pictures are put there by `make`.
 pub fn offscreen<R>(gfx: &Rc<Gfx>, (w, h): (u32, u32), scale: f32, side: Side, hub: f32, make: impl FnOnce(&Loader, &dyn Fn(&Scene) -> Result<Vec<u8>>) -> Result<R>) -> Result<R> {
+    offscreen_view(gfx, (w, h), scale, side, hub, None, make)
+}
+/// The same for one of several displays.
+pub fn offscreen_view<R>(gfx: &Rc<Gfx>, (w, h): (u32, u32), scale: f32, side: Side, hub: f32, view: Option<View>, make: impl FnOnce(&Loader, &dyn Fn(&Scene) -> Result<Vec<u8>>) -> Result<R>) -> Result<R> {
     let d = any_device(D3D_DRIVER_TYPE_WARP)?;
-    let brush = Brush::new(gfx, &d, (w, h), scale, side, hub)?;
+    let mut brush = Brush::new(gfx, &d, (w, h), scale, side, hub)?;
+    brush.view = view;
     let to = liquid::texture(&d, w, h, D3D11_BIND_RENDER_TARGET)?;
     let shot = |s: &Scene| unsafe {
         brush.draw(&to, s)?;
@@ -637,6 +703,52 @@ mod tests {
                 })
                 .unwrap();
             }
+        }
+    }
+    /// The home display and one of the user's sizes beside, above and below it: what is pressed there is what is drawn
+    /// there, and nothing changes at home.
+    #[test]
+    fn it_goes_on_over_the_next_display() {
+        use smooth_core::desk::{parts, Screen};
+        let _queue = queue();
+        let gfx = Gfx::new().unwrap();
+        let f = open(1.5);
+        let cols: Vec<Color> = (0..16).map(|i| Color { r: (i % 4) as f32 / 3.0, g: (i / 4) as f32 / 3.0, b: 0.4, a: 1.0 }).collect();
+        let main = Screen { x: 0, y: 0, w: 640, h: 360, mm: Some((597.0, 336.0)) };
+        let small = |x, y| Screen { x, y, w: 640, h: 360, mm: Some((344.0, 194.0)) };
+        for (side, next) in [(Side::Bottom, small(-640, 0)), (Side::Bottom, small(640, 0)), (Side::Top, small(-640, 0)), (Side::Bottom, small(0, -360)), (Side::Top, small(0, 360)), (Side::Left, small(640, 0)), (Side::Right, small(-640, 0))] {
+            let all = parts(&[main, next], 0);
+            let wide = all[0].w;
+            let view = |i: usize| View::new(side, wide, HUB, all[i].unit, (all[i].x, all[i].y, all[i].w, all[i].h));
+            let far = view(0).far.max(view(1).far);
+            let mut got = vec![];
+            for v in [None, Some(View { far, ..view(0) }), Some(View { far, ..view(1) })] {
+                let shot = offscreen_view(&gfx, (640, 360), 1.0, side, HUB, v, |put, shot| {
+                    let pics: Vec<Pic> = cols.iter().map(|c| put.load(1, 1, &[c.b, c.g, c.r, 1.0].map(|v| (v * 255.0) as u8)).unwrap()).collect();
+                    let sight = |i: usize| Sight { small: Some(&pics[i]), full: Some(&pics[i]), sharp: 1.0, seen: 1.0 };
+                    shot(&Scene { there: 0.0, ..scene(&f, &cols, &sight, [""; 3]) })
+                });
+                got.push(shot.unwrap());
+            }
+            let most = got[0].iter().zip(&got[1]).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(most <= Some(1), "{side:?}: {most:?}");
+            let p = all[1];
+            let mut seen = 0;
+            for (x, y) in (0..360u32).step_by(9).flat_map(|y| (0..640u32).step_by(9).map(move |x| (x, y))) {
+                let (a, r) = side.polar((x as f32 / p.unit + p.x, y as f32 / p.unit + p.y), (wide, 720.0), HUB);
+                let Some(q) = f.panes().into_iter().find(|q| a > q.from && a < q.to) else { continue };
+                if (a - q.from).min(q.to - a).sin() * r < 40.0 {
+                    continue;
+                }
+                let c = cols[f.item(q.at).unwrap()];
+                let grey = c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
+                let want = [c.b, c.g, c.r].map(|v| (v + (grey - v) * (1.0 - q.light) * 0.55) * q.light * 255.0);
+                let px = &got[2][((y * 640 + x) * 4) as usize..][..4];
+                assert!(px[3] == 255 && (0..3).all(|i| (px[i] as f32 - want[i]).abs() < 14.0), "{side:?} {next:?} at {x},{y}: {px:?}, not {want:?}");
+                seen += 1;
+            }
+            assert!(seen > 300, "{side:?} {next:?}: {seen}");
+            assert!(got[2].chunks_exact(4).all(|p| p[3] == 255), "{side:?} {next:?}: no hole");
         }
     }
     /// The compositor wants one on its thread.
@@ -881,6 +993,86 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+        }
+    }
+
+    /// Pedro's two displays side by side as they stand on the desk, a point for a millimetre and a half: `FAN_PICS` and
+    /// `FAN_OUT` as above.
+    #[test]
+    #[ignore]
+    fn desk() {
+        use smooth_core::desk::{parts, Screen};
+        let (pics, out) = (std::env::var("FAN_PICS").unwrap(), std::env::var("FAN_OUT").unwrap());
+        let _queue = queue();
+        let gfx = Gfx::new().unwrap();
+        let main = Screen { x: 0, y: 0, w: 1920, h: 1080, mm: Some((597.0, 336.0)) };
+        let left = Screen { x: -1920, y: 0, w: 1920, h: 1080, mm: Some((344.0, 194.0)) };
+        let mut fold = open(1.5);
+        fold.fold();
+        after(&mut fold, 0.15);
+        let mut half = open(1.5);
+        half.pos = 0.5;
+        let moments = [("open30", open(0.3)), ("open45", open(0.45)), ("still", open(1.5)), ("half", half), ("flood35", flood(0.35)), ("end", flood(0.9)), ("fold15", fold)];
+        for (name, side, home) in [("bottom", Side::Bottom, 0), ("left", Side::Left, 1), ("top", Side::Top, 0)] {
+            let all = parts(&[main, left], home);
+            let views = all.iter().map(|p| View::new(side, all[home].w, HUB, p.unit, (p.x, p.y, p.w, p.h))).collect::<Vec<_>>();
+            let far = views[0].far.max(views[1].far);
+            for (i, v) in views.into_iter().enumerate() {
+                offscreen_view(&gfx, (1920, 1080), if i == 0 { 1.0 } else { 1.25 }, side, HUB, Some(View { far, ..v }), |put, shot| {
+                    let read = |i: usize| std::fs::read(format!("{pics}/1920-{i}.bgra")).unwrap();
+                    let cols: Vec<Color> = (0..16).map(|i| mean(&read(i))).collect();
+                    let full: Vec<Pic> = (0..16).map(|i| put.load(1920, 1080, &read(i)).unwrap()).collect();
+                    let sight = |i: usize| Sight { small: Some(&full[i]), full: Some(&full[i]), sharp: 1.0, seen: 1.0 };
+                    for (moment, f) in &moments {
+                        let mut s = Scene { hint: "Search in Wallhaven", signs: ["Turn", ""], ..scene(f, &cols, &sight, ["", "Noche violeta", "Enter"]) };
+                        if i != home {
+                            s.there = 0.0;
+                        }
+                        std::fs::write(format!("{out}/{name}-{moment}-{i}.bgra"), shot(&s)?).unwrap();
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            }
+        }
+    }
+
+    /// What the second display adds, on the graphics card and without a window: `FAN_PICS` as above.
+    #[test]
+    #[ignore]
+    fn cost_of_two() {
+        use smooth_core::desk::{parts, Screen};
+        let pics = std::env::var("FAN_PICS").unwrap();
+        let _queue = queue();
+        let gfx = Gfx::new().unwrap();
+        let d = any_device(D3D_DRIVER_TYPE_HARDWARE).unwrap();
+        let put = Loader(d.clone());
+        let all: Vec<Pic> = (0..16).map(|i| put.load(1920, 1080, &std::fs::read(format!("{pics}/1920-{i}.bgra")).unwrap()).unwrap()).collect();
+        let main = Screen { x: 0, y: 0, w: 1920, h: 1080, mm: Some((597.0, 336.0)) };
+        let desk = parts(&[main, Screen { x: -1920, mm: Some((344.0, 194.0)), ..main }], 0);
+        let to = liquid::texture(&d, 1920, 1080, D3D11_BIND_RENDER_TARGET).unwrap();
+        let f = open(1.5);
+        for (name, p) in [("home", desk[0]), ("beside", desk[1])] {
+            let mut brush = Brush::new(&gfx, &d, (1920, 1080), 1.0, Side::Bottom, HUB).unwrap();
+            brush.view = Some(View::new(Side::Bottom, desk[0].w, HUB, p.unit, (p.x, p.y, p.w, p.h)));
+            let mut s = scene(&f, &[Color::WHITE; 16], &|i| Sight { small: Some(&all[i]), full: Some(&all[i]), sharp: 1.0, seen: 1.0 }, ["", "Noche violeta", "Enter"]);
+            if name == "beside" {
+                s.there = 0.0;
+            }
+            let run = |n: u32| unsafe {
+                let mut q = None;
+                d.CreateQuery(&D3D11_QUERY_DESC { Query: D3D11_QUERY_EVENT, MiscFlags: 0 }, Some(&mut q)).unwrap();
+                let (q, t) = (q.unwrap(), std::time::Instant::now());
+                (0..n).for_each(|_| brush.draw(&to, &s).unwrap());
+                brush.ctx.End(&q);
+                let mut done = BOOL(0);
+                while !done.as_bool() {
+                    brush.ctx.GetData(&q, Some(&mut done as *mut _ as _), 4, 0).unwrap();
+                }
+                t.elapsed().as_secs_f64() * 1000.0 / n as f64
+            };
+            run(20);
+            println!("{name}: {:.2} ms a picture", run(100));
         }
     }
 }

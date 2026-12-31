@@ -1096,3 +1096,5 @@ How strongly the glass bends what is behind it = À quel point le verre déforme
 Volume of each app = Volume de chaque application
 Based on Vitral {} = Basé sur Vitral {}
 One last question = Une dernière question
+Over all displays = Sur tous les écrans
+The fan of wallpapers goes on over the display beside it, except where a game or a film fills the screen = L’éventail des fonds d’écran continue sur l’écran voisin, sauf là où un jeu ou un film occupe tout l’écran
