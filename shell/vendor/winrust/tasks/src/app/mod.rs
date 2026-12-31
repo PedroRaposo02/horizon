@@ -228,6 +228,7 @@ pub struct App {
     pub ui: RefCell<Ui>,
     pub fonts: Fonts,
     pub art: RefCell<crate::draw::art::Art>,
+    pub motion: RefCell<crate::draw::strip::Motion>,
     pub scale: f64,
     pub edit_brush: Cell<isize>,
     pub search_rect: Cell<R>,

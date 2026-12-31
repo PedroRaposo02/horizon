@@ -183,6 +183,7 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
         ui: RefCell::new(ui),
         fonts,
         art: RefCell::default(),
+        motion: RefCell::default(),
         scale,
         edit_brush: Cell::new(0),
         search_rect: Cell::new(R::new(0, 0, 0, 0)),

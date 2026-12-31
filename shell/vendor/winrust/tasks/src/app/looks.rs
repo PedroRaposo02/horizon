@@ -82,7 +82,9 @@ impl App {
             return paint(None);
         }
         let now = looks(&self.ui.borrow(), &self.data.borrow(), self.scale);
-        paint(now.and_then(|n| changed(&self.painted.borrow(), &n)));
+        // what is around the graphs does not change with a reading
+        let body = self.ui.borrow().lay.as_ref().filter(|_| self.ui.borrow().page == Page::Performance).map(|l| vec![R { r: l.client.r, ..l.body }]);
+        paint(body.or_else(|| now.and_then(|n| changed(&self.painted.borrow(), &n))));
     }
 
     /// Keeps what has just been painted. A part that was not reached keeps what it showed before.

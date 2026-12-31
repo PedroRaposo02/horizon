@@ -4,6 +4,8 @@ use super::{art::{Places, add, cloud, mix}, strip::Readings};
 use crate::ui::{light::{Light, P}, *};
 
 const MOON: f32 = 38.0;
+/// The room of the names and numbers.
+const FIGURES: f32 = 156.0;
 
 fn moon(r: R, s: f32) -> P {
     (r.r as f32 - (r.w() as f32 * 0.13).clamp(70.0 * s, 150.0 * s), (r.t + r.b) as f32 / 2.0 - 2.0 * s)
@@ -86,7 +88,7 @@ pub fn lattice(g: &G, at: &Places) {
         }
         // the shelves, seen from the front: closer to each other the farther they are
         let (r, m) = (at.strip, moon(at.strip, s));
-        let (l0, h) = (r.l as f32, r.h() as f32 / 2.0);
+        let (l0, h) = (r.l as f32 + FIGURES * s, r.h() as f32 / 2.0 - 4.0 * s);
         for i in -5i32..=5 {
             let y = m.1 + h * i as f32 / 5.0;
             l.beam((l0, y), (m.0, m.1 + (y - m.1) * 0.30), warm(&th), (0.10, 0.34), s);
@@ -101,31 +103,32 @@ pub fn lattice(g: &G, at: &Places) {
     });
 }
 
-pub fn strip(g: &G, r: R, m: &Readings) {
+pub fn strip(g: &G, r: R, m: &Readings, slide: f32) {
     let (th, s) = (g.th, g.s as f32);
     let c = moon(r, s);
-    let from = r.l as f32 + 166.0 * s;
+    let from = r.l as f32 + FIGURES * s;
     let to = c.0 - (MOON + 1.0) * s;
     let row = r.h() as f32 / 5.0;
     let busy = m.of[0].load.max(m.of[4].load);
     g.light(|l| {
         for (i, v) in m.of.iter().enumerate() {
-            let y0 = r.t as f32 + row * (i as f32 + 0.62);
+            let y0 = r.t as f32 + row * (i as f32 + 0.80);
             let n = v.past.len();
             if n < 2 {
                 continue;
             }
             // from its shelf at the left into the light at the right
             let p: Vec<P> = v.past.iter().enumerate().map(|(k, load)| {
-                let t = 1.0 - (n - 1 - k) as f32 / (CAP - 1) as f32;
+                let t = (1.0 - (n as f32 - 1.0 - k as f32 - slide) / (CAP - 1) as f32).min(1.0);
                 let pull = t * t * (3.0 - 2.0 * t);
-                (from + (to - from) * t, y0 + (c.1 - y0) * pull * 0.8 - load * row * 1.5 * (1.0 - 0.45 * pull))
+                (from + (to - from) * t, y0 + (c.1 - y0) * pull * 0.8 - load * row * 1.15 * (1.0 - 0.3 * pull))
             }).collect();
             for k in (1..4).rev() {
                 let (dx, dy) = (-7.0 * k as f32 * s, 3.2 * k as f32 * s);
-                l.lines(&p.iter().map(|p| (p.0 + dx, p.1 + dy)).collect::<Vec<_>>(), v.colour, 0.26 - 0.06 * k as f32, s);
+                let echo: Vec<P> = p[n / 6..].iter().map(|p| (p.0 + dx, p.1 + dy)).collect();
+                l.lines(&echo, v.colour, 0.26 - 0.06 * k as f32, s);
             }
-            l.strand(&p, v.colour, 0.55 + 0.45 * v.load.sqrt(), 1.6 * s);
+            l.dawning(&p, v.colour, 0.55 + 0.45 * v.load.sqrt(), 1.6 * s);
             l.glow(p[n - 1], (5.0 + 11.0 * v.load) * s, warm(&th), 0.4 + 0.6 * v.load);
         }
         // the busier the PC, the brighter it burns
@@ -155,12 +158,12 @@ pub fn field(g: &G, r: R) {
         }
         for i in 0..=8 {
             let y = t + (b - t) * i as f32 / 8.0;
-            l.beam((l0, y), (m.0, m.1 + (y - m.1) * 0.12), c, (0.05, 0.15), s);
+            l.beam((l0, y), m, c, (0.17, 0.0), s);
         }
         for i in 0..9 {
             let k = 0.72f32.powi(i);
-            let (x, up, down) = (m.0 - (m.0 - l0) * k, (m.1 - t) * (0.12 + 0.88 * k), (b - m.1) * (0.12 + 0.88 * k));
-            l.lines(&[(x, m.1 - up), (x, m.1 + down)], c, 0.09, s);
+            let (x, up, down) = (m.0 - (m.0 - l0) * k, (m.1 - t) * k, (b - m.1) * k);
+            l.lines(&[(x, m.1 - up), (x, m.1 + down)], c, 0.10 * (1.0 - i as f32 / 9.0), s);
         }
         l.glow(m, (b - t) * 0.5, th.accent, 0.12);
     });
@@ -187,10 +190,11 @@ pub fn line(g: &G, r: R, p: &[P], c: Rgb, big: bool) {
         }
         l.strand(p, c, 1.0, 2.0 * s);
         let n = p[p.len() - 1];
-        let n = (n.0 - 8.0 * s, n.1);
-        l.glow(n, 26.0 * s, g.th.accent, 0.8);
-        l.disc(n, 7.0 * s, warm(&g.th), 1.0);
-        l.disc(n, 5.6 * s, Rgb(0, 0, 0), 1.0);
+        let k = (r.h() as f32 / s / 200.0).clamp(0.65, 1.0) * s;
+        let n = (n.0 - 8.0 * k, n.1.clamp(r.t as f32 + 9.0 * k, r.b as f32 - 9.0 * k));
+        l.glow(n, 26.0 * k, g.th.accent, 0.8);
+        l.disc(n, 7.0 * k, warm(&g.th), 1.0);
+        l.disc(n, 5.6 * k, Rgb(0, 0, 0), 1.0);
     });
 }
 

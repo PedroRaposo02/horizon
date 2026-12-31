@@ -127,7 +127,12 @@ pub fn strip(g: &G, r: R, m: &Readings) {
             let from = half * 0.5;
             l.lines(&way(c, rad, 0.0, half * 2.0), v.colour, 0.20, s);
             let lit = way(c, rad, from, from + to.max(0.03));
-            l.strand(&lit, v.colour, 1.0, 2.0 * s);
+            // a trail: fainter the longer ago
+            let n = lit.len();
+            for k in 0..6 {
+                let part = &lit[(n - 1) * k / 6..=(n - 1) * (k + 1) / 6];
+                l.strand(part, v.colour, 0.12 + 0.88 * (k as f32 / 5.0).powi(2), (1.2 + 0.18 * k as f32) * s);
+            }
             let (x, y) = lit[lit.len() - 1];
             l.glow((x, y), 11.0 * s, v.colour, 0.6);
             l.disc((x, y), 3.8 * s, v.colour.lerp(Rgb(255, 255, 255), 0.45), 1.0);
@@ -154,8 +159,9 @@ pub fn strip(g: &G, r: R, m: &Readings) {
     // the busiest one has its name with it
     if let Some(b) = m.bodies.first().filter(|b| b.load >= 0.05) {
         let (x, y) = body(c, b, s);
-        let (w, x, y) = (g.text_w(&b.name, Font::Small), x as i32 + g.px(10.0), y as i32);
-        if x + w < r.r {
+        let (w, y) = (g.text_w(&b.name, Font::Small), y as i32);
+        let x = if x as i32 + g.px(12.0) + w < r.r { x as i32 + g.px(12.0) } else { x as i32 - g.px(12.0) - w };
+        if x > r.l {
             g.text(R::new(x, y - g.px(10.0), x + w + 2, y + g.px(10.0)), &b.name, Font::Small, th.dim);
         }
     }
@@ -189,7 +195,7 @@ pub fn line(g: &G, r: R, p: &[P], c: Rgb, big: bool) {
         if big { l.strand(p, c, 1.0, 2.0 * s) } else { l.lines(p, c, 1.0, 1.5 * s) }
         if big {
             let n = p[p.len() - 1];
-            let n = (n.0 - 7.0 * s, n.1);
+            let n = (n.0 - 7.0 * s, n.1.clamp(r.t as f32 + 8.0 * s, r.b as f32 - 8.0 * s));
             l.glow(n, 20.0 * s, c, 0.75);
             l.arc(n, 8.0 * s, 0.0, 360.0, c, 0.6, s);
             l.disc(n, 4.0 * s, c.lerp(Rgb(255, 255, 255), 0.6), 1.0);

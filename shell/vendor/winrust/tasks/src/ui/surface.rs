@@ -63,7 +63,6 @@ impl G<'_> {
                 p.fade(&[(l, r.t as f32), (rr, r.t as f32), (rr, b), (l, b)], th.accent, (r.t as f32, 0.0), (b, 0.2));
                 p.beam((l, b), (mid, b), warm, (0.15, 1.0), w);
                 p.beam((mid, b), (rr, b), warm, (1.0, 0.0), w);
-                p.glow((mid, b), self.f(16.0), warm, 0.3);
             }),
         }
     }

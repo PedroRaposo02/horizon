@@ -166,7 +166,7 @@ fn idle(app: &App, c: &Canvas, all: R, secs: u32) {
 }
 
 /// A PC that nobody has.
-fn made_up(d: &mut Data, heavy: bool) {
+pub fn made_up(d: &mut Data, heavy: bool) {
     let wave = |a: f32, b: f32, s: f32| -> VecDeque<f32> {
         (0..CAP).map(|i| {
             let x = i as f32;

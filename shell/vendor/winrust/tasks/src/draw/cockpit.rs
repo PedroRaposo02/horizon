@@ -19,8 +19,9 @@ fn cells(r: R, s: f32) -> Vec<(R, P, f32)> {
     (0..5).map(|i| {
         let l = r.l as f32 + i as f32 * (w + gap);
         let cell = R::new(l.round() as i32, r.t, (l + w).round() as i32, r.t + h as i32);
-        let rad = (h / 2.0 - 8.0 * s).min(w / 2.0 - 6.0 * s);
-        let x = if w > rad * 2.0 + 52.0 * s { l + rad + 9.0 * s } else { l + w / 2.0 };
+        let side = if w > 152.0 * s { 81.0 * s } else { 12.0 * s };
+        let rad = (h / 2.0 - 8.0 * s).min((w - side) / 2.0);
+        let x = if w > rad * 2.0 + 60.0 * s { l + rad + 9.0 * s } else { l + w / 2.0 };
         (cell, (x, r.t as f32 + h / 2.0 + 3.0 * s), rad)
     }).collect()
 }
@@ -111,7 +112,7 @@ pub fn fittings(g: &G, at: &Places) {
         }
     });
     if at.strip.h() > 0 {
-        for (_, c, r) in cells(at.strip, s).into_iter().filter(|c| c.2 > 40.0 * s) {
+        for (_, c, r) in cells(at.strip, s).into_iter().filter(|c| c.2 > 36.0 * s) {
             for (i, t) in ["0", "", "50", "", "100"].into_iter().enumerate() {
                 let p = round(c, r - 20.0 * s, FROM + SWEEP * i as f32 / 4.0);
                 let (x, y) = (p.0 as i32, p.1 as i32);
@@ -137,7 +138,7 @@ pub fn strip(g: &G, r: R, m: &Readings) {
             l.disc(c, 6.0 * s, th.card.lerp(th.text, 0.25), 1.0);
             l.arc(c, 5.5 * s, 180.0, 180.0, th.text, 0.5, s);
         });
-        let wide = cell.r as f32 - (c.0 + rad) > 40.0 * s;
+        let wide = cell.r as f32 - (c.0 + rad) > 50.0 * s;
         let name = v.name.to_uppercase();
         if !wide {
             let y = c.1 as i32 + g.px(17.0);

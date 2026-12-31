@@ -81,6 +81,27 @@ impl Light {
             gp::GdipDrawLines(self.g, pen, v.as_ptr(), v.len() as i32);
         });
     }
+    /// A line that comes out of nothing at its left end.
+    pub fn dawning(&self, p: &[P], c: Rgb, a: f32, w: f32) {
+        if p.len() < 2 {
+            return;
+        }
+        let v = pts(p);
+        let (x0, x1) = (p[0].0, p[p.len() - 1].0.max(p[0].0 + 1.0));
+        unsafe {
+            for (a, w) in [(a * 0.10, w * 5.5), (a * 0.22, w * 2.8), (a, w)] {
+                let (mut br, mut pen) = (null_mut(), null_mut());
+                let (p1, p2) = (gp::PointF { X: x0 - 1.0, Y: 0.0 }, gp::PointF { X: x1 + 1.0, Y: 0.0 });
+                gp::GdipCreateLineBrush(&p1, &p2, argb(c, 0.0), argb(c, a), gp::WrapModeTileFlipXY, &mut br);
+                gp::GdipSetLineBlend(br, [0.0f32, 0.75, 1.0].as_ptr(), [0.0f32, 0.3, 1.0].as_ptr(), 3);
+                gp::GdipCreatePen2(br as _, w, gp::UnitPixel, &mut pen);
+                gp::GdipSetPenLineJoin(pen, gp::LineJoinRound);
+                gp::GdipDrawLines(self.g, pen, v.as_ptr(), v.len() as i32);
+                gp::GdipDeletePen(pen);
+                gp::GdipDeleteBrush(br as _);
+            }
+        }
+    }
     /// A line that glows.
     pub fn strand(&self, p: &[P], c: Rgb, a: f32, w: f32) {
         self.lines(p, c, a * 0.10, w * 5.5);

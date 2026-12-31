@@ -78,6 +78,44 @@ impl Drop for Art {
     }
 }
 
+thread_local! {
+    static GROUNDS: std::cell::RefCell<(Option<Theme>, Vec<((i32, i32, bool), HDC, HBITMAP)>)> = const { std::cell::RefCell::new((None, vec![])) };
+}
+
+/// The ground of a graph: `draw` makes it once for each size, then it is copied.
+pub fn ground(g: &G, r: R, percent: bool, draw: impl FnOnce(&G, R)) {
+    let (w, h) = (r.w(), r.h());
+    if w <= 0 || h <= 0 {
+        return;
+    }
+    GROUNDS.with_borrow_mut(|(th, all)| {
+        // a window that changes its size would leave one behind for every size
+        if *th != Some(g.th) || all.len() > 8 {
+            for (_, dc, bmp) in all.drain(..) {
+                unsafe {
+                    DeleteDC(dc);
+                    DeleteObject(bmp as _);
+                }
+            }
+            *th = Some(g.th);
+        }
+        let i = all.iter().position(|a| a.0 == (w, h, percent)).unwrap_or_else(|| {
+            let (dc, bmp) = unsafe {
+                let (dc, bmp) = (CreateCompatibleDC(g.dc), CreateCompatibleBitmap(g.dc, w, h));
+                SelectObject(dc, bmp as _);
+                (dc, bmp)
+            };
+            let on = G { dc, seen: null_mut(), s: g.s, th: g.th, fonts: g.fonts };
+            let at = R::new(0, 0, w, h);
+            on.fill(at, g.th.card);
+            draw(&on, at);
+            all.push(((w, h, percent), dc, bmp));
+            all.len() - 1
+        });
+        unsafe { BitBlt(g.dc, r.l, r.t, w, h, all[i].1, 0, 0, SRCCOPY) };
+    });
+}
+
 fn draw(g: &G, at: Places) -> Option<(HDC, HBITMAP)> {
     let (w, h) = at.size;
     let (th, s) = (g.th, g.s as f32);

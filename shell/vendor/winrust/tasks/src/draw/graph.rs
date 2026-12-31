@@ -80,10 +80,11 @@ impl GraphBuffers {
             self.polygon(i, r, series[i].0, ymax);
         }
         let radius = g.px(if grid { 10.0 } else { 7.0 }).min(r.h() / 4);
-        g.round(r, radius, th.panel);
-        g.with_round_clip(r, if th.skin == Skin::Cockpit { 0 } else { radius }, || {
-            if grid {
-                match th.skin {
+        let round = if th.skin == Skin::Cockpit { 0 } else { radius };
+        if grid {
+            super::art::ground(g, r, ymax == 100.0, |g, r| {
+                g.round(r, radius, th.panel);
+                g.with_round_clip(r, round, || match th.skin {
                     Skin::Orbit => {
                         for i in 1..4 {
                             g.hline(r.l, r.r, r.t + r.h() * i / 4, th.panel.lerp(th.border, 0.5));
@@ -92,8 +93,12 @@ impl GraphBuffers {
                     }
                     Skin::Cockpit => super::cockpit::field(g, r, ymax == 100.0),
                     Skin::Eclipse => super::eclipse::field(g, r),
-                }
-            }
+                });
+            });
+        } else {
+            g.round(r, radius, th.panel);
+        }
+        g.with_round_clip(r, round, || {
             if let Some((data, color)) = shade.filter(|(d, _)| d.len() >= 2) {
                 g.polygon(self.polygon(series.len(), r, data, ymax), th.panel.lerp(color, 0.5));
             }
