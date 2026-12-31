@@ -4,7 +4,7 @@ use super::*;
 use smooth_compose::liquid::body::{skin, Body, Piece, Table};
 use smooth_core::config::Skin;
 
-const SIZE: (f32, f32) = (1280.0, 800.0);
+const SIZE: (f32, f32) = (1280.0, 900.0);
 
 struct Scene {
     pieces: Vec<Piece>,
@@ -51,6 +51,7 @@ pub fn sample(args: &[String]) -> Result<()> {
     let mut table = Table::on_processor(px, scale)?;
     let names = ["NOW", "A   SLAB", "B   DROP", "C   CAST"];
     for (name, back) in [("dark", &dark), ("bright", &bright)] {
+        println!("over {name}");
         let mut cells = vec![];
         for (b, n) in Body::ALL.into_iter().zip(names) {
             cells.push((n.to_string(), shot(&mut table, &orbit, back, b, px)?));
@@ -95,7 +96,7 @@ fn scene(gfx: &Rc<Gfx>, look: Skin, accent: Color, (w, h): (u32, u32), scale: f3
     let islands = layout::islands(&bar, sh, &mut ctx, None);
     let mut all: Vec<(usize, What, Rect)> = islands.into_iter().filter(|i| i.0 != Island::Apps).map(|(i, r)| (0, What::Island(i), r)).collect();
     let mut states = vec![bar];
-    for (name, right) in [("home", false), ("quick-sound", true), ("tray", true)] {
+    for (name, right) in [("home", false), ("only-sound", true), ("tray", true)] {
         let (st, list) = made(name);
         let what = list[0].clone();
         let (pw, ph) = views::size(&st, sh, ctx, &what);
@@ -135,7 +136,7 @@ fn shot(table: &mut Table, s: &Scene, back: &[u8], body: Body, (w, h): (u32, u32
     table.lay(back);
     let glass = table.shot(&s.pieces, theme(&s.pal))?;
     let mut out: Vec<f32> = back.iter().map(|b| *b as f32 / 255.0).collect();
-    let mut over = |x: i32, y: i32, c: [f32; 3], a: f32| {
+    let over = |out: &mut Vec<f32>, x: i32, y: i32, c: [f32; 3], a: f32| {
         if x >= 0 && y >= 0 && x < w as i32 && y < h as i32 {
             let i = (y as u32 * w + x as u32) as usize * 4;
             (0..3).for_each(|k| out[i + k] = c[k] + out[i + k] * (1.0 - a));
@@ -158,7 +159,7 @@ fn shot(table: &mut Table, s: &Scene, back: &[u8], body: Body, (w, h): (u32, u32
         for y in y0..y1 {
             for x in x0..x1 {
                 let i = (part(y - y0, y1 - y0) * n as usize + part(x - x0, x1 - x0)) * 4;
-                over(x, y, [0, 1, 2].map(|k| px[i + k] as f32 / 255.0), px[i + 3] as f32 / 255.0);
+                over(&mut out, x, y, [0, 1, 2].map(|k| px[i + k] as f32 / 255.0), px[i + 3] as f32 / 255.0);
             }
         }
         let (hx, hy) = (r.w / 2.0, r.h / 2.0);
@@ -171,21 +172,32 @@ fn shot(table: &mut Table, s: &Scene, back: &[u8], body: Body, (w, h): (u32, u32
                     continue;
                 }
                 let i = (y as u32 * w + x as u32) as usize * 4;
-                over(x, y, [0, 1, 2].map(|k| glass[i + k] as f32 / 255.0 * a), a);
+                over(&mut out, x, y, [0, 1, 2].map(|k| glass[i + k] as f32 / 255.0 * a), a);
                 if body == Body::Now {
-                    over(x, y, [cover.b, cover.g, cover.r].map(|v| v * cover.a * a), cover.a * a);
+                    over(&mut out, x, y, [cover.b, cover.g, cover.r].map(|v| v * cover.a * a), cover.a * a);
                 }
                 if let Some((top, low)) = rim {
                     let c = top.mix(low, (y as f32 - r.y) / r.h);
                     let a = (1.0 - (d + 0.5).abs()).clamp(0.0, 1.0) * c.a;
-                    over(x, y, [c.b, c.g, c.r].map(|v| v * a), a);
+                    over(&mut out, x, y, [c.b, c.g, c.r].map(|v| v * a), a);
                 }
             }
         }
     }
+    // How well letters can be read on it: against the brightest there is, and how restless it is behind a line of them.
+    let ink = s.pal.text;
+    for ((r, ..), name) in s.pieces.iter().rev().zip(["tray", "sound", "home"]) {
+        let at = |x: usize, y: usize| { let i = (y * w as usize + x) * 4; Color { r: out[i + 2], g: out[i + 1], b: out[i], a: 1.0 } };
+        let r = r.inset(18.0, 18.0);
+        let mut all: Vec<f32> = (r.y as usize..r.bottom() as usize).flat_map(|y| (r.x as usize..r.right() as usize).map(move |x| (x, y))).map(|(x, y)| at(x, y).luminance()).collect();
+        let step: f32 = (r.y as usize..r.bottom() as usize).flat_map(|y| (r.x as usize..r.right() as usize - 4).map(move |x| (x, y))).map(|(x, y)| (at(x, y).g - at(x + 4, y).g).abs()).sum::<f32>() / all.len() as f32;
+        all.sort_by(f32::total_cmp);
+        let bright = all[all.len() * 99 / 100];
+        println!("{body:?} {name}: contrast {:.1}, restless {:.2}%", (ink.luminance() + 0.05) / (bright + 0.05), step * 100.0);
+    }
     for (i, p) in s.content.chunks_exact(4).enumerate() {
         if p[3] > 0 {
-            over((i as u32 % w) as i32, (i as u32 / w) as i32, [0, 1, 2].map(|k| p[k] as f32 / 255.0), p[3] as f32 / 255.0);
+            over(&mut out, (i as u32 % w) as i32, (i as u32 / w) as i32, [0, 1, 2].map(|k| p[k] as f32 / 255.0), p[3] as f32 / 255.0);
         }
     }
     Ok(out.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2], 1.0]).map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8).collect())

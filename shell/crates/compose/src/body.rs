@@ -16,9 +16,9 @@ impl Body {
     fn made(self, d: &ID3D11Device) -> Result<Option<(ID3D11PixelShader, f32)>> {
         let (entry, blur) = match self {
             Body::Now => return Ok(None),
-            Body::Slab => (s!("ps_slab"), 0.8),
-            Body::Drop => (s!("ps_drop"), 0.8),
-            Body::Cast => (s!("ps_cast"), 0.8),
+            Body::Slab => (s!("ps_slab"), 1.0),
+            Body::Drop => (s!("ps_drop"), 1.3),
+            Body::Cast => (s!("ps_cast"), 1.0),
         };
         // `GLASS_HLSL`: a file instead, to see a change of it without building.
         let own = std::env::var("GLASS_HLSL").ok().and_then(|f| std::fs::read_to_string(f).ok());
