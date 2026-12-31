@@ -219,10 +219,7 @@ fn volume(ui: &mut Ui, mut a: Rect, k: f32) {
     }
     ui.center(&format!("{} %", (v * 100.0).round()), much, 12.5 * k, 600, c.text);
     let bar = a.inset(10.0 * k, 0.0);
-    let x = bar.x + bar.w * v;
-    ui.p.fill(bar.center(bar.w, 8.0 * k), 4.0 * k, c.text.alpha(0.20));
-    ui.p.fill(rect(bar.x, bar.cy() - 4.0 * k, x - bar.x, 8.0 * k), 4.0 * k, c.accent);
-    ui.p.circle(x, bar.cy(), 8.0 * k, c.text);
+    super::look::thin(ui, bar, v);
     slider(ui, bar, v, tr("Volume"), Slide::Volume);
 }
 
@@ -298,10 +295,7 @@ fn classic(ui: &mut Ui) {
     volume.cut_right(4.0 * k);
     let bar = volume.inset(6.0 * k, 0.0);
     let v = if st.sound.muted { 0.0 } else { st.sound.volume.clamp(0.0, 1.0) };
-    let x = bar.x + bar.w * v;
-    ui.p.fill(rect(bar.x, bar.cy() - 4.0 * k, bar.w, 8.0 * k), 4.0 * k, c.text.alpha(0.16));
-    ui.p.fill(rect(bar.x, bar.cy() - 4.0 * k, (x - bar.x).max(0.0), 8.0 * k), 4.0 * k, c.accent);
-    ui.p.fill(rect(x - 2.5 * k, bar.cy() - 10.0 * k, 5.0 * k, 20.0 * k), 2.5 * k, c.accent);
+    super::look::thin(ui, bar, v);
     slider(ui, bar, v, tr("Volume"), Slide::Volume);
 }
 

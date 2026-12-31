@@ -325,7 +325,12 @@ impl<'a, 'p> Ui<'a, 'p> {
             Kind::Quiet => (Color::BLACK.alpha(0.0), self.c.dim),
         };
         let q = (r.h / 2.0).min(14.0);
-        self.p.fill(r, q, bg);
+        let fg = if matches!(kind, Kind::Primary) {
+            crate::views::look::primary(self, r, q)
+        } else {
+            self.p.fill(r, q, bg);
+            fg
+        };
         match glyph {
             Some(gl) if label.is_empty() => self.p.icon(gl, r, 14.0, fg),
             Some(gl) => {
@@ -346,19 +351,13 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     fn draw_toggle(&self, r: Rect, pad: f32, on: bool) {
         let t = rect(r.right() - pad - 42.0, r.cy() - 12.0, 42.0, 24.0);
-        self.p.fill(t, 12.0, if on { self.c.accent } else { self.c.track });
-        let x = if on { t.right() - 12.0 } else { t.x + 12.0 };
-        self.p.circle(x, t.cy(), 8.5, if on { self.c.on_accent } else { self.c.dim });
+        crate::views::look::switch(self, t, on);
     }
     /// A thick slider with an icon inside.
     pub fn slider(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {
         let v = value.clamp(0.0, 1.0);
         let q = r.h / 2.0;
-        if !crate::views::look::slider(self, r, v, if glyph.is_some() { r.h } else { 0.0 }) {
-            self.p.fill(r, q, self.c.track);
-            let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
-            self.p.fill(fill, q, self.c.accent);
-        }
+        crate::views::look::slider(self, r, v, if glyph.is_some() { r.h } else { 0.0 });
         if let Some(gl) = glyph {
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
         }
@@ -382,7 +381,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         }
         for ((label, on, act), cell) in items.iter().zip(cells) {
             if *on {
-                self.p.fill(cell, 9.5, self.c.raised);
+                crate::views::look::chosen(self, cell);
             }
             self.center(label, cell.inset(4.0, 0.0), 12.5, if *on { 600 } else { 400 }, if *on { self.c.text } else { self.c.dim });
             let s = self.spot(cell, label, 9.5, act.clone());
@@ -499,10 +498,8 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             p.fill(t, 12.0, c.card);
             letter(p, c, n, t.center(28.0, 28.0));
         }
-        // Three panes of glass that open like the fan of the wallpapers.
         Drawn::Mark => {
-            p.fill(t, 20.0, c.card);
-            p.panes((t.cx(), t.cy() + 11.0), 23.0, c.accent);
+            crate::views::look::mark(p, c, t);
         }
     }
 }
