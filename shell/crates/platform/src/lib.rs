@@ -26,6 +26,7 @@ pub mod sqlite;
 pub mod stats;
 pub mod taskbar;
 pub mod theme;
+pub mod tiles;
 pub mod tray;
 pub mod util;
 pub mod viewer;
