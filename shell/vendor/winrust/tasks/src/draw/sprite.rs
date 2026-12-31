@@ -54,12 +54,30 @@ impl Sprite {
             if self.whole {
                 row.copy_from_slice(&self.px[from..from + row.len()]);
             } else {
-                for (under, over) in row.iter_mut().zip(&self.px[from..]) {
-                    *under = lay(*under, *over);
-                }
+                lay_all(row, &self.px[from..from + row.len()]);
             }
         });
     }
+}
+
+fn lay_all(under: &mut [u32], over: &[u32]) {
+    use std::arch::x86_64::*;
+    let ((four, rest), (four_over, rest_over)) = (under.as_chunks_mut::<4>(), over.as_chunks::<4>());
+    // every x86-64 processor has these instructions
+    unsafe {
+        let (zero, most, half) = (_mm_setzero_si128(), _mm_set1_epi16(255), _mm_set1_epi16(128));
+        for (u, o) in four.iter_mut().zip(four_over) {
+            let (v, o) = (_mm_loadu_si128(u.as_ptr().cast()), _mm_loadu_si128(o.as_ptr().cast()));
+            let two = |v, o| {
+                let hidden = _mm_shufflehi_epi16::<0xff>(_mm_shufflelo_epi16::<0xff>(o));
+                let m = _mm_add_epi16(_mm_mullo_epi16(v, _mm_sub_epi16(most, hidden)), half);
+                _mm_srli_epi16(_mm_add_epi16(m, _mm_srli_epi16(m, 8)), 8)
+            };
+            let v = _mm_packus_epi16(two(_mm_unpacklo_epi8(v, zero), _mm_unpacklo_epi8(o, zero)), two(_mm_unpackhi_epi8(v, zero), _mm_unpackhi_epi8(o, zero)));
+            _mm_storeu_si128(u.as_mut_ptr().cast(), _mm_adds_epu8(v, o));
+        }
+    }
+    rest.iter_mut().zip(rest_over).for_each(|(u, o)| *u = lay(*u, *o));
 }
 
 pub fn lay(under: u32, over: u32) -> u32 {
@@ -86,6 +104,10 @@ mod tests {
             add(c, light, 0.1);
         };
         let p = Plate::new(8, 8).unwrap();
+        let (mut row, over) = ([0x0f1632, 0xf4f2ed, 0x808080, 0, 0xffffff], [0x40203040, 0xff102030, 0x00ffffff, 0x80f0f0f0, 0x01000000]);
+        let want: Vec<u32> = row.iter().zip(&over).map(|(u, o)| lay(*u, *o)).collect();
+        lay_all(&mut row, &over);
+        assert!(row.iter().zip(&want).all(|(a, b)| a & 0xffffff == b & 0xffffff), "{row:x?} for {want:x?}");
         for ground in [0x000000u32, 0x0f1632, 0xf4f2ed] {
             p.rows(R::new(0, 0, 8, 8), |_, _, row| row.fill(ground));
             Sprite::new(4, 4, |c, _, _| steps(c)).put(&p, 2, 2, R::new(0, 0, 8, 5));

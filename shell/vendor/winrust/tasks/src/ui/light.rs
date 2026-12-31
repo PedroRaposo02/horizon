@@ -1,6 +1,6 @@
 //! Lines and surfaces of light: half transparent, with gradients, at any place between two pixels. They are worked out here,
 //! straight into the pixels: how far a pixel is from a line says how much of the line it gets.
-use super::{G, R, Rgb, plate::{Plate, blend}};
+use super::{G, R, Rgb, plate::{Plate, blend, code, lay_row}};
 use std::cell::RefCell;
 
 pub type P = (f32, f32);
@@ -17,8 +17,10 @@ pub struct Light<'a> {
 }
 
 thread_local! {
-    /// Room to work in: how far each pixel is from a line, or how much of it is inside.
+    /// Room to work in: how much of each pixel is inside of something.
     static ROOM: RefCell<Vec<f32>> = const { RefCell::new(vec![]) };
+    /// How far each pixel is from a line. Between two lines all of it is `f32::MAX`.
+    static FAR: RefCell<Vec<f32>> = const { RefCell::new(vec![]) };
 }
 
 fn span(p: &[P], by: f32) -> R {
@@ -114,10 +116,14 @@ impl Light<'_> {
         }
         let (w, h) = (all.w() as usize, all.h() as usize);
         let closed = p[0] == p[p.len() - 1];
-        ROOM.with_borrow_mut(|far| {
-            far.clear();
-            far.resize(w * h, f32::MAX);
-            let mut touched = vec![(w, 0usize); h];
+        FAR.with_borrow_mut(|far| {
+            if far.len() < w * h {
+                far.resize(w * h, f32::MAX);
+            }
+            // where a line comes near, for every row of every piece this wide: most of the room is empty
+            const PIECE: usize = 32;
+            let pieces = w.div_ceil(PIECE);
+            let mut touched = vec![(u16::MAX, 0u16); h * pieces];
             for (n, s) in p.windows(2).enumerate() {
                 let (a, b) = (s[0], s[1]);
                 let (dx, dy) = (b.0 - a.0, b.1 - a.1);
@@ -140,7 +146,10 @@ impl Light<'_> {
                         continue;
                     }
                     let (row, l, r) = ((y - all.t) as usize, (from - all.l) as usize, (to - all.l) as usize);
-                    touched[row] = (touched[row].0.min(l), touched[row].1.max(r));
+                    for n in l / PIECE..=(r - 1) / PIECE {
+                        let t = &mut touched[row * pieces + n];
+                        *t = (t.0.min(l.max(n * PIECE) as u16), t.1.max(r.min((n + 1) * PIECE) as u16));
+                    }
                     for (i, d) in far[row * w + l..row * w + r].iter_mut().enumerate() {
                         let px = (from + i as i32) as f32 + 0.5 - a.0;
                         let along = px * ux + py * uy;
@@ -154,19 +163,23 @@ impl Light<'_> {
             }
             self.on.rows(all, |x0, y, row| {
                 let n = (y - all.t) as usize;
-                let (from, to) = (touched[n].0.max((x0 - all.l) as usize), touched[n].1.min((x0 - all.l) as usize + row.len()));
-                for i in from..to.max(from) {
-                    let d = far[n * w + i];
-                    if d > reach * reach {
-                        continue;
+                let (l, r) = ((x0 - all.l) as usize, (x0 - all.l) as usize + row.len());
+                for t in &touched[n * pieces + l / PIECE..=n * pieces + (r - 1) / PIECE] {
+                    for i in (t.0 as usize).max(l)..(t.1 as usize).min(r) {
+                        let d = far[n * w + i];
+                        if d > reach * reach {
+                            continue;
+                        }
+                        let d = d.sqrt();
+                        let through: f32 = layers.iter().map(|(w, a)| 1.0 - a * (w.max(1.0) / 2.0 + 0.5 - d).clamp(0.0, 1.0)).product();
+                        let px = &mut row[i - l];
+                        *px = blend(*px, c, (1.0 - through) * strength((all.l + i as i32) as f32 + 0.5, y as f32 + 0.5));
                     }
-                    let d = d.sqrt();
-                    let through: f32 = layers.iter().map(|(w, a)| 1.0 - a * (w.max(1.0) / 2.0 + 0.5 - d).clamp(0.0, 1.0)).product();
-                    let x = all.l + i as i32;
-                    let px = &mut row[(x - x0) as usize];
-                    *px = blend(*px, c, (1.0 - through) * strength(x as f32 + 0.5, y as f32 + 0.5));
                 }
             });
+            for (n, t) in touched.iter().enumerate().filter(|(_, t)| t.0 < t.1) {
+                far[n / pieces * w..][t.0 as usize..t.1 as usize].fill(f32::MAX);
+            }
         });
     }
 
@@ -185,19 +198,24 @@ impl Light<'_> {
             for (i, &a) in p.iter().enumerate() {
                 edge(room, w, h, at(a), at(p[(i + 1) % p.len()]));
             }
-            for row in room.chunks_mut(w + 2) {
-                let mut sum = 0.0;
-                row.iter_mut().for_each(|v| {
-                    sum += *v;
-                    *v = sum;
-                });
-            }
             self.on.rows(all, |x0, y, row| {
-                let (from, a) = ((y - all.t) as usize * (w + 2) + (x0 - all.l) as usize, strength(y as f32 + 0.5));
-                for (px, much) in row.iter_mut().zip(&room[from..]) {
-                    let much = much.abs().min(1.0);
-                    if much > 0.002 {
-                        *px = blend(*px, c, much * a);
+                let edges = &room[(y - all.t) as usize * (w + 2)..][..w];
+                let a = strength(y as f32 + 0.5);
+                let skip = (x0 - all.l) as usize;
+                let mut sum: f32 = edges[..skip].iter().sum();
+                let (mut i, end) = (0, row.len());
+                while i < end {
+                    // as far as no edge comes it is all the same
+                    let same = edges[skip + i..skip + end].iter().position(|v| *v != 0.0).unwrap_or(end - i);
+                    let much = |sum: f32| (sum.abs().min(1.0) * a * 256.0 + 0.5) as u32;
+                    if same > 0 && much(sum) > 0 {
+                        lay_row(&mut row[i..i + same], code(c), much(sum));
+                    }
+                    i += same;
+                    while i < end && edges[skip + i] != 0.0 {
+                        sum += edges[skip + i];
+                        lay_row(&mut row[i..i + 1], code(c), much(sum));
+                        i += 1;
                     }
                 }
             });

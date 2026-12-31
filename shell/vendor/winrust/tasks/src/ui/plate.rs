@@ -54,12 +54,33 @@ fn lay(under: u32, over: u32, a: u32) -> u32 {
     two | one
 }
 
+/// The same on a whole row, four pixels at a time.
+pub fn lay_row(row: &mut [u32], over: u32, a: u32) {
+    use std::arch::x86_64::*;
+    if a >= 256 {
+        return row.fill(over);
+    }
+    let (four, rest) = row.as_chunks_mut::<4>();
+    let pre: [i16; 4] = std::array::from_fn(|i| ((over >> (i * 8) & 255) * a + 128) as i16);
+    // every x86-64 processor has these instructions
+    unsafe {
+        let zero = _mm_setzero_si128();
+        let (keep, add) = (_mm_set1_epi16((256 - a) as i16), _mm_set_epi16(pre[3], pre[2], pre[1], pre[0], pre[3], pre[2], pre[1], pre[0]));
+        for p in four {
+            let v = _mm_loadu_si128(p.as_ptr().cast());
+            let half = |v| _mm_srli_epi16(_mm_add_epi16(_mm_mullo_epi16(v, keep), add), 8);
+            _mm_storeu_si128(p.as_mut_ptr().cast(), _mm_packus_epi16(half(_mm_unpacklo_epi8(v, zero)), half(_mm_unpackhi_epi8(v, zero))));
+        }
+    }
+    rest.iter_mut().for_each(|p| *p = lay(*p, over, a));
+}
+
 /// So much of a colour on a pixel.
 pub fn blend(under: u32, c: Rgb, a: f32) -> u32 {
     lay(under, code(c), (a * 256.0 + 0.5) as u32)
 }
 
-fn code(c: Rgb) -> u32 {
+pub(super) fn code(c: Rgb) -> u32 {
     (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32
 }
 
@@ -197,11 +218,7 @@ impl Plate {
                 }
             }
             let mid = &mut row[(from - x) as usize..(to - x) as usize];
-            if much == 256 {
-                mid.fill(over);
-            } else {
-                mid.iter_mut().for_each(|p| *p = lay(*p, over, much));
-            }
+            lay_row(mid, over, much);
         });
     }
 }
@@ -239,6 +256,16 @@ mod tests {
         p.only(&[R::new(0, 0, 40, 30)]);
         let w = pixels(&p);
         assert_eq!((w[15 * 40 + 8] >> 16, w[15 * 40 + 15] >> 16, w[15 * 40 + 25] >> 16), (100, 200, 100));
+    }
+
+    #[test]
+    fn a_row_is_laid_as_its_pixels_are() {
+        for (a, len) in [(0, 9), (14, 5), (128, 4), (237, 7), (256, 3)] {
+            let was: Vec<u32> = (0..len).map(|i| i * 0x1d3b59).collect();
+            let mut row = was.clone();
+            lay_row(&mut row, 0xf2a65a, a);
+            assert!(row.iter().zip(&was).all(|(r, w)| r & 0xffffff == lay(*w, 0xf2a65a, a)), "{a}");
+        }
     }
 
     #[test]
