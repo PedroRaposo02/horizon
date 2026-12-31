@@ -61,7 +61,7 @@ public class Follow : IPlugin, IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    public List<Result> Query(Query query) => [];
+    public List<Result> Query(Query query) => Paths.Is(query.Search) ? Paths.Look(query.Search, api) : [];
 
     public void Dispose() => watch?.Dispose();
 }

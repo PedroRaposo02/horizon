@@ -13,4 +13,6 @@ Then choose one in Flow: Settings, Appearance, Theme. Sizes and fonts stay those
 
 **On and off.** `tiling/toggle.ps1` writes `off` into `horizon.look` when it turns Horizon off, and Flow gets its own theme back (`horizon.own`). When Horizon starts again, so does its theme.
 
+**Folders.** `D:/Apps` lists what is inside: Enter opens, Tab goes in. Flow itself only knows `D:\Apps`. (`plugin/Paths.cs`)
+
 To remove: choose another theme, delete the three files and `horizon.*` in `%APPDATA%\FlowLauncher\Themes`, and uninstall the plugin in Flow.

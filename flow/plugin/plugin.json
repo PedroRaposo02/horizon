@@ -1,8 +1,8 @@
 {
-  "ID": "6D3C1E0B7A5F4C2E9B8840D15A2F7E61",
-  "ActionKeyword": "horizon-look",
+  "ID": "6D3C1E0B7A5F4C2E9B8840D15A2F7E62",
+  "ActionKeyword": "*",
   "Name": "Horizon",
-  "Description": "Flow wears the look and the colour of Horizon",
+  "Description": "Flow wears the look of Horizon, and finds folders written with /",
   "Author": "Pedro",
   "Version": "1.0.0",
   "Language": "csharp",
