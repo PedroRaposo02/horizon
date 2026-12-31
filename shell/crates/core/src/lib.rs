@@ -18,6 +18,7 @@ pub mod release;
 pub mod removal;
 pub mod search;
 pub mod skin;
+pub mod span;
 pub mod spotify;
 pub mod stained;
 pub mod stash;
