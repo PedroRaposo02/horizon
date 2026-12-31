@@ -14,6 +14,7 @@ mod res;
 mod restart;
 mod single;
 mod startup;
+mod still;
 mod store;
 mod suspect;
 mod sys;
@@ -56,7 +57,8 @@ fn run_cue() -> &'static str {
 
 /// Be the Task Manager until its window is closed. `args`: what follows `FLAG`; `dir`: where it keeps its files.
 pub fn run(dir: std::path::PathBuf, args: &[String]) {
-    store::keep_in(dir);
+    let still = args.first().is_some_and(|a| a == still::FLAG);
+    store::keep_in(if still { still::folder(args) } else { dir });
     winrust_common::launch::trust_env();
     // the elevated copy the Startup page asks for: one entry on or off, no window
     if args.first().is_some_and(|a| a == startup::SWITCH_FLAG) {
@@ -73,7 +75,7 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
     // открытое окно. Из автозагрузки — молча выходим, чтобы вход в систему не открывал окно сам.
     // Мьютекс берём после перезапуска с правами администратора: иначе его держал бы промежуточный процесс.
     let title = t!("Диспетчер задач", "Task Manager", ar: "إدارة المهام", ja: "タスク マネージャー", pt: "Gerenciador de Tarefas", zh: "任务管理器", es: "Administrador de tareas", de: "Task-Manager", fr: "Gestionnaire des tâches", tr: "Görev Yöneticisi", tw: "工作管理員", uk: "Диспетчер завдань", pl: "Menedżer zadań");
-    if !single::claim() {
+    if !still && !single::claim() {
         single::activate_existing(title);
         return;
     }
@@ -85,7 +87,7 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
     }));
     nwg::enable_visual_styles();
     nwg::init().expect("не удалось инициализировать Win32");
-    let scale = nwg::scale_factor();
+    let scale = still::val(args, "scale").and_then(|s| s.parse().ok()).unwrap_or_else(nwg::scale_factor);
     let mut font = nwg::Font::default();
     nwg::Font::builder().family("Segoe UI").size(17).build(&mut font).unwrap();
     nwg::Font::set_global_default(Some(font));
@@ -116,7 +118,7 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
         .build(&mut win)
         .unwrap();
     // метка окна: по ней второй запуск находит это окно, не открывая доступ к процессу (UAC-граница)
-    if let Some(h) = win.handle.hwnd() {
+    if let Some(h) = win.handle.hwnd().filter(|_| !still) {
         single::mark_window(h);
     }
     let fonts = Fonts::new(scale);
@@ -140,7 +142,9 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
     #[allow(deprecated)]
     nwg::Timer::builder().parent(&win).interval(1000).stopped(false).build(&mut timer).unwrap();
     let mut tray = nwg::TrayNotification::default();
-    nwg::TrayNotification::builder().parent(&win).icon(Some(&tray_icon)).tip(Some(t!("Диспетчер задач (Rust)", "Task Manager (Rust)", ar: "إدارة المهام (Rust)", ja: "タスク マネージャー (Rust)", pt: "Gerenciador de Tarefas (Rust)", zh: "任务管理器（Rust）", es: "Administrador de tareas (Rust)", de: "Task-Manager (Rust)", fr: "Gestionnaire des tâches (Rust)", tr: "Görev Yöneticisi (Rust)", tw: "工作管理員（Rust）", uk: "Диспетчер завдань (Rust)", pl: "Menedżer zadań (Rust)"))).build(&mut tray).unwrap();
+    if !still {
+        nwg::TrayNotification::builder().parent(&win).icon(Some(&tray_icon)).tip(Some(t!("Диспетчер задач (Rust)", "Task Manager (Rust)", ar: "إدارة المهام (Rust)", ja: "タスク マネージャー (Rust)", pt: "Gerenciador de Tarefas (Rust)", zh: "任务管理器（Rust）", es: "Administrador de tareas (Rust)", de: "Task-Manager (Rust)", fr: "Gestionnaire des tâches (Rust)", tr: "Görev Yöneticisi (Rust)", tw: "工作管理員（Rust）", uk: "Диспетчер завдань (Rust)", pl: "Menedżer zadań (Rust)"))).build(&mut tray).unwrap();
+    }
 
     let ui = Ui {
         page,
@@ -193,6 +197,9 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
         startup_read: std::sync::mpsc::channel(),
     });
     app.apply_theme();
+    if still {
+        return still::run(&app, &args[1..]);
+    }
     app.update_tray_meter();
     match page {
         Page::Startup => app.load_startup(),

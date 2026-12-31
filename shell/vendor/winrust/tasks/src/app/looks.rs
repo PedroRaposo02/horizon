@@ -66,15 +66,20 @@ fn changed(was: &[Look], now: &[Look]) -> Option<Vec<R>> {
 impl App {
     /// After a refresh: only what looks different is painted.
     pub(super) fn invalidate_changed(&self) {
+        self.after_reading(&|parts| match (parts, self.win.handle.hwnd()) {
+            (Some(parts), Some(h)) => parts.iter().for_each(|r| unsafe { InvalidateRect(h as HWND, &r.rc(), 0); }),
+            _ => self.invalidate(),
+        });
+    }
+
+    /// Asks for what looks different (None: everything) to be painted.
+    pub(crate) fn after_reading(&self, paint: &dyn Fn(Option<Vec<R>>)) {
         let dress = Some((winrust_common::lang(), winrust_common::style::style()));
         if self.dress.replace(dress) != dress {
-            return self.invalidate();
+            return paint(None);
         }
         let now = looks(&self.ui.borrow(), &self.data.borrow(), self.scale);
-        let (Some(parts), Some(h)) = (now.and_then(|n| changed(&self.painted.borrow(), &n)), self.win.handle.hwnd()) else { return self.invalidate() };
-        for r in parts {
-            unsafe { InvalidateRect(h as HWND, &r.rc(), 0) };
-        }
+        paint(now.and_then(|n| changed(&self.painted.borrow(), &n)));
     }
 
     /// Keeps what has just been painted. A part that was not reached keeps what it showed before.
