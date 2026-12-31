@@ -12,7 +12,7 @@ struct Scene {
     deep: Vec<f32>,
     names: Vec<String>,
     content: Vec<u8>,
-    pal: Palette,
+    pal: smooth_core::color::Palette,
 }
 
 /// `glass folder [wall=picture.jpg] [accent=#rrggbb] [skin=eclipse] [light] [with=home,only-sound,tray] [bend=1.0] [scale=1.0] [cost]`
@@ -36,7 +36,7 @@ pub fn sample(args: &[String]) -> Result<()> {
 
     let with: Vec<&str> = val("with").unwrap_or("home,only-sound,tray").split(',').collect();
     let made = scene(&gfx, look, !has("light"), accent, &with, px, scale)?;
-    let theme = (made.pal.dark, made.pal.accent, false, num("bend"));
+    let theme = (if made.pal.dark { smooth_compose::liquid::Shade::Dark } else { smooth_compose::liquid::Shade::White }, made.pal.accent, false, num("bend"));
     if has("cost") {
         for mut t in Table::on_cards(px, scale)? {
             t.lay(&dark);
@@ -77,7 +77,7 @@ fn scene(gfx: &Rc<Gfx>, look: Skin, dark: bool, accent: Color, with: &[&str], (w
         look.put_on(&mut st.cfg.look);
         st.cfg.look.wear();
         gfx.shared.set_family(&st.cfg.look.font);
-        st.pal = look.dye(Palette::new(dark, st.pal.accent, st.cfg.look.tint));
+        st.pal = look.dye(st.cfg.look.palette(dark, st.pal.accent));
         let list = pick(&mut st, name).unwrap_or_default();
         (st, list)
     };

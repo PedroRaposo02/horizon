@@ -54,6 +54,7 @@ pub enum Msg {
     /// Something that was started elsewhere went wrong: what the notice says.
     Failed(String, String),
     Apps(Vec<os::apps::App>),
+    Controls(Vec<(String, String)>),
     /// Installed apps changed on this computer.
     AppsChanged,
     /// What is pinned to the Windows taskbar.
@@ -84,6 +85,7 @@ pub enum Msg {
     /// What is new in a folder.
     Folder(os::apps::Folder, Vec<(String, String)>),
     Spotify(os::spotify::Event),
+    Discord(os::discord::Event),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
@@ -247,6 +249,7 @@ pub fn apps(link: &Link) {
         // A newer scan has started in the meantime.
         if APPS.load(SeqCst) == turn {
             link.send(Msg::Apps(v));
+            link.send(Msg::Controls(os::apps::controls()));
         }
     });
 }

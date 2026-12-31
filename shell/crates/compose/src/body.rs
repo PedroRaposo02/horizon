@@ -189,7 +189,7 @@ mod tests {
         let mut seen = vec![];
         for b in Body::ALL {
             t.wear(b);
-            let px = t.shot(&[piece], (true, Color { r: 0.94, g: 0.64, b: 0.3, a: 1.0 }, false, 1.0)).unwrap();
+            let px = t.shot(&[piece], (crate::liquid::Shade::Dark, Color { r: 0.94, g: 0.64, b: 0.3, a: 1.0 }, false, 1.0)).unwrap();
             let at = |x: u32, y: u32| px[((y * w + x) * 4) as usize..][..4].to_vec();
             assert_eq!((at(10, 10)[3], at(200, 150)[3]), (0, 255));
             if b != Body::Now {
@@ -213,7 +213,7 @@ mod tests {
             let mut last: Option<Vec<u8>> = None;
             for i in 0..80 {
                 let tall = 36.0 + i as f32 * 5.0;
-                let px = t.shot(&[(rect(40.0, 20.0, 300.0, tall), (tall / 2.0).min(28.0), Cover { body: Body::Now, top: navy, low: navy })], (true, Color::WHITE, false, 1.0)).unwrap();
+                let px = t.shot(&[(rect(40.0, 20.0, 300.0, tall), (tall / 2.0).min(28.0), Cover { body: Body::Now, top: navy, low: navy })], (crate::liquid::Shade::Dark, Color::WHITE, false, 1.0)).unwrap();
                 // How bright it is as a whole.
                 let light = |p: &[u8]| (40..340).map(|x| p[((38 * w + x) * 4 + 1) as usize] as f32).sum::<f32>() / 300.0;
                 if let Some(l) = &last {

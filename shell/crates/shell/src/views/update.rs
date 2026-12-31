@@ -17,7 +17,7 @@ const NOTES: f32 = 280.0;
 /// Each note with its place in a column of this width, and the height of them all.
 fn places<'a>(sh: &Shared, r: &'a Release, w: f32) -> (Vec<(&'a Note, Rect)>, f32) {
     let mut y = 0.0;
-    let list = r.notes.iter().enumerate().map(|(i, n)| {
+    let list = r.changes().iter().enumerate().map(|(i, n)| {
         let (text, x, size, weight, gap) = match n {
             Note::Head(t) => (t, 0.0, 12.5, 600, if i > 0 { 12.0 } else { 0.0 }),
             Note::Item(t) => (t, 16.0, 13.0, 400, 7.0),
@@ -60,7 +60,8 @@ pub fn draw(ui: &mut Ui) {
     let shown = u.release.as_ref().map_or(own, |r| r.version);
     ui.text(&format!("{} {shown}", smooth_core::APP), rect(head.x, head.y + 1.0, head.w, 25.0), 19.0, 600, c.text);
     let sub = match (&u.stage, newer) {
-        (_, true) => tr("You have {}").replace("{}", &own.to_string()),
+        // Without an answer nobody knows whether it is the newest.
+        (Stage::Failed(_), _) | (_, true) => tr("You have {}").replace("{}", &own.to_string()),
         (Stage::Looking, _) => tr("Looking for a new version…").into(),
         _ => tr("This is the newest version").into(),
     };

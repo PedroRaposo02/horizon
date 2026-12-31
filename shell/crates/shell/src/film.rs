@@ -150,7 +150,7 @@ pub fn sample(gfx: &Rc<Gfx>, st: &State, what: What, out: &str, args: &[String])
         let v = list.iter().map(|(w1, r, a)| {
             if has("plain") {
                 let s = Surface::new(&cx, &style, (w, h), w1, *r, *a)?;
-                s.glass.pop_in((from.cx() * k, from.cy() * k), motion.popover())?;
+                s.glass.pop_in((from.cx() * k, from.cy() * k), motion.popover(), motion.pop())?;
                 return Ok(s);
             }
             Surface::come(&cx, &style, (w, h), w1, *r, *a, from, away)

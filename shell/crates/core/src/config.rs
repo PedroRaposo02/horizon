@@ -1,5 +1,5 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
-use crate::color::Color;
+use crate::color::{Color, Palette};
 use crate::feeds::Town;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -59,6 +59,10 @@ choice!(
     LockCard { None, Music, Weather, Notifications, Power }
 );
 choice!(
+    /// Where the keys of a shortcut are shown while they are pressed.
+    ShowKeys { Off, Desktop, Everywhere }
+);
+choice!(
     /// Where the right button opens our menu.
     MenuOn { Everywhere, Desktop, Folders }
 );
@@ -114,6 +118,10 @@ choice!(
     Body { Drop, Slab, Cast, Flat }
 );
 choice!(
+    /// How much of its colour clear liquid glass shows in the light theme. `White`: hardly any, as it was until 2.3.3.
+    LightGlass { Strong, Soft, White }
+);
+choice!(
     /// The music on the desktop. `Liquid`: the title is of glass and fills with the colours of the cover as the song goes
     /// on; so do the words. `Classic`: with a line for the song and one for the volume.
     Player { Liquid, Classic }
@@ -127,6 +135,16 @@ choice!(Lang { Auto, En, Es, Fr });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
+impl Look {
+    /// How much colour light glass has; `None`: this one is not made of it.
+    pub fn light(&self, dark: bool) -> Option<LightGlass> {
+        (!dark && self.glass == Glass::Liquid && self.body == Body::Flat && self.liquid == LiquidStyle::Clear).then_some(self.light)
+    }
+    pub fn palette(&self, dark: bool, accent: Color) -> Palette {
+        let p = Palette::new(dark, accent, self.tint);
+        if matches!(self.light(dark), Some(LightGlass::Strong | LightGlass::Soft)) { p.coloured() } else { p }
+    }
+}
 impl Size {
     pub fn factor(self) -> f32 {
         match self {
@@ -177,11 +195,13 @@ pub enum Island {
     Clock,
     /// The way into the settings.
     Gear,
+    /// Who is in the call; only while there is one.
+    Discord,
 }
 
 impl Island {
     pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::User, Island::Clock, Island::Gear];
+        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::User, Island::Clock, Island::Gear, Island::Discord];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
@@ -231,6 +251,7 @@ pub struct General {
     pub menu_on: MenuOn,
     /// Space shows the file that is picked on the desktop or in a folder.
     pub peek: bool,
+    pub show_keys: ShowKeys,
     /// The fan of wallpapers: its key, and its place in the menu of the desktop.
     pub fan: bool,
     /// It goes on over the other displays.
@@ -261,6 +282,7 @@ pub struct Look {
     pub edge: Edge,
     /// How strongly liquid glass bends what is behind it; 1 is what it was made for.
     pub bend: f32,
+    pub light: LightGlass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
     /// `#rrggbb`; empty follows the wallpaper.
@@ -451,6 +473,8 @@ pub struct Feeds {
     pub github: String,
     /// The client id of the user's own app at Spotify.
     pub spotify: String,
+    /// The same at Discord.
+    pub discord: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
     /// How many texts and files are remembered; pinned ones do not count.
@@ -481,7 +505,7 @@ pub struct Ai {
 impl General {
     /// Nothing is asked for but what runs in processes of its own: listening for two shortcuts is enough.
     pub fn tiny(&self) -> bool {
-        self.only && !(self.search_key || self.peek || self.clips_key || self.alt_tab || self.desktop_menu)
+        self.only && !(self.search_key || self.peek || self.clips_key || self.alt_tab || self.desktop_menu || self.show_keys != ShowKeys::Off)
     }
 }
 impl Default for General {
@@ -504,6 +528,7 @@ impl Default for General {
             desktop_menu: true,
             menu_on: MenuOn::Everywhere,
             peek: true,
+            show_keys: ShowKeys::Off,
             fan: true,
             fan_all: true,
             only: false,
@@ -526,6 +551,7 @@ impl Default for Look {
             corners: 1.0,
             edge: Edge::None,
             bend: 1.0,
+            light: LightGlass::Strong,
             tint: 0.3,
             accent: String::new(),
             font: String::new(),
@@ -635,7 +661,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), spotify: String::new(), calendars: vec![], clipboard: false, clipboard_kept: crate::stash::Stash::OTHERS, clipboard_pictures: true }
+        Self { github: String::new(), spotify: String::new(), discord: String::new(), calendars: vec![], clipboard: false, clipboard_kept: crate::stash::Stash::OTHERS, clipboard_pictures: true }
     }
 }
 
