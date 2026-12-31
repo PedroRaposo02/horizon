@@ -2,5 +2,12 @@
   "blackhole": { "title": "Horizon - Black Hole", "theme": { "accent": "#f0a24c", "second": "#7f9fd8", "surface": "#170e08" } },
   "nebula":    { "title": "Horizon - Violet Nebula", "theme": { "accent": "#b07bff", "second": "#ff6fae", "surface": "#0f0b1f" } },
   "galaxy":    { "title": "Horizon - Blue Galaxy", "theme": { "accent": "#6aa0ff", "second": "#ffd29a", "surface": "#090e1b" } },
-  "aurora":    { "title": "Horizon - Aurora", "theme": { "accent": "#3fe0a0", "second": "#8a6bff", "surface": "#07140f" } }
+  "aurora":    { "title": "Horizon - Aurora", "theme": { "accent": "#3fe0a0", "second": "#8a6bff", "surface": "#07140f" } },
+  "pillars":   { "title": "Horizon - Crimson Pillars", "theme": { "accent": "#ff4a38", "second": "#ffb489", "surface": "#1a0708" } },
+  "pulsar":    { "title": "Horizon - Pulsar", "theme": { "accent": "#cfdcec", "second": "#d8b48a", "surface": "#0d1117" } },
+  "quasar":    { "title": "Horizon - Red Quasar", "theme": { "accent": "#ff5a45", "second": "#ffc2a6", "surface": "#16060a" } },
+  "redstar":   { "title": "Horizon - Dying Red Star", "theme": { "accent": "#ff3b30", "second": "#ff9a5c", "surface": "#180506" } },
+  "remnant":   { "title": "Horizon - Supernova Remnant", "theme": { "accent": "#ff5c8d", "second": "#3fd8cf", "surface": "#150a13" } },
+  "ringed":    { "title": "Horizon - Ringed Giant", "theme": { "accent": "#6fdcf0", "second": "#b9c8ff", "surface": "#07131a" } },
+  "starbirth": { "title": "Horizon - Star Birth", "theme": { "accent": "#e8894a", "second": "#35d0c4", "surface": "#0c1413" } }
 }

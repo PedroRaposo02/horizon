@@ -57,6 +57,7 @@ pub enum Msg {
     Controls(Vec<(String, String)>),
     /// Installed apps changed on this computer.
     AppsChanged,
+    BinChanged,
     /// What is pinned to the Windows taskbar.
     Pins(Vec<smooth_core::tasks::Shortcut>),
     Name(String, String),

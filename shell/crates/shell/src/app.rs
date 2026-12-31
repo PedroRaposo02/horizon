@@ -439,6 +439,7 @@ impl App {
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         os::apps::watch_pins(a.link.post(Msg::Pins));
+        os::apps::watch_bin(a.link.post(|()| Msg::BinChanged));
         a.refresh_apps();
         a.wallpaper(false);
         a.power();
@@ -1262,6 +1263,7 @@ impl App {
             Msg::AppsChanged => {
                 self.apps_changed(1200);
             }
+            Msg::BinChanged => self.to.loader.load(crate::views::bar::BIN.into()),
             Msg::Failed(title, e) => self.say(&title, &e),
             Msg::Uninstalled(_, name, Err(e)) => self.say(&format!("{}: {name}", tr("That did not work")), &e),
             Msg::Uninstalled(id, name, Ok(())) => {
