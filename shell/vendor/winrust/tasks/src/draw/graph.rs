@@ -39,31 +39,79 @@ impl GraphBuffers {
         &pts[..pts.len() - 2] // omit the two vertices closing the fill
     }
 
+    fn lines(&self, g: &G, r: R, shown: &[(usize, Rgb)], big: bool) {
+        for &(i, c) in shown {
+            let p: Vec<(f32, f32)> = self.line(i).iter().map(|p| (p.x as f32, p.y as f32)).collect();
+            match g.th.skin {
+                Skin::Orbit => super::orbit::line(g, r, &p, c, big),
+                Skin::Cockpit => super::cockpit::line(g, r, &p, c, big),
+                Skin::Eclipse => super::eclipse::line(g, r, &p, c, big),
+            }
+        }
+    }
+
+    /// The small graph of a device, in an instrument that shows its load.
+    pub(super) fn thumb(&mut self, g: &G, r: R, series: &[(&VecDeque<f32>, Rgb)], ymax: f32) {
+        let load = series.iter().filter_map(|s| s.0.back()).copied().fold(0.0, f32::max) / ymax.max(0.001);
+        let c = series.first().map_or(g.th.accent, |s| s.1);
+        let draw = |at: R| {
+            let shown: Vec<(usize, Rgb)> = series.iter().enumerate().filter(|(_, (data, _))| data.len() >= 2).map(|(i, s)| (i, s.1)).collect();
+            for &(i, _) in &shown {
+                self.polygon(i, at, series[i].0, ymax);
+            }
+            self.lines(g, at, &shown, false);
+        };
+        let load = load.clamp(0.0, 1.0);
+        match g.th.skin {
+            Skin::Orbit => super::orbit::thumb(g, r, load, c, draw),
+            Skin::Cockpit => super::cockpit::thumb(g, r, load, c, draw),
+            Skin::Eclipse => super::eclipse::thumb(g, r, load, c, draw),
+        }
+    }
+
     /// График: сетка, заливка под линией и сама линия; самое новое значение — справа.
     /// `shade` — слой одной заливкой, без линии (время ядра): рисуется поверх заливок рядов, но под их линиями.
     /// `tag` — метка типа ядра («P», «E», «LP») в левом верхнем углу плитки и тонкая акцентная полоска сверху.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw(&mut self, g: &G, r: R, series: &[(&VecDeque<f32>, Rgb)], shade: Option<(&VecDeque<f32>, Rgb)>, ymax: f32, grid: bool, tag: Option<&str>) {
         let th = g.th;
+        let shown: Vec<(usize, Rgb)> = series.iter().enumerate().filter(|(_, (data, _))| data.len() >= 2).map(|(i, s)| (i, s.1)).collect();
+        for &(i, _) in &shown {
+            self.polygon(i, r, series[i].0, ymax);
+        }
         let radius = g.px(if grid { 10.0 } else { 7.0 }).min(r.h() / 4);
-        g.round(r, radius, th.panel);
-        g.with_round_clip(r, radius, || {
-            if grid {
-                for i in 1..4 {
-                    g.hline(r.l, r.r, r.t + r.h() * i / 4, th.panel.lerp(th.border, 0.5));
-                }
-            }
-            let lines = series.iter().filter(|(data, _)| data.len() >= 2).enumerate();
-            for (i, &(data, color)) in lines.clone() {
-                g.polygon(self.polygon(i, r, data, ymax), th.panel.lerp(color, 0.24));
-            }
+        let round = if th.skin == Skin::Cockpit { 0 } else { radius };
+        if grid {
+            super::art::ground(g, r, ymax == 100.0, |g, r| {
+                g.round(r, radius, th.panel);
+                g.with_round_clip(r, round, || match th.skin {
+                    Skin::Orbit => {
+                        for i in 1..4 {
+                            g.hline(r.l, r.r, r.t + r.h() * i / 4, th.panel.lerp(th.border, 0.5));
+                        }
+                        super::orbit::field(g, r)
+                    }
+                    Skin::Cockpit => super::cockpit::field(g, r, ymax == 100.0),
+                    Skin::Eclipse => super::eclipse::field(g, r),
+                });
+            });
+        } else {
+            g.round(r, radius, th.panel);
+        }
+        g.with_round_clip(r, round, || {
             if let Some((data, color)) = shade.filter(|(d, _)| d.len() >= 2) {
                 g.polygon(self.polygon(series.len(), r, data, ymax), th.panel.lerp(color, 0.5));
             }
-            for (i, &(_, color)) in lines {
-                g.polyline(self.line(i), color, g.px(if grid { 2.0 } else { 1.5 }).max(1));
-            }
+            self.lines(g, r, &shown, grid);
         });
+        if grid && th.skin == Skin::Cockpit {
+            super::cockpit::frame(g, r);
+            if let (Some(&(i, c)), true) = (shown.first(), ymax == 100.0) {
+                let v = series[i].0.back().copied().unwrap_or(0.0);
+                let y = self.line(i).last().map_or(r.b, |p| p.y) as f32;
+                super::cockpit::flag(g, r, y, &format!("{v:.0}"), if v >= super::strip::HIGH * 100.0 { th.bad } else { c });
+            }
+        }
         let first = series.first().map_or(th.border, |s| s.1);
         if let Some(tag) = tag {
             if r.w() >= g.px(32.0) && r.h() >= g.px(26.0) {

@@ -16,14 +16,14 @@ impl App {
             let hov = ui.hit == Hit::PerfItem(i);
             let dx = if it.indent > 0 { g.px(18.0) * it.indent as i32 } else { 0 };
             let box_r = R::new(r.l + dx, r.t, r.r, r.b);
-            g.round(box_r, g.px(14.0), if hov && !sel { th.hover } else { th.card });
+            g.card(box_r, g.px(14.0), if hov && !sel { th.hover } else { th.card });
             if sel {
-                g.ring(box_r, g.px(14.0), th.accent);
+                g.chosen(box_r, g.px(14.0));
             }
             let pad = g.px(12.0).min(r.h() / 7);
             let tw = g.px(if it.indent > 0 { 40.0 } else { 52.0 });
             let thumb = R::new(box_r.l + g.px(12.0), r.t + pad, box_r.l + g.px(12.0) + tw, r.b - pad);
-            buffers.draw(g, thumb, it.thumb.as_deref().unwrap_or(&it.graphs[0].series), None, it.graphs[0].ymax, false, None);
+            buffers.thumb(g, thumb, it.thumb.as_deref().unwrap_or(&it.graphs[0].series), it.graphs[0].ymax);
             let tx = thumb.r + g.px(10.0);
             let details: Vec<&str> = [it.line1.as_str(), &it.line2].into_iter().filter(|s| !s.is_empty()).collect();
             let lines = item_lines(r.h(), g.s, details.len());
@@ -47,7 +47,7 @@ impl App {
             g.text(R::new(m.l, m.t, title_r, m.t + g.px(30.0)), &it.big_title, Font::Big, th.text);
             g.text_right(R::new(split, m.t, m.r, m.t + g.px(30.0)), &it.device, Font::Ui, th.dim);
             let card = R::new(m.l, m.t + g.px(CARD_T), m.r, m.b);
-            g.round(card, g.px(16.0), th.card);
+            g.card(card, g.px(16.0), th.card);
             let block = R::new(card.l + g.px(16.0), card.t + g.px(12.0), card.r - g.px(16.0), card.b - g.px(AXIS_H));
             self.draw_graph_block(g, it, block, &mut buffers);
             self.draw_axis(g, block, &graph_span(d.tick_ms));
@@ -64,8 +64,8 @@ impl App {
 
             let block = shift(pl.graph);
             let first = R::new(m.l, m.t + g.px(CARD_T) - sy, m.r, block.b + g.px(AXIS_H));
-            g.round(first, g.px(16.0), th.card);
-            g.round(R::new(m.l, first.b + g.px(8.0), m.r, pl.last_bottom + g.px(14.0) - sy), g.px(16.0), th.card);
+            g.card(first, g.px(16.0), th.card);
+            g.card(R::new(m.l, first.b + g.px(8.0), m.r, pl.last_bottom + g.px(14.0) - sy), g.px(16.0), th.card);
             self.draw_graph_block(g, it, block, &mut buffers);
             self.draw_axis(g, block, &graph_span(d.tick_ms));
             if let Some((cap, segs)) = &it.composition {

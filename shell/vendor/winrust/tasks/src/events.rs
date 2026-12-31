@@ -173,6 +173,10 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool) {
                 InvalidateRect(hwnd, std::ptr::null(), 0);
                 Some(0)
             },
+            WM_TIMER if w == crate::draw::strip::MOVE_TIMER => {
+                a.on_move_timer(hwnd);
+                Some(0)
+            }
             WM_TIMER if w == TOAST_TIMER => {
                 unsafe { KillTimer(hwnd, w) };
                 a.ui.borrow_mut().toast = None;

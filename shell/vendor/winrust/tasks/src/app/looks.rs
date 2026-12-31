@@ -35,7 +35,10 @@ pub fn looks(ui: &Ui, d: &Data, scale: f64) -> Option<Vec<Look>> {
     let buttons: Vec<bool> = lay.buttons.iter().map(|b| mouse::enabled(ui, d, b.1)).collect();
     // where the rows are, then the buttons above them
     let mut out = vec![(lay.body, number((ui.rows.len(), ui.scroll.to_bits()))), (lay.band, number((buttons, picked.is_some_and(crate::restart::offered))))];
-    for (i, m) in lay.cols.iter().enumerate().filter_map(|(i, &c)| Some((i, cols[c].metric?))) {
+    if lay.strip.h() > 0 {
+        out.push((lay.strip, number(d.ticks)));
+    }
+    for (i, m) in lay.cols.iter().enumerate().filter_map(|(i, &c)| Some((i, cols[c].metric?))).filter(|_| lay.strip.h() == 0) {
         let look = crate::draw::agg_text(d, m);
         out.push((R::new(xs[i], lay.header.t, xs[i + 1], lay.header.b), number(look)));
     }
@@ -66,15 +69,22 @@ fn changed(was: &[Look], now: &[Look]) -> Option<Vec<R>> {
 impl App {
     /// After a refresh: only what looks different is painted.
     pub(super) fn invalidate_changed(&self) {
+        self.after_reading(&|parts| match (parts, self.win.handle.hwnd()) {
+            (Some(parts), Some(h)) => parts.iter().for_each(|r| unsafe { InvalidateRect(h as HWND, &r.rc(), 0); }),
+            _ => self.invalidate(),
+        });
+    }
+
+    /// Asks for what looks different (None: everything) to be painted.
+    pub(crate) fn after_reading(&self, paint: &dyn Fn(Option<Vec<R>>)) {
         let dress = Some((winrust_common::lang(), winrust_common::style::style()));
         if self.dress.replace(dress) != dress {
-            return self.invalidate();
+            return paint(None);
         }
         let now = looks(&self.ui.borrow(), &self.data.borrow(), self.scale);
-        let (Some(parts), Some(h)) = (now.and_then(|n| changed(&self.painted.borrow(), &n)), self.win.handle.hwnd()) else { return self.invalidate() };
-        for r in parts {
-            unsafe { InvalidateRect(h as HWND, &r.rc(), 0) };
-        }
+        // what is around the graphs does not change with a reading
+        let body = self.ui.borrow().lay.as_ref().filter(|_| self.ui.borrow().page == Page::Performance).map(|l| vec![R { r: l.client.r, ..l.body }]);
+        paint(body.or_else(|| now.and_then(|n| changed(&self.painted.borrow(), &n))));
     }
 
     /// Keeps what has just been painted. A part that was not reached keeps what it showed before.
