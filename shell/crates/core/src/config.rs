@@ -255,6 +255,10 @@ pub struct Look {
     pub marquee: bool,
     /// Around everything of glass: islands, panels, menus and the music on the desktop.
     pub shadow: bool,
+    /// A wallpaper of Wallpaper Engine that is wide enough goes over all displays, in their real sizes.
+    pub across: bool,
+    /// What is between the pictures of two displays, in mm: their edges.
+    pub across_gap: f32,
 }
 
 choice!(
@@ -510,6 +514,8 @@ impl Default for Look {
             speed: MotionSpeed::Normal,
             marquee: true,
             shadow: true,
+            across: false,
+            across_gap: 20.0,
         }
     }
 }
@@ -692,6 +698,7 @@ impl Config {
             }
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        self.look.across_gap = if self.look.across_gap.is_finite() { self.look.across_gap.clamp(0.0, 200.0) } else { 20.0 };
         let within = |v: f32, most: f32| if v.is_finite() { v.clamp(0.0, most) } else { 1.0 };
         (self.look.corners, self.look.bend) = (within(self.look.corners, 1.0), within(self.look.bend, crate::skin::BEND_MOST));
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 28.0 };

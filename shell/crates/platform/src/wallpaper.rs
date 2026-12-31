@@ -208,9 +208,32 @@ pub fn engine_draws() -> bool {
     engine().is_some()
 }
 /// What it has noted, and the name it knows the user by.
-fn engine_config() -> (String, String) {
+pub(crate) fn engine_config() -> (String, String) {
     let config = engine_exe().and_then(|e| std::fs::read_to_string(std::path::Path::new(&e).with_file_name("config.json")).ok());
     (config.unwrap_or_default(), std::env::var("USERNAME").unwrap_or_default())
+}
+/// Where its wallpapers of the workshop are, and those of the user's own making.
+pub(crate) fn workshop() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    let exe = std::path::PathBuf::from(engine_exe()?);
+    Some((exe.ancestors().nth(3)?.join(r"workshop\content\431960"), exe.with_file_name(r"projects\myprojects")))
+}
+/// The screens that show something, by the names Windows has for them: `left, top, width, height`.
+pub(crate) fn screens() -> Vec<(String, (i32, i32, i32, i32))> {
+    let read = || unsafe {
+        let d = desktop()?;
+        let mut out = vec![];
+        for i in 0..d.GetMonitorDevicePathCount()? {
+            let m = d.GetMonitorDevicePathAt(i)?;
+            // One that is not connected any more has none.
+            let r = d.GetMonitorRECT(PCWSTR(m.0)).unwrap_or_default();
+            let name = text(m);
+            if r.right > r.left && r.bottom > r.top {
+                out.push((name, (r.left, r.top, r.right - r.left, r.bottom - r.top)));
+            }
+        }
+        Result::Ok(out)
+    };
+    read().unwrap_or_default()
 }
 /// What to play for this project.json so that it begins without clocks, players and the like: a preset of ours. The
 /// wallpaper itself if it has none on, or if the user has already changed something of it in Wallpaper Engine.
@@ -255,7 +278,7 @@ fn engine_set() -> (Vec<String>, Option<String>) {
     (at, file.filter(|p| std::path::Path::new(p).is_file()))
 }
 /// The name of its folder tells one of its wallpapers from another.
-fn folder_of(file: &str) -> String {
+pub(crate) fn folder_of(file: &str) -> String {
     std::path::Path::new(file).parent().and_then(|d| d.file_name()).unwrap_or_default().to_string_lossy().into_owned()
 }
 /// A picture of it, for Windows to show behind it and wherever Wallpaper Engine draws nothing.
@@ -370,6 +393,8 @@ pub fn take(path: &str, set: impl FnOnce(bool)) -> bool {
 /// Let Wallpaper Engine show this one, and remember what was there. Returns when it can be seen.
 pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
     let (at, shows) = engine_set();
+    let (file, opens) = crate::across::opens(file, &at);
+    let file = file.as_str();
     let before = match now() {
         // It would only go on with the new one.
         n if n == ENGINE => {
@@ -387,12 +412,11 @@ pub fn play(file: &str, set: impl FnOnce(bool)) -> bool {
     let view = || unsafe { crate::lock::shot_of(0, 0, w, h, false) }.ok();
     let first = view();
     let open = || {
-        let open = format!("openWallpaper -file \"{file}\"");
-        if at.is_empty() {
-            tell_engine(&open);
+        if opens.is_empty() {
+            tell_engine(&format!("openWallpaper -file \"{file}\""));
         }
-        for a in &at {
-            tell_engine(&format!("{open} -location {a}"));
+        for (a, file) in &opens {
+            tell_engine(&format!("openWallpaper -file \"{file}\" -location {a}"));
         }
         let mut plays = false;
         for i in 0..50 {
