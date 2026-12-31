@@ -28,13 +28,13 @@ Done and tested, but not yet judged by Pedro:
 
 - Eclipse's Alt+Tab with the light of every app (`4b162db`): better, he wants to come back to it later. Orbit's and Cockpit's are slow on the Intel display: 38 and 18 ms per picture.
 - The outline no longer flashes: only Horizon's frames draw it now (`tiling/start.ps1`), not GlazeWM as well. Floating windows have none for that reason.
-- Maximised (Alt+M) is one big tile in front of the others (Pedro: "kinda works", ask what is missing); Alt+F is real full screen.
+- Maximised (Alt+M) is one big tile in front of the others (Pedro: "pretty good", leave it as it is); Alt+F is real full screen.
 - Windows glide in all directions, between displays, and when minimised and brought back.
 - Open panels let a little less through (`ground` in `shell/src/surface.rs`, `large` in `compose/src/liquid.rs`).
 
 To do, in this order:
 
-- [ ] Glass that is glass all over. Pedro: panels and widgets feel opaque, with the bending and the light only at their edges, and the rest is just a blurred part. He wants the whole piece to look like one solid, three-dimensional body of glass with rounded edges: thickness, a curved surface that bends and catches light across all of it, not only a rim. Text has to stay easy to read (he asked for slightly more solid panels on 31 December), so try depth and light before more tint. In `compose/src/liquid.hlsl` and `liquid.rs`; pictures of two or three directions for him first, and measure the cost on the Intel display.
+- [ ] Glass that is glass all over. Begun by an agent on a branch of its own (`git branch --sort=-committerdate`); its last commit says how far it is. Pedro: panels and widgets feel opaque, with the bending and the light only at their edges, and the rest is just a blurred part. He wants the whole piece to look like one solid, three-dimensional body of glass with rounded edges: thickness, a curved surface that bends and catches light across all of it, not only a rim. Text has to stay easy to read (he asked for slightly more solid panels on 31 December), so try depth and light before more tint. In `compose/src/liquid.hlsl` and `liquid.rs`; pictures of two or three directions for him first, and measure the cost on the Intel display.
 - [ ] The Task Manager in the three looks. Begun on the branch `worktree-agent-aeaf9e6038a077fc2`; its last commit says how far it is. Pedro wants to see pictures before it goes in.
 - [ ] Vitral 2.4.0 (`upstream/main`, 60714b0), on a branch of its own. A trial merge had 11 conflicts in 6 files. Of use: keys over programs that run as administrator, search for Windows settings, a light glass colour. Look most closely at light glass and Alt+Tab, and keep our own where the two disagree.
 - [ ] Orbit's and Cockpit's Alt+Tab on the Intel display: the background at half size, as Eclipse does it.
