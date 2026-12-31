@@ -117,7 +117,7 @@ impl Plate {
     }
     /// Large enough, and not far too large.
     pub fn fits(&self, w: i32, h: i32) -> bool {
-        self.w >= w && self.h >= h && self.w * self.h <= (w + 256) * (h + 256) * 2
+        self.w >= w && self.h >= h && self.w * self.h <= (w + 256) * (h + 256)
     }
 
     /// From now on only these parts are drawn.
@@ -152,6 +152,11 @@ impl Plate {
         parts.iter().copied().reduce(|a, b| R::new(a.l.min(b.l), a.t.min(b.t), a.r.max(b.r), a.b.max(b.b))).unwrap_or(R::new(0, 0, 0, 0))
     }
 
+    pub fn covers(&self, r: R) -> bool {
+        let area = |r: R| r.w() as i64 * r.h() as i64;
+        self.clips.borrow().last().is_some_and(|c| c.parts.iter().map(|p| p.and(r)).filter(|p| !p.empty()).map(area).sum::<i64>() == area(r))
+    }
+
     /// The pixels, once GDI is done with them. Each piece: where it begins (x, y), and its row.
     pub fn rows(&self, r: R, mut each: impl FnMut(i32, i32, &mut [u32])) {
         let clips = self.clips.borrow();
@@ -179,13 +184,16 @@ impl Plate {
         }
     }
 
-    /// Single pixels, anywhere: `lay` puts the light on what is there.
+    /// Single pixels: `lay` puts the light on what is there.
     pub fn points(&self, all: &[(i32, i32, u32)], lay: impl Fn(u32, u32) -> u32) {
         unsafe { GdiFlush() };
-        for &(x, y, c) in all.iter().filter(|p| p.0 >= 0 && p.1 >= 0 && p.0 < self.w && p.1 < self.h) {
-            unsafe {
-                let px = self.bits.add((y * self.w + x) as usize);
-                *px = lay(*px, c);
+        let clips = self.clips.borrow();
+        for r in clips.last().map_or(&[][..], |c| &c.parts) {
+            for &(x, y, c) in all.iter().filter(|p| r.contains(p.0, p.1)) {
+                unsafe {
+                    let px = self.bits.add((y * self.w + x) as usize);
+                    *px = lay(*px, c);
+                }
             }
         }
     }

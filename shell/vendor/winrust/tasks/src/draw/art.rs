@@ -1,5 +1,5 @@
-//! What is behind everything in the window. Its pieces are made once for a look and put together for each size, then it is
-//! only copied.
+//! What is behind everything in the window. Its pieces are made once for a look; where something has to be painted they are
+//! put together there, which costs little more than copying them.
 use super::{cockpit, eclipse, orbit, sprite::Sprite};
 use crate::ui::{plate::Plate, *};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -18,6 +18,7 @@ pub struct Places {
 
 #[derive(Default)]
 pub struct Art {
+    /// What is behind the instruments, which are painted again and again while they move.
     kept: Option<(Places, Theme, Plate)>,
     pieces: Pieces,
 }
@@ -75,22 +76,28 @@ pub fn seed(name: &str) -> f32 {
 }
 
 impl Art {
-    /// Copies `r` of it, putting it together anew if the window is not what it was.
-    pub fn lay(&mut self, g: &G, at: Places, r: R) {
-        if self.kept.as_ref().is_none_or(|k| k.0 != at || k.1 != g.th) {
-            if self.pieces.of != Some(g.th) {
-                self.pieces = Pieces { of: Some(g.th), ..Pieces::default() };
-            }
-            let (w, h) = at.size;
-            let old = self.kept.take().map(|k| k.2).filter(|p| p.fits(w, h));
-            self.kept = old.or_else(|| Plate::with_room(w, h)).map(|p| {
-                draw(&G { dc: p.dc, on: Some(&p), s: g.s, th: g.th, fonts: g.fonts }, &p, &at, &mut self.pieces);
-                (at, g.th, p)
-            });
+    /// Lays it on `p`, as far as that is painted now.
+    pub fn lay(&mut self, g: &G, p: &Plate, at: Places) {
+        let (dirty, strip) = (p.seen(), at.strip);
+        let inside = !strip.empty() && dirty.and(strip) == dirty;
+        if let Some((_, _, kept)) = self.kept.as_ref().filter(|k| inside && k.0 == at && k.1 == g.th) {
+            unsafe { BitBlt(g.dc, strip.l, strip.t, strip.w(), strip.h(), kept.dc, 0, 0, SRCCOPY) };
+            return;
         }
-        match &self.kept {
-            Some((_, _, p)) => unsafe { BitBlt(g.dc, r.l, r.t, r.w(), r.h(), p.dc, r.l, r.t, SRCCOPY); },
-            None => g.fill(r, g.th.bg),
+        if self.pieces.of != Some(g.th) {
+            self.pieces = Pieces { of: Some(g.th), ..Pieces::default() };
+        }
+        match g.th.skin {
+            Skin::Orbit => orbit::sky(g, p, &at, &mut self.pieces),
+            Skin::Cockpit => cockpit::metal(g, p, &at, &mut self.pieces),
+            Skin::Eclipse => eclipse::dark(g, p, &at, &mut self.pieces),
+        }
+        if !strip.empty() && p.covers(strip) {
+            let old = self.kept.take().map(|k| k.2).filter(|k| k.fits(strip.w(), strip.h()));
+            self.kept = old.or_else(|| Plate::with_room(strip.w(), strip.h())).map(|k| {
+                unsafe { BitBlt(k.dc, 0, 0, strip.w(), strip.h(), g.dc, strip.l, strip.t, SRCCOPY) };
+                (at, g.th, k)
+            });
         }
     }
     /// Nobody sees the window: its memory is better used elsewhere.
@@ -120,10 +127,9 @@ pub fn ground(g: &G, r: R, percent: bool, draw: impl FnOnce(&G, R)) {
         }
         let i = all.iter().position(|a| a.0 == (w, h, percent)).unwrap_or_else(|| {
             // no page has more; a window that changes its size would leave one behind for every size
-            if all.len() > 3 {
-                all.remove(0);
-            }
-            if let Some(p) = Plate::new(w, h) {
+            let old = if all.len() > 3 { Some(all.remove(0).1).filter(|p| p.fits(w, h)) } else { None };
+            if let Some(p) = old.or_else(|| Plate::with_room(w, h)) {
+                p.only(&[R::new(0, 0, w, h)]);
                 let on = G { dc: p.dc, on: Some(&p), s: g.s, th: g.th, fonts: g.fonts };
                 let at = R::new(0, 0, w, h);
                 on.fill(at, g.th.card);
@@ -136,16 +142,6 @@ pub fn ground(g: &G, r: R, percent: bool, draw: impl FnOnce(&G, R)) {
             unsafe { BitBlt(g.dc, r.l, r.t, w, h, p.dc, 0, 0, SRCCOPY) };
         }
     });
-}
-
-fn draw(g: &G, p: &Plate, at: &Places, pieces: &mut Pieces) {
-    p.only(&[R::new(0, 0, at.size.0, at.size.1)]);
-    match g.th.skin {
-        Skin::Orbit => orbit::sky(g, p, at, pieces),
-        Skin::Cockpit => cockpit::metal(g, p, at, pieces),
-        Skin::Eclipse => eclipse::dark(g, p, at, pieces),
-    }
-    unsafe { GdiFlush() };
 }
 
 /// The colour of a pixel, with the noise that hides the steps.

@@ -113,12 +113,12 @@ fn lattice(g: &G, at: &Places) {
     let (th, s) = (g.th, g.s as f32);
     let q = at.hollow;
     g.light(|l| {
-        if q.h() > g.px(110.0) && at.nav.w() > g.px(120.0) {
+        if q.h() > g.px(110.0) && at.nav.w() > g.px(120.0) && g.shown(q) {
             let m = (at.nav.w() as f32 / 2.0, (q.t + q.b) as f32 / 2.0);
             rooms(l, m, (at.nav.w() as f32 / 2.0 - 22.0 * s, (q.h() as f32 / 2.0 - 18.0 * s).min(140.0 * s)), 7, &th, s);
         }
         l.beam((at.nav.r as f32, 0.0), (at.nav.r as f32, at.size.1 as f32), th.text, (0.0, 0.16), s);
-        if at.strip.h() == 0 {
+        if at.strip.h() == 0 || !g.shown(at.strip) {
             return;
         }
         // the shelves, seen from the front: closer to each other the farther they are

@@ -75,7 +75,7 @@ pub fn sky(g: &G, p: &Plate, at: &Places, pieces: &mut Pieces) {
     let (tall, wide) = ((308.0 * s).ceil() as i32, ((nav * 0.18 + 472.0) * s) as i32);
     let world = pieces.get("world", at.nav.w(), || Sprite::new(wide, tall, |c, x, y| planet(c, x as f32 / s, (y - tall) as f32 / s, 0.0, nav, &th)));
     world.put(p, 0, h - tall, R::new(0, 0, w, h));
-    if at.strip.h() > 0 {
+    if at.strip.h() > 0 && g.shown(at.strip) {
         let (m, half) = (centre(at.strip), (140.0 * s) as i32);
         let up = at.strip.h() / 2;
         let one = pieces.get("hole", at.strip.h(), || Sprite::new(half * 2, at.strip.h(), |c, x, y| hole(c, (x - half) as f32 / s, (y - up) as f32 / s, &th)));

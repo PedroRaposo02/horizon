@@ -222,18 +222,16 @@ impl Light<'_> {
         });
     }
 
-    /// Everything nearer than `r`, as strong as `strength` says for the distance.
-    fn spot(&self, m: P, r: f32, c: Rgb, strength: impl Fn(f32) -> f32) {
+    /// Everything nearer than `r`, as strong as `strength` says for the distance; so many pixels at a time are alike.
+    fn spot(&self, m: P, r: f32, c: Rgb, even: usize, strength: impl Fn(f32) -> f32) {
         self.on.rows(span(&[m], r), |x0, y, row| {
             let dy = y as f32 + 0.5 - m.1;
             let half = (r * r - dy * dy).max(0.0).sqrt() + 1.0;
             let from = ((m.0 - half) as i32 - x0).clamp(0, row.len() as i32);
             let to = ((m.0 + half) as i32 + 1 - x0).clamp(from, row.len() as i32);
-            for (i, px) in row[from as usize..to as usize].iter_mut().enumerate() {
-                let a = strength(((x0 + from + i as i32) as f32 + 0.5 - m.0).hypot(dy));
-                if a > 0.0 {
-                    *px = blend(*px, c, a);
-                }
+            for (i, some) in row[from as usize..to as usize].chunks_mut(even).enumerate() {
+                let dx = (x0 + from + (i * even) as i32) as f32 + even as f32 / 2.0 - m.0;
+                lay_row(some, code(c), (strength((dx * dx + dy * dy).sqrt()).max(0.0) * 256.0 + 0.5) as u32);
             }
         });
     }
@@ -288,16 +286,17 @@ impl Light<'_> {
         }
         if sweep >= 360.0 {
             let half = w.max(1.0) / 2.0 + 0.5;
-            return self.spot(c, r + half, col, |d| a * (half - (d - r).abs()).clamp(0.0, 1.0));
+            return self.spot(c, r + half, col, 1, |d| a * (half - (d - r).abs()).clamp(0.0, 1.0));
         }
         self.stroke(&around(c, r, from, sweep), col, &[(w, a)], |_, _| 1.0);
     }
     pub fn disc(&self, c: P, r: f32, col: Rgb, a: f32) {
-        self.spot(c, r + 0.5, col, |d| a * (r + 0.5 - d).clamp(0.0, 1.0));
+        self.spot(c, r + 0.5, col, 1, |d| a * (r + 0.5 - d).clamp(0.0, 1.0));
     }
     /// Light around a point, gone at `r`.
     pub fn glow(&self, c: P, r: f32, col: Rgb, a: f32) {
-        self.spot(c, r, col, |d| a * (1.0 - d / r).max(0.0));
+        // a wide one changes by less than a step from one pixel to the next
+        self.spot(c, r, col, ((r / a.max(0.01) / 256.0) as usize).clamp(1, 16), |d| a * (1.0 - d / r).max(0.0));
     }
     pub fn plate(&self, r: R, shape: Shape, c: Rgb, a: f32) {
         self.on.fill(r, &shape, c, a);

@@ -102,6 +102,9 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool, args: &[String]) {
                 if minimized.replace(w == SIZE_MINIMIZED) && w != SIZE_MINIMIZED {
                     a.on_restored();
                 }
+                if w == SIZE_MINIMIZED {
+                    a.rest();
+                }
                 a.invalidate();
                 None
             }
@@ -241,6 +244,7 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool, args: &[String]) {
                         d.close(false);
                         a.save_settings();
                         a.win.set_visible(false);
+                        a.rest();
                     } else {
                         a.quit();
                     }

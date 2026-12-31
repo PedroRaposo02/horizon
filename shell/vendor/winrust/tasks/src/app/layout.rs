@@ -274,7 +274,7 @@ impl App {
                 let dirty = R::new(dirty.left, dirty.top, dirty.right, dirty.bottom);
                 let ui = &*ui;
                 let Some(lay) = &ui.lay else { unreachable!() };
-                self.art.borrow_mut().lay(&g, crate::draw::strip::places(lay), dirty);
+                self.art.borrow_mut().lay(&g, back, crate::draw::strip::places(lay));
                 match ui.page {
                     Page::Performance => self.draw_performance(&g, ui, d, lay),
                     Page::Insights => self.draw_insights(&g, ui, d, lay),
@@ -313,6 +313,13 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Nobody sees the window: what it is painted with is made again when somebody does.
+    pub fn rest(&self) {
+        self.art.borrow_mut().clear();
+        self.back.take();
+        self.painted.take();
     }
 
     /// Ставит поле поиска в шапку (оно настоящее, а рамка вокруг нарисована).
