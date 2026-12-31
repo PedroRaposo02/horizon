@@ -284,26 +284,25 @@ float4 cockpit_face(uint i, float2 q, float px) {
 
 // ---- Eclipse
 
-float weave(float2 p, float2 every, float2 w, float px) {
-    float2 d = abs(frac(p / every + 0.5) - 0.5) * every;
-    return max(thread(d.x, w.x, px), thread(d.y, w.y, px));
-}
+// How bright a strand is while light runs along it, outwards. `s`: how far along.
+float runs(float s, float seed) { float f = frac(s * 0.32 - flow * 0.62 + seed); return 0.55 + 1.7 * exp(-(1.0 - f) * 9.0) * smoothstep(1.0, 0.94, f) * 1.5; }
+float sun() { return lerp(0.02, 0.305, open_ * (2.0 - open_)) * lerp(1.7, 1.0, hole.w); }
 float4 ps_eclipse(VSOut o) : SV_TARGET {
     float px = 0.75 / size.y;
     float2 P = o.q, C = float2(0.0, 0.004);
     float3 real = desktop(P, 4.4 * open_), white = lerp(lamp.rgb, 1.0, 0.62);
     float2 d = (P - C) / focus;
     float r = length(P - C), a = atan2(P.y - C.y, P.x - C.x) / (2.0 * PI) + 0.5;
-    // The moon before its sun.
-    float R = lerp(0.02, 0.305, open_ * (2.0 - open_)) * lerp(1.7, 1.0, hole.w), e = r - R;
-    float rays = 0.5 * noise(float2(a * 11.0, 1.7), 11.0) + 0.3 * noise(float2(a * 37.0, 5.0 + flow * 0.12), 37.0) + 0.2 * noise(float2(a * 140.0, 9.0), 140.0);
-    float corona = exp(-max(e, 0.0) * 9.5) * (0.05 + 0.42 * rays * rays) + exp(-max(e, 0.0) * 95.0) * 0.72;
-    float shaft = pow(rays, 3.0) * exp(-max(e, 0.0) * 4.0) * 0.16;
-    float3 c = (white * corona + lamp.rgb * (shaft + 0.045 * exp(-max(e, 0.0) * 3.2))) * step(0.0, e + px);
+    // The moon before its sun, whose light breathes and turns.
+    float R = sun(), e = r - R, breath = 1.0 + 0.16 * sin(flow * 3.1) + 0.07 * sin(flow * 7.3 + 1.0);
+    float rays = 0.5 * noise(float2(a * 11.0 + flow * 0.22, 1.7 + flow * 0.5), 11.0) + 0.3 * noise(float2(a * 37.0 - flow * 0.5, 5.0 + flow * 0.8), 37.0) + 0.2 * noise(float2(a * 140.0 + flow, 9.0), 140.0);
+    float corona = exp(-max(e, 0.0) * 9.5 / breath) * (0.24 + 0.85 * rays * rays) + exp(-max(e, 0.0) * 62.0) * 0.95;
+    float shaft = pow(rays, 3.0) * exp(-max(e, 0.0) * 2.6 / breath) * 0.75;
+    float3 c = (white * corona + lamp.rgb * (shaft + 0.06 * exp(-max(e, 0.0) * 3.2))) * step(0.0, e + px);
     float moon = smoothstep(px, -px, e);
-    // Shelves without an end: walls beside walls, floors under floors, all of light. Depth is what is nearest first.
+    // Shelves without an end: walls beside walls, floors under floors, all of light. They drift towards us.
     float3 net = 0.0;
-    float z0 = 2.6 + world.x * 0.5 - at_ * world.x;
+    float z0 = 2.6 + world.x * 0.5 - (at_ + flow * 0.42) * world.x;
     [loop] for (int k = 0; k < 3; k++) {
         float X = world.y * (1.0 + 1.05 * k) + 0.36, Y = 0.62 + 1.24 * k;
         float t = X / max(abs(d.x), 1e-4), s = Y / max(abs(d.y), 1e-4);
@@ -315,12 +314,12 @@ float4 ps_eclipse(VSOut o) : SV_TARGET {
             float beam = thread((frac(q.x / 1.24 + 0.5) - 0.5) * 1.24, 0.004, pz);
             float n = floor(q.y / world.x + 0.5), some = 0.25 + 0.75 * pow(hash(float2(n, k + 3.0)), 2.0);
             float depth = exp(-t * 0.10);
-            net += (lamp.rgb * post * some * 0.55 + white * beam * 0.38) * depth * weak;
+            net += (lamp.rgb * post * some * runs(abs(d.y) * t, hash(float2(n, 9.0 + k))) * 0.6 + white * beam * runs(-t, hash(float2(floor(q.x / 1.24 + 0.5), 4.0 + k + (d.x > 0.0 ? 7.0 : 0.0)))) * 0.42) * depth * weak;
             // Books of light on the shelves.
-            float v = frac(q.y / 0.082), id = floor(q.y / 0.082), up = frac(q.x / 1.24 + 0.0);
+            float v = frac(q.y / 0.082), id = floor(q.y / 0.082), up = frac(q.x / 1.24);
             float b = hash(float2(id, floor(q.x / 1.24) + 17.0 * k + (d.x > 0.0 ? 5.0 : 0.0)));
             float pw = pz / 0.082 * max(1.0, 1.0 / max(abs(d.x), 0.05) * 0.8);
-            net += lamp.rgb * step(0.55, b) * smoothstep(0.5, 0.1, abs(v - 0.5)) * saturate(0.6 / max(pw, 0.05) * 0.12) * pow(up, 2.0) * 0.16 * b * depth * weak;
+            net += lamp.rgb * step(0.55, b) * smoothstep(0.5, 0.1, abs(v - 0.5)) * saturate(0.6 / max(pw, 0.05) * 0.12) * pow(up, 2.0) * 0.16 * b * (1.0 + 0.8 * sin(flow * 4.0 + b * 40.0)) * depth * weak;
         }
         pz = s * px / focus;
         if (s < 40.0) {
@@ -328,20 +327,77 @@ float4 ps_eclipse(VSOut o) : SV_TARGET {
             float rail = thread((frac(q.x / 0.405 + 0.5) - 0.5) * 0.405, 0.0028, pz);
             float bar = thread((frac(q.y / world.x + 0.5) - 0.5) * world.x, 0.003, pz * max(1.0, 1.0 / max(abs(d.y), 0.05) * 0.8));
             float n = floor(q.x / 0.405 + 0.5), some = 0.2 + 0.8 * pow(hash(float2(n, k + 31.0)), 2.0);
-            net += (white * rail * some * 0.42 + lamp.rgb * bar * 0.22) * exp(-s * 0.10) * weak;
+            net += (white * rail * some * runs(-s, hash(float2(n, k + 13.0 + (d.y > 0.0 ? 5.0 : 0.0)))) * 0.5 + lamp.rgb * bar * 0.22) * exp(-s * 0.10) * weak;
         }
     }
     // Where they meet there is only light, and the moon hides that.
-    c += net * (0.34 + 0.30 * exp(-max(e, 0.0) * 5.0)) * saturate(open_ * 1.5 - 0.2);
+    c += net * (0.36 + 0.85 * exp(-max(e, 0.0) * 3.0)) * saturate(open_ * 1.5 - 0.2);
     c += lamp.rgb * 0.006 + real * 0.02;
     c = lerp(c, 0.0, moon);
     // Its last pearl.
     float2 g = P - C - R * normalize(float2(0.62, -0.78));
-    float pearl = exp(-dot(g, g) * 5200.0) * 1.2 + exp(-length(g) * 34.0) * 0.32 + exp(-abs(g.y) * 260.0) * exp(-abs(g.x) * 14.0) * 0.18;
-    c += white * pearl * hole.w * smoothstep(0.5, 1.0, open_);
+    float pearl = exp(-dot(g, g) * 5200.0) * 1.6 + exp(-length(g) * 26.0) * 0.5 + exp(-abs(g.y) * 260.0) * exp(-abs(g.x) * 9.0) * 0.3;
+    c += white * pearl * breath * hole.w * smoothstep(0.5, 1.0, open_);
     c = saturate(1.0 - exp(-c * 1.35));
     return float4(lerp(real, c, saturate(open_ * 1.5)), 1.0);
 }
+
+// The light that a window throws into the shelves: its own picture, drawn out into strands. Four sheets each: up and down
+// in its own plane, over it and under it into the depth, and beside it.
+VSOut vs_light(uint id : SV_VertexID, uint inst : SV_InstanceID) {
+    VSOut o;
+    uint i = inst / 4, k = inst % 4;
+    float2 c = float2(id & 1, id >> 1) * 2.0 - 1.0;
+    float3 R = rgt[i].xyz, D = dwn[i].xyz;
+    if (k == 0) {
+        o.q = float2(c.x, c.y * (1.0 + 3.2 / length(D)));
+        o.P = mid[i].xyz + o.q.x * R + o.q.y * D;
+    } else {
+        float w = c.y < 0.0 ? -(mid[i].z - abs(R.z) - 0.42) : 9.0;
+        o.q = float2(c.x, w);
+        o.P = mid[i].xyz + float3(0.0, 0.0, w) + (k == 1 ? c.x * R - D : k == 2 ? c.x * R + D : c.x * D - sign(mid[i].x + 1e-5) * R);
+    }
+    float z = max(o.P.z, 0.05);
+    o.pos = float4(o.P.x * focus * 2.0 / wide, -o.P.y * focus * 2.0, 0.5 * z, z);
+    o.i = inst;
+    return o;
+}
+float4 ps_light(VSOut o) : SV_TARGET {
+    uint i = o.i / 4, k = o.i % 4;
+    float h = length(dwn[i].xyz), n = k == 3 ? 17.0 : 34.0, x = (o.q.x * 0.5 + 0.5) * n, wx = max(fwidth(x), 1e-4);
+    float t = k == 0 ? (abs(o.q.y) - 1.0) * h : o.q.y;
+    if (k == 0 && t < 0.0) discard;
+    float id = min(floor(x), n - 1.0), own = hash(float2(id, k + 3.0)), way = t < 0.0 ? -t * 1.5 : t;
+    float body = pow(saturate(1.0 - abs(frac(x) - 0.5) * 2.0), 1.6);
+    // Close to the window it is still a reflection of it, and further off only light.
+    float near = k == 3 ? 0.0 : exp(-way * (k == 0 ? 2.0 : 4.0));
+    body = lerp(0.06 + 1.5 * body * (0.25 + 0.75 * own), 0.5, max(saturate(wx * 1.5 - 0.4), near * 0.7));
+    // Every strand breaks it a little differently.
+    float bend_ = (own - 0.5) * 0.055 * (1.0 - near) + 0.012 * sin(flow * 3.0 + id * 1.7), across = lerp((id + 0.5) / n, x / n, max(0.45, near)) + bend_;
+    float along = (k == 0 ? way * 0.42 / h : way * 0.42) - flow * 0.16 + (own - 0.5) * 0.10 * (1.0 - near);
+    along = abs(frac(along * 0.5) * 2.0 - 1.0);
+    if (k == 1 || (k == 0 && o.q.y < 0.0)) along = 1.0 - along;
+    float2 uv = k == 3 ? float2(mid[i].x > 0.0 ? along : 1.0 - along, across) : float2(across, along);
+    float3 bare = lamp.rgb * 0.35;
+    float3 w = bare;
+    if (more[i].w > 0.0) {
+        float2 smear = k == 3 ? float2(0.06, 0.012) : float2(0.012, 0.06);
+        w = lerp(bare, look(slot[i], saturate(uv), smear * 4.0 * (1.0 - 0.75 * near)), more[i].w);
+    }
+    // Also a dark window has a colour.
+    float top = max(w.r, max(w.g, w.b)), g = dot(w, 0.3333);
+    w = max(lerp(g, w, 1.8), 0.0) * (0.30 + 0.42 / (top + 0.32)) + lamp.rgb * 0.035;
+    float far = k == 0 ? exp(-way * 0.75) : exp(-way * 0.42) * 0.72;
+    if (k == 3) far *= 0.8 * saturate(abs(mid[i].x) * 3.0 - 0.2);
+    // Where it leaves the window it burns.
+    far *= 1.0 + 1.1 * exp(-way * 16.0);
+    if (more[i].z > 0.0) far *= lerp(1.0, 0.62, more[i].z);
+    float2 S = o.P.xy * focus / max(o.P.z, 0.05);
+    float e = length(S - float2(0.0, 0.004)) - sun(), dark = smoothstep(0.0, 0.035, e) * smoothstep(0.05, 0.7, o.P.z);
+    float all = body * far * runs(way, own) * dark * more[i].x * lerp(0.75, 1.0, more[i].y) * hole.w * saturate(open_ * 1.6 - 0.4);
+    return float4((1.0 - exp(-w * all * 1.3)) * 0.9, 0.0);
+}
+float4 ps_copy(VSOut o) : SV_TARGET { return float4(screen_.SampleLevel(samp, o.q / float2(wide, 1.0) + 0.5, 0).rgb, 1.0); }
 float4 eclipse_face(uint i, float2 q, float px) {
     float2 h = float2(length(rgt[i].xyz), length(dwn[i].xyz)), p = q * h;
     float d = box(p, h, 0.012), m = smoothstep(px, -px, d), lit = max(more[i].z, 0.7 * rgt[i].w);
