@@ -1,0 +1,215 @@
+[general]
+language = "auto"
+name = ""
+size = "normal"
+replace_taskbar = true
+win_key = true
+alt_tab = true
+alt_tab_style = "scene"
+media_keys = true
+clips_key = true
+clock = "h24"
+week_starts_monday = true
+welcomed = true
+updates = false
+desktop_menu = false
+menu_on = "everywhere"
+peek = true
+fan = true
+fan_all = true
+only = false
+search_key = true
+tasks = true
+
+[general.alt_tab_groups]
+
+[general.alt_tab_names]
+
+[look]
+theme = "dark"
+glass = "liquid"
+liquid = "clear"
+skin = "eclipse"
+corners = 0.4
+edge = "glow"
+bend = 1.0
+tint = 0.42
+accent = ""
+font = ""
+style = "calm"
+speed = "normal"
+marquee = true
+shadow = true
+across = false
+across_gap = 20.0
+
+[bar]
+order = [
+    "user",
+    "cpu",
+    "pill",
+    "clock",
+    "apps",
+    "status",
+    "gear",
+]
+below = ["clock"]
+all_screens = true
+apps_on = "everywhere"
+hide = "never"
+reserve_space = true
+maximised = "aside"
+icon_size = 28.0
+magnify = true
+middle_click_closes = false
+labels = true
+disk = "free"
+hidden_apps = []
+balance = "free"
+without = []
+locked = false
+
+[bar.icons]
+
+[[bar.places.foot]]
+island = "clock"
+end = "right"
+gap = 18.0
+
+[[bar.places.second]]
+island = "pill"
+end = "left"
+gap = 18.0
+
+[[bar.places.second]]
+island = "clock"
+end = "right"
+gap = 18.0
+
+[[bar.places.strip]]
+island = "pill"
+end = "left"
+gap = 18.0
+
+[[bar.places.strip]]
+island = "clock"
+end = "right"
+gap = 18.0
+
+[[bar.places.strip]]
+island = "status"
+end = "right"
+gap = 8.0
+
+[[bar.places.top]]
+island = "pill"
+end = "middle"
+gap = 0.0
+
+[[bar.places.top]]
+island = "user"
+end = "left"
+gap = 18.0
+
+[[bar.places.top]]
+island = "cpu"
+end = "left"
+gap = 23.0
+
+[[bar.places.top]]
+island = "gear"
+end = "right"
+gap = 18.0
+
+[[bar.places.top]]
+island = "status"
+end = "right"
+gap = 23.0
+
+[home]
+media = true
+timer = true
+stash = true
+todo = true
+notifications = true
+calendar = true
+focus_minutes = 25
+
+[weather]
+units = "celsius"
+
+[search]
+engine = "google"
+files = true
+
+[alerts]
+do_not_disturb = false
+quiet_until = 0
+in_pill = true
+codes = true
+code_copy = false
+seconds = 6
+agents = "off"
+shots = false
+muted = []
+
+[alerts.each]
+
+[alerts.sounds]
+
+[games]
+step_aside = true
+exes = []
+
+[feeds]
+github = ""
+spotify = ""
+calendars = []
+clipboard = true
+clipboard_kept = 150
+clipboard_pictures = true
+
+[ai]
+t3 = false
+orca = false
+codex = false
+sources = []
+number = "fullest"
+count = "left"
+detail = "rings"
+warn = true
+warn_at = 90
+
+[ai.accounts]
+
+[widgets]
+music = true
+lyrics = true
+words = false
+island = false
+heard = true
+at = [
+    0.9987959,
+    0.09295775,
+]
+screen = ""
+walls = false
+player = "liquid"
+
+[lock]
+music = true
+weather = true
+notifications = true
+power = true
+event = true
+open = "none"
+
+[peek]
+play = true
+sound = "free"
+size = "normal"
+blur = true
+
+[tiling]
+dress = true
+frames = true
