@@ -3,6 +3,8 @@
 
 use std::time::{Duration, Instant};
 
+pub mod gate;
+
 /// A mass-1 spring. `omega` is the undamped angular frequency in rad/s, `zeta` the damping ratio.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spring {
