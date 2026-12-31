@@ -659,7 +659,7 @@ mod tests {
     #[test]
     fn a_changed_value_is_heard_at_once() {
         // As when Windows writes down what is pinned to its taskbar.
-        let key = format!(r"Software\VitralTest{}", std::process::id());
+        let key = format!(r"Software\VitralTestApps{}", std::process::id());
         let reg = |args: &[&str]| assert!(std::process::Command::new("reg").args(args).output().unwrap().status.success());
         let full = format!(r"HKCU\{key}");
         reg(&["add", &full, "/v", "a", "/d", "1", "/f"]);
