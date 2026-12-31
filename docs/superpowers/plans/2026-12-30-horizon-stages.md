@@ -18,9 +18,9 @@ Done ahead of their stage:
 
 ## Where we are (31 December 2026)
 
-Turn everything on or off: "Horizon on-off" in the Start menu or Flow Launcher (`tiling/toggle.ps1`). Wallpaper Engine is left alone. The program that runs is `C:\horizon-dev\app\vitral-shell.exe`, its settings are in `C:\horizon-dev`. After a build, turn it off, copy `shell\target\fast\vitral-shell.exe` there and turn it on.
+Turn everything on or off: "Horizon on-off" in the Start menu or Flow Launcher (`tiling/toggle.ps1`). Wallpaper Engine is left alone. The program that runs is `C:\horizon-dev\app\vitral-shell.exe`, its settings are in `C:\horizon-dev`. After a build, turn it off, run `setup\install.ps1` and turn it on. A copy of his settings is `setup/config.toml`; the README has the whole setup and pictures (`docs/horizon`), to be renewed when a look changes.
 
-The tiling is our own build of GlazeWM (`D:\Apps\glazewm-horizon`, pull request 1480 and our changes, nothing committed there; a copy of the changes is `C:\horizon-dev\glazewm-horizon.patch`). It runs from `target\release`, is built with `cargo build --release --locked --target-dir target-next`, and the one before is in `last-good`. Horizon's own one before is `C:\horizon-dev\app\vitral-shell.last-good.exe`. Two of its animation tests wait a fixed time and may fail while the PC is busy: run them again.
+The tiling is our own build of GlazeWM (`D:\Apps\glazewm-horizon`, pull request 1480 and our changes, nothing committed there; the changes are kept here as `tiling/glazewm-horizon.patch`). It runs from `target\release`, is built with `cargo build --release --locked --target-dir target-next`, and the one before is in `last-good`. Horizon's own one before is `C:\horizon-dev\app\vitral-shell.last-good.exe`. Two of its animation tests wait a fixed time and may fail while the PC is busy: run them again.
 
 Done, and Pedro has seen it: three looks, tiling, the four wallpapers over both displays, the picker with sharp covers, emptying the bin, frames around tiled windows, the toggle, Flow Launcher in the three looks, panels and the tray arrow that open in the way of the look, the menu of Windows left alone, the tray that opens at once, minimised windows that stay minimised, Flow Launcher with its own keys and folders written `D:/Apps`.
 
@@ -34,8 +34,9 @@ Done and tested, but not yet judged by Pedro:
 
 To do, in this order:
 
-- [ ] Glass that is glass all over. Begun by an agent on a branch of its own (`git branch --sort=-committerdate`); its last commit says how far it is. Pedro: panels and widgets feel opaque, with the bending and the light only at their edges, and the rest is just a blurred part. He wants the whole piece to look like one solid, three-dimensional body of glass with rounded edges: thickness, a curved surface that bends and catches light across all of it, not only a rim. Text has to stay easy to read (he asked for slightly more solid panels on 31 December), so try depth and light before more tint. In `compose/src/liquid.hlsl` and `liquid.rs`; pictures of two or three directions for him first, and measure the cost on the Intel display.
-- [ ] The Task Manager in the three looks. Begun on the branch `worktree-agent-aeaf9e6038a077fc2`; its last commit says how far it is. Pedro wants to see pictures before it goes in.
+- [ ] Glass that is glass all over. Pedro chose from pictures (https://claude.ai/artifact/MuWDFsfPnLjJLwhhMNUavy): Drop is the default, Slab and Cast are choices in Settings. Being built in on the branch `worktree-agent-a4d8ccc3012befdc7`. Text has to stay easy to read.
+- [x] The Task Manager in the three looks (`shell/vendor/winrust/tasks/src/draw`). Pedro likes all three.
+- [ ] The Task Manager extremely responsive, his only wish for it: making the resting background is slow, and shows when it opens, is resized or changes its look. On the branch `worktree-agent-aeaf9e6038a077fc2`.
 - [ ] Eclipse's Alt+Tab: places and movement that come from an eclipse. Pedro chose three of four sketches (https://claude.ai/artifact/9xuFJdDWCRm7esNsNtnzvo): Totality, Corona wheel and Fourth wall. All three are built, and those that are good enough become choices in Settings beside today's.
 - [ ] Vitral 2.4.0 (`upstream/main`, 60714b0), on a branch of its own. A trial merge had 11 conflicts in 6 files. Of use: keys over programs that run as administrator, search for Windows settings, a light glass colour. Look most closely at light glass and Alt+Tab, and keep our own where the two disagree.
 - [ ] Orbit's and Cockpit's Alt+Tab on the Intel display: the background at half size, as Eclipse does it.
