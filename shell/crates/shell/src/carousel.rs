@@ -8,7 +8,7 @@ use smooth_compose::carousel::{self as draws, Paper, Scene, Stage};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::carousel::{Card, Carousel, Pace, FOCUS, HOLE, PITCH, RING, STEP, WALL};
 use smooth_core::color::{rgb, Color};
-use smooth_core::config::{Look, Skin};
+use smooth_core::config::{EclipseScene, Look, Skin};
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Style};
@@ -40,6 +40,8 @@ const REST: Duration = Duration::from_secs(86_400);
 pub struct Told {
     pub monitor: isize,
     pub skin: Skin,
+    /// Which scene, in Eclipse.
+    pub scene: EclipseScene,
     pub pace: Pace,
     /// The colour of light, 0xRRGGBB.
     pub lamp: u32,
@@ -73,6 +75,7 @@ impl Told {
         Told {
             monitor,
             skin: st.cfg.look.skin,
+            scene: st.cfg.general.alt_tab_eclipse,
             pace: if motion.reduced { Pace::Still } else if motion.style == Style::Calm { Pace::Calm } else { Pace::Lively },
             lamp: byte(lamp.r) << 16 | byte(lamp.g) << 8 | byte(lamp.b),
             font: st.cfg.look.font.clone(),
@@ -82,9 +85,12 @@ impl Told {
             wins: wins.collect(),
         }
     }
+    fn kind(&self) -> usize {
+        Carousel::kind(self.skin, self.scene)
+    }
     /// `what`: `show`, or `ready` if it only may be shown soon.
     pub fn line(&self, what: &str) -> String {
-        let mut s = format!("{what}\t{}\t{}\t{}\t{:06x}\t{}\t{}\t{}\t{}", self.monitor, self.skin as u8, self.pace as u8, self.lamp, clean(&self.font), self.chosen, clean(&self.words), clean(&self.empty));
+        let mut s = format!("{what}\t{}\t{}\t{}\t{}\t{:06x}\t{}\t{}\t{}\t{}", self.monitor, self.skin as u8, self.scene as u8, self.pace as u8, self.lamp, clean(&self.font), self.chosen, clean(&self.words), clean(&self.empty));
         for w in &self.wins {
             s += &format!("\t{}\t{}\t{}\t{}", w.key, clean(&w.icon), clean(&w.name), clean(&w.note));
         }
@@ -95,6 +101,7 @@ impl Told {
         let mut t = Told {
             monitor: p.next()?.parse().ok()?,
             skin: *Skin::ALL.get(p.next()?.parse::<usize>().ok()?)?,
+            scene: *EclipseScene::ALL.get(p.next()?.parse::<usize>().ok()?)?,
             pace: *[Pace::Lively, Pace::Calm, Pace::Still].get(p.next()?.parse::<usize>().ok()?)?,
             lamp: u32::from_str_radix(p.next()?, 16).ok()?,
             font: p.next()?.into(),
@@ -140,8 +147,8 @@ struct Place {
     _target: DesktopWindowTarget,
 }
 impl Place {
-    fn new(gfx: &Rc<Gfx>, m: &Monitor, skin: Skin) -> Result<Place> {
-        let stage = Stage::new(gfx, m.id, skin as usize, (m.w as u32, m.h as u32), m.scale, &crate::app::file("shaders"))?;
+    fn new(gfx: &Rc<Gfx>, m: &Monitor, kind: usize) -> Result<Place> {
+        let stage = Stage::new(gfx, m.id, kind, (m.w as u32, m.h as u32), m.scale, &crate::app::file("shaders"))?;
         let (show, input) = win::pair(m.x, m.y, m.w, m.h, true)?;
         unsafe {
             let target = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(hwnd(show), false)?;
@@ -191,7 +198,7 @@ struct Open {
 }
 impl Open {
     fn new(told: &Told, m: &Monitor, at: (i32, i32)) -> Open {
-        Open { s: Carousel::new(told.skin, told.pace, m.w as f32 / m.h as f32), told: Told::default(), seen: HashMap::new(), cards: vec![], from: Some(at), at, buttons: vec![], pressed: None, dirty: true }
+        Open { s: Carousel::new(told.skin, told.pace, m.w as f32 / m.h as f32).with(told.scene), told: Told::default(), seen: HashMap::new(), cards: vec![], from: Some(at), at, buttons: vec![], pressed: None, dirty: true }
     }
     fn near(&self, m: &Monitor) -> Option<isize> {
         if self.from.is_some() || self.s.going() {
@@ -215,6 +222,9 @@ impl Open {
     }
     fn scene(&self, slot: impl Fn(isize) -> Option<Slot>, large: Option<Rect>, land: Option<Rect>) -> Scene {
         let s = &self.s;
+        let front = self.cards.iter().find(|c| c.key == s.shown()).map_or(1.6, |c| c.right[0].hypot(c.right[1]) / c.down[1].max(0.01));
+        let sky = s.sky(front);
+        let aisle = s.skin != Skin::Eclipse || s.scene == EclipseScene::Aisle;
         let cards = self.cards.iter().map(|c| {
             let c = match land {
                 Some(to) if s.going() && c.key == s.chosen => s.landed(*c, to),
@@ -236,7 +246,7 @@ impl Open {
             }
         });
         Scene {
-            kind: s.skin as usize,
+            kind: Carousel::kind(s.skin, s.scene),
             cards: cards.collect(),
             open: s.open(),
             left: 1.0 - s.grown(),
@@ -245,8 +255,8 @@ impl Open {
             speed: s.speed,
             focus: FOCUS,
             lamp: rgb(self.told.lamp),
-            hole: HOLE,
-            world: [STEP, WALL, RING, PITCH],
+            hole: if aisle { HOLE } else { sky.disc },
+            world: if aisle { [STEP, WALL, RING, PITCH] } else { sky.more },
             large: large.unwrap_or_default(),
         }
     }
@@ -292,8 +302,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let id = args.first().and_then(|a| a.parse::<isize>().ok());
     let m = all.iter().find(|m| Some(m.id) == id).or(all.iter().find(|m| m.primary)).or(all.first()).ok_or(Error::from(E_FAIL))?;
     // The screen and the look it will most likely be.
-    let skin = smooth_core::config::Config::load(&crate::app::file("config.toml")).look.skin;
-    serve(&gfx, Place::new(&gfx, m, skin)?, &rx, &ask)
+    let c = smooth_core::config::Config::load(&crate::app::file("config.toml"));
+    serve(&gfx, Place::new(&gfx, m, Carousel::kind(c.look.skin, c.general.alt_tab_eclipse))?, &rx, &ask)
 }
 
 /// What is made ready while nobody knows yet whether it will be shown.
@@ -346,7 +356,7 @@ fn serve(gfx: &Rc<Gfx>, first: Place, rx: &Receiver<In>, ask: &Sender<String>) -
                     }
                     let shows = l.starts_with("show");
                     if let Some((n, o)) = &mut open {
-                        if shows && !o.s.going() && places[*n].m.id == t.monitor && o.s.skin == t.skin {
+                        if shows && !o.s.going() && places[*n].m.id == t.monitor && Carousel::kind(o.s.skin, o.s.scene) == t.kind() {
                             o.tell(t);
                             continue;
                         }
@@ -357,7 +367,7 @@ fn serve(gfx: &Rc<Gfx>, first: Place, rx: &Receiver<In>, ask: &Sender<String>) -
                             let _ = DwmFlush();
                         }
                     }
-                    let fits = |r: &Ready| places[r.n].m.id == t.monitor && r.told.skin == t.skin && r.since.elapsed() < Duration::from_secs(1);
+                    let fits = |r: &Ready| places[r.n].m.id == t.monitor && r.told.kind() == t.kind() && r.since.elapsed() < Duration::from_secs(1);
                     if !ready.as_ref().is_some_and(fits) {
                         if let Some(r) = ready.take() {
                             places[r.n].hide();
@@ -367,12 +377,12 @@ fn serve(gfx: &Rc<Gfx>, first: Place, rx: &Receiver<In>, ask: &Sender<String>) -
                             None => {
                                 let m = util::monitors().into_iter().find(|m| m.id == t.monitor).ok_or(E_FAIL)?;
                                 to_make.retain(|o| o.id != m.id);
-                                places.push(Place::new(gfx, &m, t.skin)?);
+                                places.push(Place::new(gfx, &m, t.kind())?);
                                 places.len() - 1
                             }
                         };
                         let p = &mut places[n];
-                        p.stage.dress(t.skin as usize)?;
+                        p.stage.dress(t.kind())?;
                         t.wear(gfx);
                         let s = grab(&p.m).ok_or(E_FAIL)?;
                         p.stage.open((s.w, s.h), &s.bgra)?;
@@ -441,8 +451,8 @@ fn serve(gfx: &Rc<Gfx>, first: Place, rx: &Receiver<In>, ask: &Sender<String>) -
                     ready = None;
                 }
             } else if let Some(m) = to_make.pop() {
-                let skin = places[0].stage.kind();
-                places.push(Place::new(gfx, &m, Skin::ALL[skin])?);
+                let kind = places[0].stage.kind();
+                places.push(Place::new(gfx, &m, kind)?);
             }
             continue;
         };
@@ -542,10 +552,10 @@ fn mouse(o: &mut Open, m: &Monitor, e: Ev) {
     }
 }
 
-/// `out.png [skin=orbit] [accent=#f2a65a] [scale=1.25] [size=1920x1080] [n=7] [t=1.5]`: a moment of it, `t` seconds after it
+/// `out.png [skin=orbit] [scene=walls] [accent=#f2a65a] [scale=1.25] [size=1920x1080] [n=7] [t=1.5]`: a moment of it, `t` seconds after it
 /// opened, with pictures that came with the program. `turn=0.1`: so long after Tab was pressed once more; with `film=8` as
 /// many moments of that, in files with a number, and with `hold` Tab again at each, with `rest` never. `half`: as a slow card draws it. `take=0.05`: so long after it was let go. `find=ma`, `calm`, `still`,
-/// `near=3`: pointed at. `odd`: tall, wide and tiny windows, and one without a picture. `time`: how long the graphics card takes, and how long it is until the first picture.
+/// `near=3`: pointed at. `pics=folder`: pictures of windows, up to 12. `odd`: tall, wide and tiny windows, and one without a picture. `time`: how long the graphics card takes, and how long it is until the first picture.
 pub fn sample(args: &[String]) -> Result<()> {
     let has = |f: &str| args.iter().any(|a| a == f);
     let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
@@ -558,6 +568,13 @@ pub fn sample(args: &[String]) -> Result<()> {
     let gfx = Gfx::new()?;
     let m = Monitor { id: 0, name: String::new(), x: 0, y: 0, w: w as i32, h: h as i32, scale: num("scale").unwrap_or(1.0), primary: true };
     let pics: Vec<Pixels> = ["start-en", "win-clips-en", "clips-en", "files-en", "home-en", "peek-en", "win-start-en", "quick-en", "tasks-en", "menu-en", "win-menu-en", "cover"].iter().filter_map(|n| crate::icons::load(&format!("{}{n}", crate::icons::SHOW))).collect();
+    // Others instead, in the order of their names.
+    let own = val("pics").and_then(|d| std::fs::read_dir(d).ok()).map(|d| {
+        let mut files: Vec<_> = d.flatten().map(|f| f.path().to_string_lossy().into_owned()).collect();
+        files.sort();
+        files.iter().filter_map(|f| smooth_platform::image::load(f, 1400).ok()).take(12).collect::<Vec<Pixels>>()
+    });
+    let pics = own.filter(|p| !p.is_empty()).unwrap_or(pics);
     let names = ["Pictures", "Calculator", "cargo build", "Ideas for the garden - a rather long title that does not fit", "Packing list", "Recipes", "Inbox", "Slow Rivers", "Notes", "Pull request", "Settings", "Music"];
     // Side by side, as the live ones are.
     let (cw, ch) = (1400u32, 1000u32);
@@ -579,10 +596,17 @@ pub fn sample(args: &[String]) -> Result<()> {
         Some("eclipse") => Skin::Eclipse,
         _ => Skin::Orbit,
     };
+    let scene = match val("scene") {
+        Some("totality") => EclipseScene::Totality,
+        Some("wheel") => EclipseScene::Wheel,
+        Some("walls") => EclipseScene::Walls,
+        _ => EclipseScene::Aisle,
+    };
     let lamp = val("accent").and_then(Color::parse).unwrap_or(rgb(0xf2a65a));
     let byte = |v: f32| (v * 255.0).round() as u32;
     let mut told = Told {
         skin,
+        scene,
         pace: if has("still") { Pace::Still } else if has("calm") { Pace::Calm } else { Pace::Lively },
         lamp: byte(lamp.r) << 16 | byte(lamp.g) << 8 | byte(lamp.b),
         chosen: 1 % n,
@@ -602,7 +626,7 @@ pub fn sample(args: &[String]) -> Result<()> {
     let near = num("near").map(|k| k as isize);
     o.s.step(num("t").unwrap_or(1.5), near);
     let front = val("wall").and_then(|f| smooth_platform::image::load(f, 1920).ok()).unwrap_or_else(|| pics[0].shrink(w, h));
-    let paper = Paper::new(&gfx, skin as usize, (w, h), m.scale, (front.w, front.h, &front.bgra), (cw * 4, ch * 3, &all), None, has("half"))?;
+    let paper = Paper::new(&gfx, told.kind(), (w, h), m.scale, (front.w, front.h, &front.bgra), (cw * 4, ch * 3, &all), None, has("half"))?;
     let slot = |k: isize| {
         let (r, (w, h)) = slots.get(of(k)).copied()?;
         let cut = |x: f32, y: f32| Some((rect(r.x, r.y, r.w * x, r.h * y), (w * x, h * y)));
@@ -655,16 +679,18 @@ fn times() -> Result<()> {
     let mut said = format!("graphics {:.0} ms", ms(t));
     let all = util::monitors();
     for m in &all {
-        for skin in Skin::ALL {
+        let others = EclipseScene::ALL.iter().skip(1).map(|s| (Skin::Eclipse, *s));
+        for (skin, scene) in Skin::ALL.iter().map(|s| (*s, EclipseScene::Aisle)).chain(others) {
+            let kind = Carousel::kind(skin, scene);
             let t = Instant::now();
-            let mut place = Place::new(&gfx, m, *skin)?;
-            said += &format!("\n{}x{} {skin:?}: made {:.0}", m.w, m.h, ms(t));
+            let mut place = Place::new(&gfx, m, kind)?;
+            said += &format!("\n{}x{} {skin:?} {scene:?}: made {:.0}", m.w, m.h, ms(t));
             let t = Instant::now();
             let p = grab(m).ok_or(E_FAIL)?;
             said += &format!(", screen {:.0}", ms(t));
             let t = Instant::now();
             place.stage.open((p.w, p.h), &p.bgra)?;
-            let told = Told { skin: *skin, lamp: 0xf2a65a, chosen: 1, wins: (1..=12).map(|k| Shown { key: k, name: "Window".into(), ..Shown::default() }).collect(), ..Told::default() };
+            let told = Told { skin, scene, lamp: 0xf2a65a, chosen: 1, wins: (1..=12).map(|k| Shown { key: k, name: "Window".into(), ..Shown::default() }).collect(), ..Told::default() };
             told.wear(&gfx);
             let mut o = Open::new(&told, m, (0, 0));
             o.tell(told);
@@ -672,7 +698,7 @@ fn times() -> Result<()> {
             said += &format!(", first picture {:.0}", ms(t));
             o.s.step(1.0, None);
             // Without a screen to wait for, what holds this up is the drawing.
-            let paper = Paper::new(&gfx, *skin as usize, (m.w as u32, m.h as u32), m.scale, (p.w, p.h, &p.bgra), (p.w, p.h, &p.bgra), Some(m.id), false)?;
+            let paper = Paper::new(&gfx, kind, (m.w as u32, m.h as u32), m.scale, (p.w, p.h, &p.bgra), (p.w, p.h, &p.bgra), Some(m.id), false)?;
             o.pose(|_| None);
             let s = o.scene(|_| Some((rect(0.0, 0.0, 1.0, 1.0), (1.6, 1.0))), None, None);
             let _ = paper.read()?;
@@ -699,6 +725,7 @@ mod tests {
         let t = Told {
             monitor: -7,
             skin: Skin::Eclipse,
+            scene: EclipseScene::Wheel,
             pace: Pace::Calm,
             lamp: 0x00a65a,
             font: "Bahnschrift".into(),
