@@ -27,6 +27,9 @@ use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
+#[path = "body.rs"]
+mod body;
+
 /// `what out.png [light] [tools] [pl] [bare] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`; with an accent the
 /// picture is used as it is, so that several views can be put back into one scene. `bare`: without glass and wallpaper;
 /// where the glass goes and where windows are seen is in `out.png.json`.
@@ -36,6 +39,9 @@ pub fn run(args: &[String]) -> Result<()> {
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         if args.first().is_some_and(|a| a == "stained") {
             return crate::stained::sample(&args[1..]);
+        }
+        if args.first().is_some_and(|a| a == "glass") {
+            return body::sample(&args[1..]);
         }
         if args.first().is_some_and(|a| a == "tiles") {
             return crate::tiles::sample(args);

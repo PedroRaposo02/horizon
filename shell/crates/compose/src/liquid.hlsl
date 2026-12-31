@@ -24,6 +24,8 @@ cbuffer Params : register(b0) {
     float4 glow;
     // How strongly it bends, 1 as it was made; the rest is free.
     float4 more;
+    // What covers it for the sake of the letters; only glass with a body, see body.hlsl.
+    float4 cover;
 };
 
 struct VSOut {

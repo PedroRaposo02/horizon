@@ -64,7 +64,7 @@ impl GlassStyle {
 
 /// The shadow of a card, `k` times as deep as that of the player on the desktop: how far it reaches, how far in from
 /// there it no longer changes, and its pixels. Two layers, as light makes them: a wide one that falls down, and a thin one where it rests.
-fn card_shadow(k: f32, corner: f32, strength: f32) -> (f32, f32, u32, Vec<u8>) {
+pub fn card_shadow(k: f32, corner: f32, strength: f32) -> (f32, f32, u32, Vec<u8>) {
     let layers = [(20.0 * k, 14.0 * k, 0.42 * strength), (3.5 * k, 2.0 * k, 0.20 * strength)];
     let reach = (layers[0].0 * 3.0 + layers[0].1).ceil();
     let inset = reach + corner.max(layers[0].0 * 2.5).ceil();
