@@ -1,4 +1,4 @@
-# GlazeWM 3.10 for Horizon. Try it with: glazewm start --config D:\Apps\Horizon\tiling\glazewm.yaml
+# GlazeWM 3.10 for Horizon. Start it with tiling\start.ps1, which makes corners and border follow the look.
 general:
   startup_commands: []
   shutdown_commands: []
@@ -16,12 +16,13 @@ gaps:
   scale_with_dpi: true
   inner_gap: '12px'
   outer_gap:
+    # Horizon keeps the room for its islands and its dock free by itself.
     top: '12px'
     right: '12px'
     bottom: '12px'
     left: '12px'
 
-# Orbit is round. For Eclipse use 'small_rounded', for Cockpit 'square'.
+# These two are for Orbit; start.ps1 changes them for the other looks.
 window_effects:
   focused_window:
     border:
@@ -86,6 +87,11 @@ keybindings:
     bindings: ['alt+shift+k', 'alt+shift+up']
   - commands: ['move --direction right']
     bindings: ['alt+shift+l', 'alt+shift+right']
+  # Straight to the other display, and stay with the window.
+  - commands: ['move --workspace-in-direction left', 'focus --workspace-in-direction left']
+    bindings: ['ctrl+alt+left']
+  - commands: ['move --workspace-in-direction right', 'focus --workspace-in-direction right']
+    bindings: ['ctrl+alt+right']
   - commands: ['resize --width -2%']
     bindings: ['alt+u']
   - commands: ['resize --width +2%']

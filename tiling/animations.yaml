@@ -1,0 +1,19 @@
+animations:
+  # Tiles slide to their new place. Their size changes at once.
+  window_move:
+    enabled: true
+    duration_ms: 170
+    easing: 'ease_out_cubic'
+  # Windows of the new workspace slide in over a tenth of the display.
+  workspace_switch:
+    enabled: true
+    duration_ms: 180
+    easing: 'ease_out_cubic'
+  # Off: it resizes the real window on every frame, which is heavy.
+  fullscreen:
+    enabled: false
+  # Off: its fade makes fullscreen windows, so games too, transparent for a moment.
+  window_focus:
+    enabled: false
+  accordion_focus:
+    enabled: false

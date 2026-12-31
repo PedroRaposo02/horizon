@@ -16,6 +16,26 @@ Done ahead of their stage:
 - [ ] The notification area with his own programs. The try-out mode has none, since the Windows taskbar keeps them.
 - [x] Spotify goes before browsers and other players (`platform/src/media.rs`).
 
+## Where we are (31 December 2026)
+
+Turn everything on or off: "Horizon on-off" in the Start menu or Flow Launcher (`tiling/toggle.ps1`). Wallpaper Engine is left alone. The program that runs is `C:\horizon-dev\app\vitral-shell.exe`, its settings are in `C:\horizon-dev`. After a build, turn it off, copy `shell\target\fast\vitral-shell.exe` there and turn it on.
+
+Done, and Pedro has seen it: three looks, tiling with GlazeWM, the four wallpapers over both displays, the picker over both displays with Horizon first, emptying the bin, clearer glass.
+
+Done and tested, but not yet judged by Pedro: Alt+Tab as a scene (black hole, cockpit, tesseract), frames around tiled windows, border and corners that follow look and wallpaper by themselves, laptop windows up to the upper edge, the exact colour of our wallpapers, wide scenes of Wallpaper Engine over both displays (Settings > Look, off by default).
+
+To do, in this order:
+
+- [ ] Picker: sharp covers per display (`cover-main.jpg`, `cover-left.jpg`, painted by `wallpapers/build.mjs`) instead of the blurry preview, so that the wait for the live wallpaper is not seen.
+- [ ] GlazeWM (`D:\Apps\glazewm-horizon`, our build of its pull request 1480): glide also when the size changes (left/right to top/bottom) and between the two displays. Not begun.
+- [ ] Lighter glass over moving wallpapers: branch `wip/lighter-glass`, not built or tested. Intel graphics go from 22% to about 50%, almost all in dwm.
+- [ ] Measure the four wallpapers again while nothing is being built.
+- [ ] More of each look: Start, volume and notifications, how panels open and close.
+- [ ] Orbit's and Cockpit's light mode; warm accents turn brown there.
+- [ ] Wide films of Wallpaper Engine over both displays; only scenes work.
+- [ ] Which other Windows shortcuts need a Horizon answer; are all tray icons there?
+- [ ] Keyboard colours (RippleStudio): only looked into.
+
 ## Stage 0: it runs, with nothing changed
 
 No code. This tells us whether the wallpapers are light enough and whether we like the shell.
