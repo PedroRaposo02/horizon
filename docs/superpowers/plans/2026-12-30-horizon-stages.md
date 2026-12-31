@@ -22,22 +22,20 @@ Turn everything on or off: "Horizon on-off" in the Start menu or Flow Launcher (
 
 The tiling is our own build of GlazeWM (`D:\Apps\glazewm-horizon`, pull request 1480 and our changes, nothing committed there; a copy of the changes is `C:\horizon-dev\glazewm-horizon.patch`). It runs from `target\release`, is built with `cargo build --release --locked --target-dir target-next`, and the one before is in `last-good`. Horizon's own one before is `C:\horizon-dev\app\vitral-shell.last-good.exe`. Two of its animation tests wait a fixed time and may fail while the PC is busy: run them again.
 
-Done, and Pedro has seen it: three looks, tiling, the four wallpapers over both displays, the picker with sharp covers, emptying the bin, frames around tiled windows, the toggle, Flow Launcher in the three looks, panels and the tray arrow that open in the way of the look, the menu of Windows left alone.
+Done, and Pedro has seen it: three looks, tiling, the four wallpapers over both displays, the picker with sharp covers, emptying the bin, frames around tiled windows, the toggle, Flow Launcher in the three looks, panels and the tray arrow that open in the way of the look, the menu of Windows left alone, the tray that opens at once, minimised windows that stay minimised, Flow Launcher with its own keys and folders written `D:/Apps`.
 
 Done and tested, but not yet judged by Pedro:
 
-- Eclipse's Alt+Tab with the light of every app (`4b162db`). Orbit's and Cockpit's are slow on the Intel display: 38 and 18 ms per picture.
-- Maximised (Alt+M) is one big tile in front of the others; Alt+F is real full screen.
+- Eclipse's Alt+Tab with the light of every app (`4b162db`): better, he wants to come back to it later. Orbit's and Cockpit's are slow on the Intel display: 38 and 18 ms per picture.
+- The outline no longer flashes: only Horizon's frames draw it now (`tiling/start.ps1`), not GlazeWM as well. Floating windows have none for that reason.
+- Maximised (Alt+M) is one big tile in front of the others (Pedro: "kinda works", ask what is missing); Alt+F is real full screen.
 - Windows glide in all directions, between displays, and when minimised and brought back.
-- The tray opens at once (10 to 13 ms, was 260). The border no longer flashes when a panel opens: measured with Brave in front, not yet with the Terminal, where it was seen.
-- Closing a panel leaves a minimised window minimised. Not tried live.
-- Flow Launcher keeps all its keys while it is in front (`KEEPS_KEYS` in GlazeWM's `keyboard_hook.rs`), and finds folders written `D:/Apps`. The keys were not tried live.
 - Open panels let a little less through (`ground` in `shell/src/surface.rs`, `large` in `compose/src/liquid.rs`).
 
 To do, in this order:
 
-- [ ] The Task Manager in the three looks. Begun on the branch `worktree-agent-aeaf9e6038a077fc2`; its last commit says how far it is. Pedro wants to see pictures before it goes in.
 - [ ] Glass that is glass all over. Pedro: panels and widgets feel opaque, with the bending and the light only at their edges, and the rest is just a blurred part. He wants the whole piece to look like one solid, three-dimensional body of glass with rounded edges: thickness, a curved surface that bends and catches light across all of it, not only a rim. Text has to stay easy to read (he asked for slightly more solid panels on 31 December), so try depth and light before more tint. In `compose/src/liquid.hlsl` and `liquid.rs`; pictures of two or three directions for him first, and measure the cost on the Intel display.
+- [ ] The Task Manager in the three looks. Begun on the branch `worktree-agent-aeaf9e6038a077fc2`; its last commit says how far it is. Pedro wants to see pictures before it goes in.
 - [ ] Vitral 2.4.0 (`upstream/main`, 60714b0), on a branch of its own. A trial merge had 11 conflicts in 6 files. Of use: keys over programs that run as administrator, search for Windows settings, a light glass colour. Look most closely at light glass and Alt+Tab, and keep our own where the two disagree.
 - [ ] Orbit's and Cockpit's Alt+Tab on the Intel display: the background at half size, as Eclipse does it.
 - [ ] Measure the four wallpapers again while nothing is being built.
