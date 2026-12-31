@@ -277,6 +277,8 @@ pub struct Painter<'a> {
     /// What can be seen of the area; anything outside is not worth drawing.
     seen: Rect,
     clips: Vec<Rect>,
+    /// Where there are letters, signs and pictures by now.
+    taken: RefCell<Vec<Rect>>,
 }
 
 fn c(v: Color) -> D2D1_COLOR_F {
@@ -295,7 +297,10 @@ impl<'a> Painter<'a> {
             dc.SetTransform(&base);
             dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
-        Self { dc, gfx, base, scale, size, seen: rect(0.0, 0.0, size.0, size.1), clips: vec![] }
+        Self { dc, gfx, base, scale, size, seen: rect(0.0, 0.0, size.0, size.1), clips: vec![], taken: RefCell::default() }
+    }
+    pub fn taken(&self) -> Vec<Rect> {
+        self.taken.borrow().clone()
     }
     pub fn shared(&self) -> &'a Shared {
         &self.gfx.shared
@@ -528,6 +533,13 @@ impl<'a> Painter<'a> {
             return;
         }
         let Some(b) = self.brush(t.color) else { return };
+        let w = if t.wrap { a.w } else { self.measure(s, t.size, t.weight).min(a.w) };
+        let x = match t.align {
+            Align::Left => a.x,
+            Align::Center => a.cx() - w / 2.0,
+            Align::Right => a.right() - w,
+        };
+        self.taken.borrow_mut().push(rect(x, a.y, w, a.h));
         let s = &*smooth_shapes::skin::words(s, t.weight);
         unsafe {
             let sh = &self.gfx.shared;
@@ -552,6 +564,7 @@ impl<'a> Painter<'a> {
             return;
         }
         let Some(b) = self.brush(col) else { return };
+        self.taken.borrow_mut().push(a.center(size, size));
         if let Some(d) = (glyph as u32).checked_sub(0xF0000).and_then(|i| DRAWN.lines().nth(i as usize)?.split_once('\t')) {
             return self.drawn(d.1, a.center(size, size), &b);
         }
@@ -626,6 +639,7 @@ impl<'a> Painter<'a> {
         if !self.sees(a) {
             return;
         }
+        self.taken.borrow_mut().push(a);
         let radius = smooth_shapes::skin::round(radius);
         let Some(img) = self.upload(b) else { return };
         let k = (a.w / b.w as f32).max(a.h / b.h as f32);
@@ -646,11 +660,13 @@ impl<'a> Painter<'a> {
         }
         let Some(img) = self.upload(b) else { return };
         let k = (a.w / b.w as f32).min(a.h / b.h as f32);
+        self.taken.borrow_mut().push(a);
         let to = r(a.center(b.w as f32 * k, b.h as f32 * k));
         unsafe { self.dc.DrawBitmap(&img, Some(&to), opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None) }
     }
     /// Draw inside `r` as if it were a painter of its own.
     pub fn inner(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {
+        self.taken.borrow_mut().push(r);
         let base = Matrix3x2 { M31: self.base.M31 + r.x * self.scale, M32: self.base.M32 + r.y * self.scale, ..self.base };
         let mut p = Painter::new(self.dc, self.gfx, base, self.scale, (r.w, r.h));
         // Things may stick out of `r`, so only the outer limits count.
@@ -661,6 +677,7 @@ impl<'a> Painter<'a> {
     }
     /// The same, everything in it `k` times as large.
     pub fn scaled(&mut self, r: Rect, k: f32, draw: impl FnOnce(&mut Painter)) {
+        self.taken.borrow_mut().push(r);
         let base = Matrix3x2 { M11: self.base.M11 * k, M22: self.base.M22 * k, M31: self.base.M31 + r.x * self.scale, M32: self.base.M32 + r.y * self.scale, ..self.base };
         let mut p = Painter::new(self.dc, self.gfx, base, self.scale * k, (r.w / k, r.h / k));
         let s = self.seen.offset(-r.x, -r.y);

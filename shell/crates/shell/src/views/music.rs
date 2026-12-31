@@ -139,25 +139,26 @@ fn liquid(ui: &mut Ui) {
         (MIDDLE + 50.0, g::PLAYER_NEXT, tr("Next"), track.is_some_and(|t| t.can_next), Cmd::Next),
     ] {
         let r = round(x, 17.0);
-        ui.p.icon(glyph, r, 23.0 * k, if on { c.text } else { c.text.alpha(0.35) });
+        super::look::key(ui, r, false);
+        ui.p.icon(glyph, r, 19.0 * k, if on { c.text } else { c.text.alpha(0.35) });
         if on {
             ui.spot(r, label, r.h / 2.0, Act::Media(cmd));
         }
     }
     let play = round(MIDDLE, 22.0);
     let (glyph, label) = if track.is_some_and(|t| t.playing) { (g::PLAYER_PAUSE, tr("Pause")) } else { (g::PLAYER_PLAY, tr("Play")) };
-    ui.p.icon(glyph, play, 34.0 * k, c.text.alpha(if track.is_some() { 1.0 } else { 0.4 }));
+    let ink = super::look::play(ui, play);
+    ui.p.icon(glyph, play, 25.0 * k, ink.alpha(if track.is_some() { 1.0 } else { 0.4 }));
     if track.is_some() {
         ui.spot(play, label, play.h / 2.0, Act::Media(Cmd::Toggle));
     }
     let key = round(MIDDLE - SIDE, 17.0);
-    if on {
-        ui.p.fill(key, key.h / 2.0, c.text.alpha(0.92));
-    }
-    ui.p.icon(g::PLAYER_LYRICS, key, 19.0 * k, if on { c.solid } else { c.text });
+    let ink = super::look::key(ui, key, on);
+    ui.p.icon(g::PLAYER_LYRICS, key, 17.0 * k, ink);
     let s = ui.spot(key, tr("Live lyrics"), key.h / 2.0, Act::Set(Rc::new(|c| c.widgets.lyrics ^= true)));
     (s.role, s.tip) = (Role::Toggle(on), Some(tr("Live lyrics").into()));
-    ui.p.icon(if silent(st) { g::PLAYER_MUTED } else { g::PLAYER_VOLUME }, speaker, 20.0 * k, if st.mixer { c.accent } else { c.text });
+    let ink = super::look::key(ui, speaker, st.mixer);
+    ui.p.icon(if silent(st) { g::PLAYER_MUTED } else { g::PLAYER_VOLUME }, speaker, 17.0 * k, ink);
     let s = ui.spot(speaker, tr("Volume"), speaker.h / 2.0, Act::Mixer);
     (s.role, s.tip) = (Role::Toggle(st.mixer), Some(tr("Volume").into()));
 }
@@ -266,7 +267,8 @@ fn classic(ui: &mut Ui) {
         (button(0.0), g::SKIP_PREVIOUS, tr("Previous"), track.is_some_and(|t| t.can_prev), Cmd::Prev),
         (button(124.0), g::SKIP_NEXT, tr("Next"), track.is_some_and(|t| t.can_next), Cmd::Next),
     ] {
-        ui.p.icon(glyph, r, 24.0 * k, if on { c.text } else { c.text.alpha(0.35) });
+        super::look::key(ui, r, false);
+        ui.p.icon(glyph, r, 22.0 * k, if on { c.text } else { c.text.alpha(0.35) });
         if on {
             ui.spot(r, label, r.h / 2.0, Act::Media(cmd));
         }
@@ -274,8 +276,8 @@ fn classic(ui: &mut Ui) {
     let play = rect(row.x + 48.0 * k, row.y, 68.0 * k, 52.0 * k);
     let (glyph, label) = if track.is_some_and(|t| t.playing) { (g::PAUSE_ON, tr("Pause")) } else { (g::PLAY_ON, tr("Play")) };
     let faint = if track.is_some() { 1.0 } else { 0.4 };
-    ui.p.fill(play, 26.0 * k, c.accent.alpha(faint));
-    ui.p.icon(glyph, play, 26.0 * k, c.on_accent.alpha(faint));
+    let ink = super::look::play(ui, play);
+    ui.p.icon(glyph, play, 26.0 * k, ink.alpha(faint));
     if track.is_some() {
         ui.spot(play, label, 26.0 * k, Act::Media(Cmd::Toggle));
     }

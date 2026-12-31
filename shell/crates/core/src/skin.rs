@@ -11,7 +11,7 @@ pub const BEND_MOST: f32 = 1.6;
 impl Skin {
     pub fn put_on(self, l: &mut Look) {
         (l.skin, l.corners, l.edge, l.tint) = match self {
-            Skin::Orbit => (self, 1.0, Edge::None, 0.65),
+            Skin::Orbit => (self, 1.0, Edge::None, 0.78),
             Skin::Cockpit => (self, 0.1, Edge::Line, 0.75),
             Skin::Eclipse => (self, 0.4, Edge::Glow, 0.85),
         };
@@ -26,7 +26,10 @@ impl Skin {
     pub fn dye(self, mut p: Palette) -> Palette {
         // The sky at night, with the wallpaper only shining through.
         if self == Skin::Orbit && p.dark {
-            let deep = |c: Color| c.mix(rgb(0x070b1c).alpha(c.a), 0.62);
+            let deep = |c: Color| c.mix(rgb(0x061a4a).alpha(c.a), 0.92);
+            let ink = rgb(0xe6ecfb);
+            (p.text, p.dim, p.faint, p.track, p.line) = (ink, ink.alpha(0.74), ink.alpha(0.52), ink.alpha(0.15), ink.alpha(0.18));
+            p.rim = rgb(0xa9c0ff).alpha(0.4);
             (p.tint.0, p.tint.1, p.solid) = (deep(p.tint.0), deep(p.tint.1), deep(p.solid));
             (p.card, p.well, p.raised) = (Color::WHITE.alpha(0.065), rgb(0x02040c).alpha(0.42), p.accent.alpha(0.26));
         }
@@ -43,7 +46,28 @@ impl Skin {
             (p.text, p.dim, p.faint, p.track) = (ink, ink.alpha(0.7), ink.alpha(0.5), ink.alpha(0.15));
             (p.card, p.well, p.raised, p.line) = (ink.alpha(0.06), Color::BLACK.alpha(0.3), ink.alpha(0.18), ink.alpha(0.22));
         }
+        if !p.dark {
+            self.dawn(&mut p);
+        }
         p
+    }
+    /// By day the letters are darker than ever, and the glass takes what colour the look has.
+    fn dawn(self, p: &mut Palette) {
+        let (top, bottom, ink, line, much) = match self {
+            // The first light: blue above, warm at the horizon.
+            Skin::Orbit => (0xc9daf8, 0xf7e9dd, 0x0d1b3a, 0.10, 0.88),
+            // Enamel.
+            Skin::Cockpit => (0xd3dade, 0xd3dade, 0x10181d, 0.24, 0.9),
+            // Overexposed.
+            Skin::Eclipse => (0xffffff, 0xfffdf8, 0x14110c, 0.10, 0.94),
+        };
+        let of = |c: Color, to: u32| c.mix(rgb(to).alpha(c.a), much);
+        let ink = rgb(ink);
+        (p.tint.0, p.tint.1, p.solid) = (of(p.tint.0, top), of(p.tint.1, bottom), of(p.solid, top));
+        (p.text, p.dim, p.faint, p.line) = (ink, ink.alpha(0.72), ink.alpha(0.56), ink.alpha(line));
+        if self == Skin::Eclipse {
+            (p.card, p.well, p.raised) = (ink.alpha(0.04), ink.alpha(0.03), ink.alpha(0.08));
+        }
     }
 }
 impl Look {
@@ -73,11 +97,18 @@ mod tests {
         }
     }
     #[test]
-    fn a_look_dyes_the_night_and_not_the_day() {
+    fn a_look_dyes_the_glass_and_stays_readable() {
         let p = Palette::new(true, smooth_shapes::color::rgb(0xf2a65a), 0.8);
         assert!(Skin::ALL.iter().all(|s| s.dye(p).accent == p.accent && s.dye(p).tint.0.a == p.tint.0.a));
         let day = Palette::new(false, p.accent, 0.8);
-        assert!(Skin::ALL.iter().all(|s| s.dye(day) == day), "by day they only draw differently");
+        for (p, s) in [p, day].into_iter().flat_map(|p| Skin::ALL.iter().map(move |s| (s.dye(p), s))) {
+            for t in [p.tint.0, p.tint.1, p.solid] {
+                assert!(p.text.contrast(t.alpha(1.0)) > 10.0, "{s:?} {}", p.dark);
+                assert!(p.accent.contrast(t.alpha(1.0)) > 3.0, "{s:?} {}", p.dark);
+            }
+        }
+        let o = Skin::Orbit.dye(p).tint.0;
+        assert!(o.b > 2.0 * o.r, "the night of Orbit is blue");
         assert_eq!([Skin::Orbit as u8, Skin::Cockpit as u8, Skin::Eclipse as u8], [0, COCKPIT, ECLIPSE]);
         let e = Skin::Eclipse.dye(p);
         assert!(e.tint.0.luminance() < p.tint.0.luminance() && e.tint.0.a == p.tint.0.a && e.text == p.text);

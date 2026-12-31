@@ -102,9 +102,9 @@ fn list(ui: &mut Ui, mut a: Rect, k: f32) {
     for (i, h) in st.results.iter().enumerate().skip(st.first).take(ROWS) {
         let r = a.cut_top(ROW * k);
         let on = i == st.selected;
-        let ink = if on { c.on_accent } else { c.text };
+        let ink = c.text;
         if on {
-            ui.p.fill(r, 12.0 * k, c.accent);
+            super::look::row(ui, r, 12.0 * k);
         }
         let s = ui.spot(r, &format!("{}. {}", h.title, h.kind), 12.0 * k, Act::Result(i));
         s.role = Role::Radio(on);

@@ -37,7 +37,7 @@ pub fn under(ui: &mut Ui, w: &What) {
     let c = ui.c;
     ui.p.clip(a);
     match ui.st.cfg.look.skin {
-        Skin::Orbit => ui.p.within(shape, q, |p| space(p, &c, a, small)),
+        Skin::Orbit => ui.p.within(shape, q, |p| if small { world(p, &c, shape, a, q) } else { space(p, &c, a) }),
         Skin::Cockpit => {
             panel(ui, a, small);
             if *w == What::Island(Island::Clock) {
@@ -53,26 +53,79 @@ pub fn under(ui: &mut Ui, w: &What) {
     ui.p.unclip();
 }
 
-fn space(p: &Painter, c: &Palette, a: Rect, small: bool) {
-    let q = a.inset(10.0, 4.0);
-    let n = if small { a.w / 9.0 } else { (a.w * a.h / 1900.0).min(300.0) } as usize;
-    for i in 0..n {
-        let (x, y, s) = (q.x + q.w * chance(i, 1), q.y + q.h * chance(i, 2), chance(i, 3));
-        let col = if i % 7 == 0 { c.accent } else if c.dark { Color::WHITE } else { c.text };
-        p.circle(x, y, 0.4 + 0.5 * s * s, col.alpha((0.16 + 0.6 * s * s * s) * if small { 0.6 } else { 1.0 }));
+/// The colour of light, as bright by day as at night: letters cannot have it there.
+fn lamp(c: &Palette) -> Color {
+    if c.dark {
+        return c.accent;
     }
-    if small {
+    let (_, much, h) = c.accent.oklch();
+    Color::from_oklch(0.79, (much * 1.6).min(0.16), h)
+}
+
+/// After everything else: the stars, only where nothing is written or shown.
+pub fn over(ui: &mut Ui, w: &What) {
+    if ui.st.cfg.look.skin != Skin::Orbit || matches!(w, What::Tip(_) | What::Nook(_) | What::Carried(_)) {
         return;
     }
-    // A planet far below, with the light of the wallpaper along its horizon.
-    let far = a.w * 1.15;
-    let (x, y) = (a.x + a.w * 0.66, a.bottom() + far - (a.h * 0.075).min(46.0));
-    p.circle(x, y, far, if c.dark { Color::BLACK.alpha(0.34) } else { c.accent.alpha(0.2) });
+    let a = ui.p.area();
+    // On what is small, any dot would look like a part of the words.
+    if matches!(w, What::Island(_)) || a.h < 70.0 {
+        return;
+    }
+    let o = &ui.out;
+    let mut taken = ui.p.taken();
+    taken.extend(o.sprites.iter().map(|s| s.r).chain(o.inks.iter().map(|i| i.0.r)).chain(o.edits.iter().map(|e| e.1)));
+    taken.extend(o.body.iter().map(|b| b.0).chain(o.marquee.iter().map(|m| m.0)).chain(o.film.iter().map(|f| f.0)).chain(o.wave.iter().map(|w| w.0)));
+    taken.extend(o.spots.iter().map(|s| s.r).filter(|r| r.w < a.w * 0.5));
+    // A line of text in the middle of its row leaves nothing above and below it for a star.
+    let free = |x: f32, y: f32| !taken.iter().any(|t| t.inset(-12.0, -4.0).contains(x, y));
+    let q = a.inset(9.0, 6.0);
+    let n = (a.w * a.h / 1300.0).min(420.0) as usize;
+    let c = ui.c;
+    for i in 0..n {
+        let (x, y, s) = (q.x + q.w * chance(i, 1), q.y + q.h * chance(i, 2), chance(i, 3));
+        if !free(x, y) {
+            continue;
+        }
+        if !c.dark {
+            // As on a chart of the sky.
+            let l = 1.0 + 2.2 * s * s;
+            ui.p.line((x - l, y), (x + l, y), 0.7, c.text.alpha(0.3));
+            ui.p.line((x, y - l), (x, y + l), 0.7, c.text.alpha(0.3));
+            continue;
+        }
+        let col = if i % 7 == 0 { c.accent } else { Color::WHITE };
+        ui.p.circle(x, y, 0.5 + 0.6 * s * s, col.alpha(0.28 + 0.6 * s * s));
+        if s > 0.94 {
+            ui.p.glow(x, y, 5.0, col.alpha(0.4));
+        }
+    }
+}
+
+/// An island: a small world with its air lit from below, and a moon that goes round it.
+fn world(p: &Painter, c: &Palette, shape: Rect, a: Rect, q: f32) {
+    let l = lamp(c);
+    p.fill_gradient(rect(a.x, a.y + a.h * 0.35, a.w, a.h * 0.65), 0.0, &[(0.0, l.alpha(0.0)), (0.6, l.alpha(0.12)), (1.0, l.alpha(if c.dark { 0.42 } else { 0.6 }))], false);
+    let q = q.min(shape.h / 2.0).min(shape.w / 2.0);
+    let round = smooth_core::skin::round(1.0).max(0.05);
+    p.stroke(shape.inset(3.5, 3.5), (q - 3.5).max(0.0) / round, 1.0, c.accent.alpha(0.42));
+    let far = (q - 4.0).max(0.0) * std::f32::consts::FRAC_1_SQRT_2;
+    let (x, y) = (a.right() - q.max(4.0) + far, a.y + q.max(4.0) - far);
+    p.glow(x, y, 7.0, l.alpha(0.7));
+    p.circle(x, y, 2.6, c.accent.mix(Color::WHITE, if c.dark { 0.35 } else { 0.0 }));
+}
+
+fn space(p: &Painter, c: &Palette, a: Rect) {
+    // A planet far below, with the light of the wallpaper along its horizon. Only its rim shows, below all rows.
+    let far = a.w * 2.2;
+    let (x, y) = (a.cx(), a.bottom() + far - 9.0);
+    let l = lamp(c);
+    p.circle(x, y, far, if c.dark { Color::BLACK.alpha(0.5) } else { l.alpha(0.45) });
     for i in 1..=16 {
         let wide = (a.h / 1200.0).clamp(0.12, 0.5) * (i * i) as f32;
-        p.arc(x, y, far + wide / 2.0, wide, 0.0, 1.0, c.accent.alpha(0.022));
+        p.arc(x, y, far + wide / 2.0, wide, 0.0, 1.0, l.alpha(0.026));
     }
-    p.arc(x, y, far, 1.4, 0.0, 1.0, c.accent.alpha(0.7));
+    p.arc(x, y, far, 1.6, 0.0, 1.0, l.alpha(0.95));
     // Two orbits, and who goes round there.
     let (x, y) = (a.right() - 26.0, a.y + 8.0);
     for (i, r) in [58.0f32, 104.0].into_iter().enumerate() {
@@ -124,16 +177,16 @@ fn cells(ui: &mut Ui, r: Rect, v: f32) {
 
 fn light(p: &Painter, c: &Palette, a: Rect, small: bool) {
     if small {
-        return p.glow(a.x + a.w * 0.12, a.y, a.h * 1.6, c.accent.alpha(0.42));
+        return p.glow(a.x + a.w * 0.12, a.y, a.h * 1.6, lamp(c).alpha(if c.dark { 0.42 } else { 0.7 }));
     }
-    p.glow(a.x + a.w * 0.16, a.y - 30.0, a.w.max(a.h) * 0.62, c.accent.alpha(0.30));
+    p.glow(a.x + a.w * 0.16, a.y - 30.0, a.w.max(a.h) * 0.62, lamp(c).alpha(if c.dark { 0.30 } else { 0.5 }));
     // Threads of light that hang through the dark, denser near the source.
     let n = (a.w / 5.0) as usize;
     for i in 0..n {
         let (x, s) = (chance(i, 5).powf(1.35), chance(i, 6));
         let long = a.h * (0.25 + 0.75 * chance(i, 7));
-        let col = if i % 3 == 0 { Color::WHITE } else { c.accent };
-        let most = 0.05 + if col == Color::WHITE { 0.2 } else { 0.4 } * s.powi(5) * (1.0 - 0.6 * x);
+        let col = if c.dark && i % 3 == 0 { Color::WHITE } else { lamp(c) };
+        let most = 0.05 + if col == Color::WHITE { 0.2 } else if c.dark { 0.4 } else { 0.8 } * s.powi(5) * (1.0 - 0.6 * x);
         let r = rect(a.x + 8.0 + (a.w - 16.0) * x, a.y, if s > 0.93 { 1.6 } else { 0.8 }, long);
         p.fill_gradient(r, 0.0, &[(0.0, col.alpha(most)), (0.5, col.alpha(most * 0.45)), (1.0, col.alpha(0.0))], false);
     }
@@ -148,6 +201,9 @@ fn eclipse(p: &Painter, x: f32, y: f32, r: f32, c: Color) {
 fn planet(p: &Painter, x: f32, y: f32, r: f32, c: Color) {
     p.glow(x, y, r * 2.2, c.alpha(0.45));
     p.circle(x, y, r, c);
+    if r > 10.0 {
+        return p.glow(x - r * 0.25, y - r * 0.3, r * 0.7, Color::WHITE.alpha(0.4));
+    }
     // Its night side.
     p.arc(x, y, r * 0.78, r * 0.44, 0.27, 0.62, Color::BLACK.alpha(0.32));
 }
@@ -228,13 +284,73 @@ pub fn play(ui: &mut Ui, r: Rect) -> Color {
             c.on_accent
         }
         ECLIPSE => {
-            eclipse(&ui.p, r.cx(), r.cy(), r.h * 0.44, c.accent);
+            eclipse(&ui.p, r.cx(), r.cy(), r.h * 0.44, lamp(&c));
             Color::WHITE
         }
         _ => {
-            ui.p.orbit((r.cx(), r.cy()), (r.h * 0.72, r.h * 0.2), -0.35, 1.4, (0.0, 1.0), c.text.alpha(0.8));
+            ui.p.orbit((r.cx(), r.cy()), (r.h * 0.63, r.h * 0.17), -0.35, 1.4, (0.0, 1.0), c.text.alpha(0.8));
             planet(&ui.p, r.cx(), r.cy(), r.h * 0.46, c.accent);
             c.on_accent
+        }
+    }
+}
+/// Behind the sign of a round button beside the one for playing. Gives the colour of the sign.
+pub fn key(ui: &mut Ui, r: Rect, on: bool) -> Color {
+    let (c, x, y, h) = (ui.c, r.cx(), r.cy(), r.h);
+    match (kind(), on) {
+        (COCKPIT, true) => {
+            ui.p.fill(r, 0.0, c.accent);
+            c.on_accent
+        }
+        (COCKPIT, false) => {
+            ui.p.fill(r, 0.0, c.text.alpha(0.07));
+            ui.p.stroke(r, 0.0, 1.0, c.text.alpha(0.3));
+            ui.p.fill(rect(r.x, r.bottom() - 2.0, r.w, 2.0), 0.0, c.accent.alpha(0.8));
+            c.text
+        }
+        (ECLIPSE, true) => {
+            eclipse(&ui.p, x, y, h * 0.44, lamp(&c));
+            Color::WHITE
+        }
+        // The new moon: light on its lower edge only.
+        (ECLIPSE, false) => {
+            ui.p.arc(x, y, h * 0.47, 1.0, 0.0, 1.0, c.text.alpha(0.12));
+            ui.p.arc(x, y, h * 0.47, 1.6, 0.36, 0.64, c.accent);
+            c.text
+        }
+        (_, true) => {
+            planet(&ui.p, x, y, h * 0.46, c.accent);
+            c.on_accent
+        }
+        _ => {
+            ui.p.arc(x, y, h * 0.48, 1.0, 0.0, 1.0, c.text.alpha(0.3));
+            let far = h * 0.48 * std::f32::consts::FRAC_1_SQRT_2;
+            ui.p.circle(x + far, y - far, h * 0.07, c.accent);
+            c.text
+        }
+    }
+}
+/// The row that Enter opens. What is written on it keeps its colour.
+pub fn row(ui: &mut Ui, r: Rect, q: f32) {
+    let (c, l) = (ui.c, lamp(&ui.c));
+    match kind() {
+        COCKPIT => {
+            ui.p.fill(r, 0.0, c.accent.alpha(0.2));
+            ui.p.fill(rect(r.x, r.y, 4.0, r.h), 0.0, c.accent);
+            for (x, y) in [(r.right() - 10.0, r.y), (r.right() - 10.0, r.bottom() - 1.5)] {
+                ui.p.fill(rect(x, y, 10.0, 1.5), 0.0, c.accent);
+            }
+            ui.p.fill(rect(r.right() - 1.5, r.y, 1.5, r.h), 0.0, c.accent);
+        }
+        ECLIPSE => {
+            ui.p.fill_gradient(r, 0.0, &[(0.0, l.alpha(0.0)), (0.5, l.alpha(0.16)), (1.0, l.alpha(0.5))], false);
+            ui.p.fill_gradient(rect(r.x, r.bottom() - 1.5, r.w, 1.5), 0.0, &[(0.0, l.alpha(0.0)), (0.3, l.mix(Color::WHITE, 0.5)), (1.0, l.alpha(0.0))], true);
+        }
+        _ => {
+            ui.p.fill_gradient(r, q, &[(0.0, l.alpha(0.5)), (0.5, l.alpha(0.2)), (1.0, l.alpha(0.08))], true);
+            ui.p.stroke(r, q, 1.0, c.accent.alpha(0.75));
+            ui.p.glow(r.right() - q, r.y + 0.5, 8.0, l.alpha(0.7));
+            ui.p.circle(r.right() - q, r.y + 0.5, 3.0, c.accent);
         }
     }
 }
@@ -256,8 +372,8 @@ fn path(ui: &mut Ui, r: Rect, v: f32, knob: f32) {
     let x = r.x + knob + (r.w - 2.0 * knob) * v;
     ui.p.fill(rect(r.x, y - 0.5, r.w, 1.0), 0.0, c.text.alpha(0.32));
     if kind() == ECLIPSE {
-        ui.p.fill_gradient(rect(r.x, y - 1.0, x - r.x, 2.0), 0.0, &[(0.0, c.accent.alpha(0.0)), (0.7, c.accent), (1.0, Color::WHITE)], true);
-        return eclipse(&ui.p, x, y, knob * 0.95, c.accent);
+        ui.p.fill_gradient(rect(r.x, y - 1.0, x - r.x, 2.0), 0.0, &[(0.0, c.accent.alpha(0.0)), (0.7, c.accent), (1.0, if c.dark { Color::WHITE } else { c.accent })], true);
+        return eclipse(&ui.p, x, y, knob * 0.95, lamp(&c));
     }
     for i in 0..=4 {
         ui.p.circle(r.x + r.w * i as f32 / 4.0, y, 1.5, c.text.alpha(0.45));
@@ -278,7 +394,7 @@ pub fn switch(ui: &Ui, t: Rect, on: bool) {
     let (x, y) = (if on { t.right() - r } else { t.x + r }, t.cy());
     p.fill(rect(t.x + 4.0, y - 0.5, t.w - 8.0, 1.0), 0.0, c.text.alpha(0.35));
     match (kind() == ECLIPSE, on) {
-        (true, true) => eclipse(p, x, y, r * 0.66, c.accent),
+        (true, true) => eclipse(p, x, y, r * 0.66, lamp(&c)),
         (false, true) => {
             planet(p, x, y, r * 0.66, c.accent);
             p.orbit((x, y), (r * 1.2, r * 0.36), -0.35, 1.2, (0.0, 1.0), c.text.alpha(0.85));
@@ -331,7 +447,7 @@ pub fn has_sky(st: &State) -> bool {
 pub fn sky(ui: &mut Ui, r: Rect) {
     let (x, y, c) = (r.cx(), r.cy(), ui.c);
     if kind() == ECLIPSE {
-        return eclipse(&ui.p, x, y, 5.6, c.accent);
+        return eclipse(&ui.p, x, y, 5.6, lamp(&c));
     }
     // The moon goes round once an hour.
     let m = (minutes(ui.st.now) % 60) as f32 / 60.0;
@@ -389,8 +505,8 @@ pub fn mark(p: &Painter, c: &Palette, t: Rect) {
             p.circle(x, y, 1.8, c.accent);
         }
         ECLIPSE => {
-            p.glow(x, y, 24.0, c.accent.alpha(0.95));
-            eclipse(p, x, y, 11.5, c.accent);
+            p.glow(x, y, 24.0, lamp(c).alpha(0.95));
+            eclipse(p, x, y, 11.5, lamp(c));
             p.glow(x + 8.5, y - 8.5, 9.0, Color::WHITE);
         }
         // As it is seen: the disk before it, and the light of the disk behind it bent over and under the shadow.
