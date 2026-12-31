@@ -1,0 +1,14 @@
+# Flow Launcher in the looks of Horizon
+
+Three themes: **Horizon Orbit**, **Horizon Cockpit** and **Horizon Eclipse**, in `themes/`. Made for Flow Launcher 2.1.4, dark only.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File flow\install.ps1           # the themes
+powershell -ExecutionPolicy Bypass -File flow\install.ps1 -Follow   # and the plugin that follows Horizon
+```
+
+Then choose one in Flow: Settings, Appearance, Theme. Sizes and fonts stay those of Flow's settings: Bahnschrift goes well with Cockpit, which is also a little narrower (`Ctrl + ]` widens). Orbit and Eclipse are glass and want the backdrop Acrylic.
+
+**Following.** When the look or the colour changes, Horizon writes its colour into the three files (`HzAccent`, `HzHot`) and the name of the look into `horizon.look` beside them. Flow reads a theme only when it is set, so the plugin (`plugin/`) sets it again. It waits for Windows to say that the file changed, and only acts while a Horizon theme is chosen. Flow has to be restarted once after installing it.
+
+To remove: choose another theme, delete the three files and `horizon.look` in `%APPDATA%\FlowLauncher\Themes`, and uninstall the plugin in Flow.

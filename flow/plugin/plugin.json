@@ -1,0 +1,12 @@
+{
+  "ID": "6D3C1E0B7A5F4C2E9B8840D15A2F7E61",
+  "ActionKeyword": "horizon-look",
+  "Name": "Horizon",
+  "Description": "Flow wears the look and the colour of Horizon",
+  "Author": "Pedro",
+  "Version": "1.0.0",
+  "Language": "csharp",
+  "Website": "https://github.com/PedroRaposo02/horizon",
+  "ExecuteFileName": "Horizon.Flow.dll",
+  "IcoPath": "icon.png"
+}
