@@ -110,6 +110,10 @@ pub enum Said {
     Config(String),
     Other,
 }
+/// In its place, or as one big tile in front of the others.
+fn stands(state: &Value) -> bool {
+    state["type"] == "tiling" || state["type"] == "fullscreen" && state["maximized"] == true
+}
 pub fn read(text: &str) -> Said {
     let v: Value = serde_json::from_str(text).unwrap_or_default();
     let d = &v["data"];
@@ -117,7 +121,7 @@ pub fn read(text: &str) -> Said {
         (_, Some("user_config_changed")) => Said::Config(d["configPath"].as_str().unwrap_or_default().into()),
         (_, Some(e)) => Said::Event(e.into()),
         (Some("client_response"), _) if v["clientMessage"] == ASK => match d["windows"].as_array() {
-            Some(w) => Said::Tiled(w.iter().filter(|w| w["state"]["type"] == "tiling").filter_map(|w| w["handle"].as_i64()).map(|h| h as isize).collect()),
+            Some(w) => Said::Tiled(w.iter().filter(|w| stands(&w["state"])).filter_map(|w| w["handle"].as_i64()).map(|h| h as isize).collect()),
             None => Said::Other,
         },
         _ => Said::Other,
@@ -207,6 +211,8 @@ mod tests {
         let w = |h: i64, s: &str| format!(r#"{{"type":"window","handle":{h},"state":{{"type":"{s}"}}}}"#);
         let all = format!(r#"{{"messageType":"client_response","clientMessage":"query windows","data":{{"windows":[{},{},{}]}},"error":null,"success":true}}"#, w(5, "tiling"), w(6, "floating"), w(7, "tiling"));
         assert_eq!(read(&all), Said::Tiled(vec![5, 7]));
+        let big = |on: bool| serde_json::json!({ "type": "fullscreen", "maximized": on });
+        assert!(stands(&big(true)) && !stands(&big(false)));
         assert_eq!(read(r#"{"messageType":"event_subscription","data":{"eventType":"focus_changed"},"success":true}"#), Said::Event("focus_changed".into()));
         assert_eq!(read(r#"{"messageType":"event_subscription","data":{"eventType":"user_config_changed","configPath":"C:\\x.yaml"}}"#), Said::Config("C:\\x.yaml".into()));
         for s in ["", "[]", r#"{"messageType":"client_response","clientMessage":"query windows","data":null}"#] {

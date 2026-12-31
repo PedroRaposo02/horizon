@@ -198,6 +198,12 @@ fn place(h: isize) -> Option<(isize, (i32, i32, i32, i32))> {
     }
 }
 
+/// Without those that a bigger one hides.
+fn in_view(all: Vec<Tile>) -> Vec<Tile> {
+    let within = |a: &Tile, b: &Tile| a.monitor == b.monitor && a.at != b.at && b.at.0 <= a.at.0 && b.at.1 <= a.at.1 && b.at.2 >= a.at.2 && b.at.3 >= a.at.3;
+    all.iter().filter(|a| !all.iter().any(|b| within(a, b))).copied().collect()
+}
+
 /// A dialog in front belongs to its window.
 fn lit(h: isize, front: isize) -> bool {
     h == front || h == crate::wins::root_owner(front)
@@ -384,7 +390,7 @@ impl Watch {
         self.shown.clear();
         if self.wish.frames {
             let of = |h: &isize| place(*h).map(|(monitor, at)| Tile { window: *h, monitor, at, lit: lit(*h, self.front) });
-            self.shown = self.tiled.iter().filter_map(of).collect();
+            self.shown = in_view(self.tiled.iter().filter_map(of).collect());
         }
     }
     fn due(&mut self) {
@@ -485,6 +491,14 @@ mod tests {
         assert!(w.look.unwrap() > due, "it goes on moving");
         w.gone();
         assert!(w.shown.is_empty() && w.look.is_none());
+    }
+    #[test]
+    fn a_big_one_hides_the_frames_behind_it() {
+        let tile = |window, monitor, at| Tile { window, monitor, at, lit: false };
+        let (left, right, other) = (tile(1, 1, (12, 58, 954, 1012)), tile(2, 1, (966, 58, 1908, 1012)), tile(3, 2, (12, 58, 954, 1012)));
+        assert_eq!(in_view(vec![left, right, other]), [left, right, other]);
+        let big = tile(4, 1, (12, 58, 1908, 1012));
+        assert_eq!(in_view(vec![left, right, other, big]), [other, big]);
     }
     /// A stand-in for GlazeWM, on a port of its own: nothing real hears of it.
     #[test]
