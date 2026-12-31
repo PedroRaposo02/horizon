@@ -47,6 +47,8 @@ impl Canvas {
         const PNG: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0x557cf406_1a04_11d3_9a73_0000f81ef32e);
         let w: Vec<u16> = path.encode_utf16().chain([0]).collect();
         unsafe {
+            let (mut token, input) = (0, gp::GdiplusStartupInput { GdiplusVersion: 1, ..std::mem::zeroed() });
+            gp::GdiplusStartup(&mut token, &input, null_mut());
             let mut b = null_mut();
             gp::GdipCreateBitmapFromHBITMAP(self.bmp as _, null_mut(), &mut b) == 0 && gp::GdipSaveImageToFile(b as _, w.as_ptr(), &PNG, std::ptr::null()) == 0
         }

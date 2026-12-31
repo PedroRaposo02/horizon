@@ -8,6 +8,8 @@ pub struct Sprite {
     h: i32,
     /// What does not come through, and red, green and blue of the light.
     px: Vec<u32>,
+    /// Nothing comes through anywhere.
+    whole: bool,
 }
 
 impl Sprite {
@@ -35,21 +37,32 @@ impl Sprite {
             let row = &row;
             std::thread::scope(|sc| parts.into_iter().for_each(|p| { sc.spawn(move || p.into_iter().for_each(|(y, l)| row(y as i32, l))); }));
         }
-        Sprite { w, h, px }
+        Sprite { w, h, px, whole: false }
+    }
+
+    /// Pixels that hide what is below; `row` fills the row `y`.
+    pub fn solid(w: i32, h: i32, mut row: impl FnMut(i32, &mut [u32])) -> Sprite {
+        let mut px = vec![0u32; (w * h) as usize];
+        px.chunks_mut(w as usize).enumerate().for_each(|(y, l)| row(y as i32, l));
+        Sprite { w, h, px, whole: true }
     }
 
     /// Lays it on `p`, its upper left corner at (x, y), within `r`.
     pub fn put(&self, p: &Plate, x: i32, y: i32, r: R) {
         p.rows(R::new(x, y, x + self.w, y + self.h).and(r), |l, t, row| {
             let from = ((t - y) * self.w + l - x) as usize;
-            for (under, over) in row.iter_mut().zip(&self.px[from..]) {
-                *under = lay(*under, *over);
+            if self.whole {
+                row.copy_from_slice(&self.px[from..from + row.len()]);
+            } else {
+                for (under, over) in row.iter_mut().zip(&self.px[from..]) {
+                    *under = lay(*under, *over);
+                }
             }
         });
     }
 }
 
-fn lay(under: u32, over: u32) -> u32 {
+pub fn lay(under: u32, over: u32) -> u32 {
     let through = 255 - (over >> 24);
     let (u, o) = (under.to_le_bytes(), over.to_le_bytes());
     let one = |i: usize| {

@@ -4,7 +4,6 @@ use super::{cockpit, eclipse, orbit, sprite::Sprite};
 use crate::ui::{plate::Plate, *};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use winapi::um::wingdi::*;
-use winapi::shared::windef::{HBITMAP, HDC};
 
 /// Where the art has to go around something. In pixels of the window.
 #[derive(Clone, Copy, PartialEq)]
@@ -31,6 +30,8 @@ pub type Ink = [f32; 4];
 pub struct Pieces {
     of: Option<Theme>,
     all: Vec<((&'static str, i32), Sprite)>,
+    /// Single points of light: where, and red, green and blue. With the size of the window they are enough for.
+    pub stars: ((i32, i32), Vec<(i32, i32, u32)>),
 }
 
 impl Pieces {
@@ -78,7 +79,7 @@ impl Art {
     pub fn lay(&mut self, g: &G, at: Places, r: R) {
         if self.kept.as_ref().is_none_or(|k| k.0 != at || k.1 != g.th) {
             if self.pieces.of != Some(g.th) {
-                self.pieces = Pieces { of: Some(g.th), all: vec![] };
+                self.pieces = Pieces { of: Some(g.th), ..Pieces::default() };
             }
             let (w, h) = at.size;
             let old = self.kept.take().map(|k| k.2).filter(|p| p.fits(w, h));
@@ -87,10 +88,6 @@ impl Art {
                 (at, g.th, p)
             });
         }
-        self.again(g, r);
-    }
-    /// The same, over what has been drawn since.
-    pub fn again(&self, g: &G, r: R) {
         match &self.kept {
             Some((_, _, p)) => unsafe { BitBlt(g.dc, r.l, r.t, r.w(), r.h(), p.dc, r.l, r.t, SRCCOPY); },
             None => g.fill(r, g.th.bg),
@@ -99,11 +96,15 @@ impl Art {
     /// Nobody sees the window: its memory is better used elsewhere.
     pub fn clear(&mut self) {
         *self = Art::default();
+        GROUNDS.set((None, vec![]));
     }
 }
 
+/// A look, and the grounds made for it: their size and kind.
+type Grounds = (Option<Theme>, Vec<((i32, i32, bool), Plate)>);
+
 thread_local! {
-    static GROUNDS: std::cell::RefCell<(Option<Theme>, Vec<((i32, i32, bool), HDC, HBITMAP)>)> = const { std::cell::RefCell::new((None, vec![])) };
+    static GROUNDS: std::cell::RefCell<Grounds> = const { std::cell::RefCell::new((None, vec![])) };
 }
 
 /// The ground of a graph: `draw` makes it once for each size, then it is copied.
@@ -113,30 +114,27 @@ pub fn ground(g: &G, r: R, percent: bool, draw: impl FnOnce(&G, R)) {
         return;
     }
     GROUNDS.with_borrow_mut(|(th, all)| {
-        // a window that changes its size would leave one behind for every size
-        if *th != Some(g.th) || all.len() > 8 {
-            for (_, dc, bmp) in all.drain(..) {
-                unsafe {
-                    DeleteDC(dc);
-                    DeleteObject(bmp as _);
-                }
-            }
+        if *th != Some(g.th) {
+            all.clear();
             *th = Some(g.th);
         }
         let i = all.iter().position(|a| a.0 == (w, h, percent)).unwrap_or_else(|| {
-            let (dc, bmp) = unsafe {
-                let (dc, bmp) = (CreateCompatibleDC(g.dc), CreateCompatibleBitmap(g.dc, w, h));
-                SelectObject(dc, bmp as _);
-                (dc, bmp)
-            };
-            let on = G { dc, on: None, s: g.s, th: g.th, fonts: g.fonts };
-            let at = R::new(0, 0, w, h);
-            on.fill(at, g.th.card);
-            draw(&on, at);
-            all.push(((w, h, percent), dc, bmp));
-            all.len() - 1
+            // no page has more; a window that changes its size would leave one behind for every size
+            if all.len() > 3 {
+                all.remove(0);
+            }
+            if let Some(p) = Plate::new(w, h) {
+                let on = G { dc: p.dc, on: Some(&p), s: g.s, th: g.th, fonts: g.fonts };
+                let at = R::new(0, 0, w, h);
+                on.fill(at, g.th.card);
+                draw(&on, at);
+                all.push(((w, h, percent), p));
+            }
+            all.len().max(1) - 1
         });
-        unsafe { BitBlt(g.dc, r.l, r.t, w, h, all[i].1, 0, 0, SRCCOPY) };
+        if let Some((_, p)) = all.get(i) {
+            unsafe { BitBlt(g.dc, r.l, r.t, w, h, p.dc, 0, 0, SRCCOPY) };
+        }
     });
 }
 

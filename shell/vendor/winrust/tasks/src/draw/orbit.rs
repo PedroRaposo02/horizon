@@ -1,6 +1,6 @@
 //! Orbit: a black hole and what circles it. The load of each part of the PC is how far it has come on its way around;
 //! programs are bodies, nearer and brighter the busier they are.
-use super::{art::{Ink, Pieces, Places, add, cloud, mix, noise, pixel}, sprite::Sprite, strip::Readings};
+use super::{sprite, art::{Ink, Pieces, Places, add, cloud, mix, noise, pixel}, sprite::Sprite, strip::Readings};
 use crate::ui::{light::P, plate::Plate, *};
 
 /// How flat the orbits are seen, and how far they lean.
@@ -18,6 +18,10 @@ fn on(c: P, r: f32, turn: f32) -> P {
     (c.0 + x * LEAN.cos() - y * LEAN.sin(), c.1 + x * LEAN.sin() + y * LEAN.cos())
 }
 
+fn ring(i: usize, s: f32) -> f32 {
+    (DISC + 26.0 + i as f32 * 24.0) * s
+}
+
 fn way(c: P, r: f32, from: f32, to: f32) -> Vec<P> {
     let n = ((to - from).abs() * 14.0).ceil().max(2.0) as usize;
     (0..=n).map(|i| on(c, r, from + (to - from) * i as f32 / n as f32)).collect()
@@ -30,37 +34,41 @@ pub fn sky(g: &G, p: &Plate, at: &Places, pieces: &mut Pieces) {
     let (th, s) = (g.th, g.s as f32);
     let (w, h) = at.size;
     let ground = [th.bg.0 as f32, th.bg.1 as f32, th.bg.2 as f32];
-    let clouds = ((CLOUDS * s) as i32).min(h);
+    let clouds = (CLOUDS * s) as i32;
     g.fill(R::new(0, clouds, w, h), th.bg);
-    // the clouds are soft: one point of every eight is enough, and between them the way is straight
-    let step = 8;
-    let n = (w / step + 2) as usize;
-    let line = |j: i32| -> Vec<[f32; 3]> {
-        (0..n as i32).map(|i| {
-            let mut c = [ground[0], ground[1], ground[2], 1.0];
-            haze(&mut c, (i * step) as f32 / s, (j * step) as f32 / s, &th);
-            [c[0], c[1], c[2]]
-        }).collect()
-    };
-    let (mut above, mut below, mut at_line) = (line(0), line(1), 0);
-    p.rows(R::new(0, 0, w, clouds), |x, y, row| {
-        if y / step != at_line {
-            at_line = y / step;
-            above = std::mem::replace(&mut below, line(at_line + 1));
-        }
-        let v = (y % step) as f32 / step as f32;
-        let mix = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] { std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t) };
-        for (i, cell) in row.chunks_mut(step as usize).enumerate() {
-            let (a, b) = (mix(above[i], below[i], v), mix(above[i + 1], below[i + 1], v));
-            let each: [f32; 3] = std::array::from_fn(|k| (b[k] - a[k]) / step as f32);
-            for (k, px) in cell.iter_mut().enumerate() {
-                let c = std::array::from_fn(|i| a[i] + each[i] * k as f32);
-                *px = pixel(c, x + (i as i32 * step) + k as i32, y);
+    // as wide as this window or somewhat wider: the next step of its size needs no other
+    let wide = (w as u32).next_multiple_of(256) as i32;
+    pieces.get("clouds", wide, || {
+        // they are soft: one point of every eight is enough, and between them the way is straight
+        const STEP: i32 = 8;
+        let line = |j: i32| -> Vec<[f32; 3]> {
+            (0..=wide / STEP + 1).map(|i| {
+                let mut c = [ground[0], ground[1], ground[2], 1.0];
+                haze(&mut c, (i * STEP) as f32 / s, (j * STEP) as f32 / s, &th);
+                [c[0], c[1], c[2]]
+            }).collect()
+        };
+        let (mut above, mut below) = (vec![], line(0));
+        Sprite::solid(wide, clouds, |y, row| {
+            if y % STEP == 0 {
+                above = std::mem::replace(&mut below, line(y / STEP + 1));
             }
-        }
-    });
+            let v = (y % STEP) as f32 / STEP as f32;
+            let mix = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] { std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t) };
+            for (i, cell) in row.chunks_mut(STEP as usize).enumerate() {
+                let (a, b) = (mix(above[i], below[i], v), mix(above[i + 1], below[i + 1], v));
+                for (k, px) in cell.iter_mut().enumerate() {
+                    *px = pixel(mix(a, b, k as f32 / STEP as f32), i as i32 * STEP + k as i32, y);
+                }
+            }
+        })
+    }).put(p, 0, 0, R::new(0, 0, w, h));
     if th.dark {
-        stars(p, w, h, s, &th);
+        if pieces.stars.0.0 < w || pieces.stars.0.1 < h {
+            let room = (wide, (h as u32).next_multiple_of(256) as i32);
+            pieces.stars = (room, stars(room, s, &th));
+        }
+        p.points(&pieces.stars.1, sprite::lay);
     }
     let nav = at.nav.w() as f32 / s;
     // the world is as large as ever, and rises from the lower edge
@@ -72,6 +80,7 @@ pub fn sky(g: &G, p: &Plate, at: &Places, pieces: &mut Pieces) {
         let up = at.strip.h() / 2;
         let one = pieces.get("hole", at.strip.h(), || Sprite::new(half * 2, at.strip.h(), |c, x, y| hole(c, (x - half) as f32 / s, (y - up) as f32 / s, &th)));
         one.put(p, m.0 as i32 - half, at.strip.t, at.strip);
+        g.with_clip(at.strip, || g.light(|l| (0..5).for_each(|i| l.lines(&way(m, ring(i, s), 0.0, std::f32::consts::PI * 2.0), crate::draw::series_color(i), 0.20, s))));
     }
 }
 
@@ -88,7 +97,8 @@ fn haze(c: &mut Ink, px: f32, py: f32, th: &Theme) {
     }
 }
 
-fn stars(p: &Plate, w: i32, h: i32, s: f32, th: &Theme) {
+fn stars((w, h): (i32, i32), s: f32, th: &Theme) -> Vec<(i32, i32, u32)> {
+    let mut all = vec![];
     let reach = (1.8 * s).ceil() as i32;
     for j in 0..(h as f32 / s / 23.0) as i32 + 1 {
         for i in 0..(w as f32 / s / 23.0) as i32 + 1 {
@@ -98,18 +108,19 @@ fn stars(p: &Plate, w: i32, h: i32, s: f32, th: &Theme) {
             }
             let (sx, sy) = ((i as f32 + 0.15 + 0.7 * noise(i, j + 99)) * 23.0, (j as f32 + 0.15 + 0.7 * noise(i + 77, j)) * 23.0);
             let light = if n > 0.93 { th.accent.lerp(Rgb(255, 255, 255), 0.5) } else { Rgb(190, 208, 255) };
-            let (x, y) = ((sx * s) as i32, (sy * s) as i32);
-            p.rows(R::new(x - reach, y - reach, x + reach + 1, y + reach + 1), |l, t, row| {
-                for (k, px) in row.iter_mut().enumerate() {
-                    let d2 = ((l + k as i32) as f32 / s - sx).powi(2) + (t as f32 / s - sy).powi(2);
-                    let mut c = [(*px >> 16 & 255) as f32, (*px >> 8 & 255) as f32, (*px & 255) as f32, 1.0];
-                    add(&mut c, light, (n - 0.66) * 2.1 * (-d2 * 2.2).exp());
-                    let v = |c: f32| c.round().min(255.0) as u32;
-                    *px = v(c[0]) << 16 | v(c[1]) << 8 | v(c[2]);
+            for (y, x) in (-reach..=reach).flat_map(|y| (-reach..=reach).map(move |x| (y, x))) {
+                let (x, y) = ((sx * s) as i32 + x, (sy * s) as i32 + y);
+                let mut c = [0.0, 0.0, 0.0, 1.0];
+                add(&mut c, light, (n - 0.66) * 2.1 * (-((x as f32 / s - sx).powi(2) + (y as f32 / s - sy).powi(2)) * 2.2).exp());
+                let v = |c: f32| c.round().min(255.0) as u32;
+                let c = v(c[0]) << 16 | v(c[1]) << 8 | v(c[2]);
+                if c != 0 {
+                    all.push((x, y, c));
                 }
-            });
+            }
         }
     }
+    all
 }
 
 /// The night side of a world below, with the light coming up behind its edge.
@@ -172,7 +183,7 @@ pub fn strip(g: &G, r: R, m: &Readings) {
     let (th, s) = (g.th, g.s as f32);
     let c = centre(r);
     let half = std::f32::consts::PI;
-    let ring = |i: usize| (DISC + 26.0 + i as f32 * 24.0) * s;
+    let ring = |i: usize| ring(i, s);
     // the figures at the left; each has a dot in the colour of its orbit
     let left = (c.0 - ring(4) - r.l as f32 - 8.0 * s).max(0.0);
     let cell = (left / 3.0).min(118.0 * s);
@@ -185,7 +196,6 @@ pub fn strip(g: &G, r: R, m: &Readings) {
             let (rad, to) = (ring(i), v.load * half * 2.0);
             // it starts at the front, so that a low load is seen
             let from = half * 0.5;
-            l.lines(&way(c, rad, 0.0, half * 2.0), v.colour, 0.20, s);
             let lit = way(c, rad, from, from + to.max(0.03));
             // a trail: fainter the longer ago
             let n = lit.len();
