@@ -566,15 +566,21 @@ pub fn wallpaper(link: &Link, main: (i32, i32, i32, i32), screens: Vec<(isize, i
     thread("wallpaper", move || {
         let given = |(x, y, w, h): (i32, i32, i32, i32), a, b| os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), a, b);
         let look = |at: (i32, i32, i32, i32), a, b| match os::wallpaper::seen(at.0, at.1, at.2, at.3, false) {
-            Ok(p) if !told => p.shrink(a, b),
-            _ => given(at, a, b),
+            Ok(p) if !told => Some(p.shrink(a, b)),
+            // One of Wallpaper Engine that cannot be read yet is not the picture that Windows has behind it.
+            Err(_) if !told && os::wallpaper::engine_draws() => None,
+            _ => Some(given(at, a, b)),
         };
+        let own = if told { None } else { os::theme::accent() };
         let small = look(main, 320, 180);
-        let accent = accent(&small);
+        // Whoever waits for it asks again when it has settled.
+        let Some(accent) = own.or_else(|| small.as_ref().map(accent)) else { return };
+        let small = small.unwrap_or_else(|| given(main, 320, 180));
         let blurred = screens
             .into_iter()
             .map(|(id, x, y, w, h)| {
-                let mut p = look((x, y, w, h), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
+                let (a, b) = ((w / 8).max(1) as u32, (h / 8).max(1) as u32);
+                let mut p = look((x, y, w, h), a, b).unwrap_or_else(|| given((x, y, w, h), a, b));
                 p.blur(9);
                 (id, p)
             })
