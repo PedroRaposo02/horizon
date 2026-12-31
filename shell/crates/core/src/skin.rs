@@ -11,9 +11,9 @@ pub const BEND_MOST: f32 = 1.6;
 impl Skin {
     pub fn put_on(self, l: &mut Look) {
         (l.skin, l.corners, l.edge, l.tint) = match self {
-            Skin::Orbit => (self, 1.0, Edge::None, 0.78),
-            Skin::Cockpit => (self, 0.1, Edge::Line, 0.75),
-            Skin::Eclipse => (self, 0.4, Edge::Glow, 0.85),
+            Skin::Orbit => (self, 1.0, Edge::None, 0.5),
+            Skin::Cockpit => (self, 0.1, Edge::Line, 0.55),
+            Skin::Eclipse => (self, 0.4, Edge::Glow, 0.42),
         };
         // A typeface that the user chose stays.
         if self == Skin::Cockpit && l.font.is_empty() {
