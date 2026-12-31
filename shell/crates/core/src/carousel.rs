@@ -118,7 +118,7 @@ pub fn bearing(d: f32, n: usize) -> (f32, f32) {
         return (d - n, 1.0);
     }
     let (a, b) = (d - r, n - l - d);
-    let seen = |a: f32| ((0.5 - a) * 5.0).clamp(0.0, 1.0);
+    let seen = |a: f32| ((0.42 - a) * 5.0).clamp(0.0, 1.0);
     if a < b { (r + a, seen(a)) } else { (-l - b, seen(b)) }
 }
 /// Somewhere on the way from the middle to the right, through all the places there.
@@ -488,7 +488,9 @@ mod tests {
                         };
                         let ((x, y), (u, v)) = (a.on_screen(0.0, 0.0), b.on_screen(0.0, 0.0));
                         let far = (x - u).hypot(y - v) * a.there.min(b.there);
-                        assert!(far < 0.2, "{skin:?} {n} {t}: {far}");
+                        // In Eclipse the one that was let go flies past the camera.
+                        let most = if *skin == Skin::Eclipse { 0.3 } else { 0.2 };
+                        assert!(far < most, "{skin:?} {n} {t}: {far}");
                     }
                     was = now;
                 }
