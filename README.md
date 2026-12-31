@@ -29,7 +29,13 @@ Choose a look in Horizon and the window frames, the Task Manager and Flow Launch
 
 They are under *Settings > Appearance* and change at once. Corners, edges, tint and how much the glass bends can then be set one by one.
 
-![Panels of glass over the black hole](docs/horizon/glass.jpg)
+The glass has a body of its own. **Drop** is curved from edge to edge, **Slab** is a thick plate that catches the light of a window, and **Cast** has a raised lip around a sunken face. *Body of the glass* on the same page chooses one, and *Flat* is the glass of Vitral.
+
+![The sound and tray panels in Drop, Slab and Cast](docs/horizon/glass.jpg)
+
+The dock shows what is open in the way of the look: rings with a moon for every window, lamps on a panel, or small eclipses.
+
+![The dock in Orbit, Cockpit and Eclipse](docs/horizon/dock.jpg)
 
 ## Alt+Tab
 
@@ -39,6 +45,13 @@ Each look has a scene of its own.
 |---|---|---|
 | ![Windows circle a black hole](docs/horizon/alttab-orbit.jpg) | ![Windows as targets on a head-up display](docs/horizon/alttab-cockpit.jpg) | ![Windows as walls of light around an eclipse](docs/horizon/alttab-eclipse.jpg) |
 | Windows circle a black hole. | Windows are targets on an instrument. | Every window throws its own light into the walls. |
+
+Eclipse has three more, under *Settings > Tools > Alt+Tab*:
+
+| Totality | Corona wheel | Fourth wall |
+|---|---|---|
+| ![A moon beside a shining window over the sea](docs/horizon/scene-totality.jpg) | ![Windows on the edge of a huge black sun](docs/horizon/scene-wheel.jpg) | ![Windows as walls of a room around a covered sun](docs/horizon/scene-walls.jpg) |
+| The moon passes over the window, and the next one comes out behind it. | A black sun carries the windows round its edge. | The windows are walls of a cube that turns. |
 
 Type to filter, point and click, or close a window from there. Vitral's other kinds of Alt+Tab are still under *Settings > Tools*.
 
@@ -51,7 +64,7 @@ Type to filter, point and click, or close a window from there. Vitral's other ki
 | ![Task Manager in Orbit](docs/horizon/tasks-orbit.jpg) | ![Task Manager in Cockpit](docs/horizon/tasks-cockpit.jpg) | ![Task Manager in Eclipse](docs/horizon/tasks-eclipse.jpg) |
 | Each load is an orbit, lit as far as it goes. The busiest programs circle outside. | Five gauges with a red zone. Lamps turn red from 90 %. | The last minute runs as strands of light into the black disc. |
 
-It moves only for a moment when a new reading arrives, and only while it is in front.
+It moves only for a moment when a new reading arrives, and only while it is in front. A click, a turn of the wheel or a letter in the search paints only what changed, within a few milliseconds.
 
 ## Tiling
 
@@ -161,14 +174,12 @@ Microsoft Defender has flagged builds of Vitral before. Leave it on, and only al
 | [`setup`](setup) | My settings and the script that puts everything in place |
 | [`docs/superpowers`](docs/superpowers) | The design, and the plan with what is done and what comes next |
 
-Being worked on: glass with a body to it, three more Alt+Tab scenes for Eclipse, and a faster Task Manager.
-
 To take in news from Vitral: `git fetch upstream`, then `git merge upstream/main` into `horizon`. The code inside keeps Vitral's names for that reason.
 
 ## Credits
 
 Everything here stands on [**Vitral**](https://github.com/1iFabi/vitral) by 1iFabi and its contributors, which is itself built on [Smooth](https://github.com/fursonek/smooth), [Lucid](https://github.com/Sn3akyy1/lucid), [puw_notch](https://github.com/erikpuw/puw_notch), [liquid-glass-react](https://github.com/rdev/liquid-glass-react), [WinRust](https://github.com/HuhDept/WinRust) and [Mandara](https://github.com/theHamdiz/mandara). The tiling is [GlazeWM](https://github.com/glzr-io/glazewm). Full texts are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
-The pictures are drawn by the programs themselves with made-up contents; those of Flow Launcher show its themes outside of it. The small windows in the Alt+Tab pictures are sample pictures that come with Vitral, and the drawn character in them is not my work.
+The pictures are drawn by the programs themselves with made-up contents; those of Flow Launcher show its themes outside of it.
 
 [GPL 3.0](LICENSE), like Vitral. Not connected with Microsoft or any of the apps shown.

@@ -34,10 +34,11 @@ Done and tested, but not yet judged by Pedro:
 
 To do, in this order:
 
-- [ ] Glass that is glass all over. Pedro chose from pictures (https://claude.ai/artifact/MuWDFsfPnLjJLwhhMNUavy): Drop is the default, Slab and Cast are choices in Settings. Being built in on the branch `worktree-agent-a4d8ccc3012befdc7`. Text has to stay easy to read.
+- [x] Glass with a body: Drop (default), Slab, Cast and the flat one of before (`compose/src/body.hlsl`, `body.rs`, `look.body`). Pedro likes all three.
 - [x] The Task Manager in the three looks (`shell/vendor/winrust/tasks/src/draw`). Pedro likes all three.
-- [ ] The Task Manager extremely responsive, his only wish for it: making the resting background is slow, and shows when it opens, is resized or changes its look. On the branch `worktree-agent-aeaf9e6038a077fc2`.
-- [ ] Eclipse's Alt+Tab: places and movement that come from an eclipse. Pedro chose three of four sketches (https://claude.ai/artifact/9xuFJdDWCRm7esNsNtnzvo): Totality, Corona wheel and Fourth wall. All three are built, and those that are good enough become choices in Settings beside today's.
+- [ ] The Task Manager extremely responsive: built (`shell/vendor/winrust/README.md`), most answers within 1 to 10 ms. Pedro has not tried it yet.
+- [ ] Eclipse's Alt+Tab: Totality, Corona wheel and Fourth wall are choices in Settings beside today's (`core/src/scenes*`, `compose/src/scenes*`). Pedro has to say which stay and which is the default. Measure them on the Intel display while nothing is being built: Totality seemed the heaviest, about 10 ms per picture against 6 for today's.
+- [ ] The dock: what is around an open app moves with its icon, Eclipse and Cockpit mark open apps in their own way (`around` in `shell/src/views/look.rs`). Pedro has not judged it yet.
 - [ ] Vitral 2.4.0 (`upstream/main`, 60714b0), on a branch of its own. A trial merge had 11 conflicts in 6 files. Of use: keys over programs that run as administrator, search for Windows settings, a light glass colour. Look most closely at light glass and Alt+Tab, and keep our own where the two disagree.
 - [ ] Orbit's and Cockpit's Alt+Tab on the Intel display: the background at half size, as Eclipse does it.
 - [ ] Measure the four wallpapers again while nothing is being built.
