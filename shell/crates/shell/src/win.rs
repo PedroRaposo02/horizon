@@ -197,6 +197,17 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 // This is what gives the window the keyboard.
                 return DefWindowProcW(h, m, w, l);
             }
+            // Windows pushes a window out of the strip that the bar has just reserved. What shows would stay, and clicks miss it.
+            WM_WINDOWPOSCHANGING if GetWindowLongW(h, GWL_STYLE) as u32 & WS_SYSMENU.0 != 0 && !IsIconic(h).as_bool() => {
+                let p = &mut *(l.0 as *mut WINDOWPOS);
+                let to = RECT { left: p.x, top: p.y, right: p.x + p.cx.max(1), bottom: p.y + p.cy.max(1) };
+                let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+                // Far outside is where minimised windows are.
+                if !p.flags.contains(SWP_NOMOVE) && p.x > -30000 && GetMonitorInfoW(MonitorFromRect(&to, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() {
+                    (p.x, p.y) = (i.rcMonitor.left, i.rcMonitor.top);
+                }
+                return DefWindowProcW(h, m, w, l);
+            }
             WM_CLIPBOARDUPDATE => push(Ev::Clipboard),
             WM_SETTINGCHANGE => push(Ev::Settings(w.0 as u32)),
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Display),
@@ -443,5 +454,26 @@ fn send(what: usize, more: isize) -> Option<u32> {
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
         PostMessageW(Some(h), call_message(), WPARAM(what), LPARAM(more)).ok().map(|_| pid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn windows_cannot_push_what_takes_the_clicks_away_from_what_shows() {
+        register().unwrap();
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let m = unsafe { GetMonitorInfoW(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), &mut i).as_bool().then_some(i.rcMonitor).unwrap() };
+        let (show, input) = window(m.left, m.top, m.right - m.left, m.bottom - m.top, "test").unwrap();
+        let at = || {
+            let mut r = RECT::default();
+            unsafe { GetWindowRect(hwnd(input), &mut r).unwrap() };
+            (r.left, r.top)
+        };
+        unsafe { SetWindowPos(hwnd(input), None, m.left, m.top + 46, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE).unwrap() };
+        assert_eq!(at(), (m.left, m.top));
+        destroy(input);
+        destroy(show);
     }
 }
