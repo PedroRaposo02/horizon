@@ -18,6 +18,7 @@ mod still;
 mod store;
 mod suspect;
 mod sys;
+mod times;
 mod tray_icon;
 mod typeahead;
 mod ui;
@@ -191,6 +192,7 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
         run_rect: Cell::new(R::new(0, 0, 0, 0)),
         last_tick: Cell::new(Instant::now()),
         painted: RefCell::default(),
+        back: RefCell::default(),
         dress: Cell::default(),
         gathering: Cell::new(false),
         gathered: std::sync::mpsc::channel(),
@@ -199,7 +201,9 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
         startup_read: std::sync::mpsc::channel(),
     });
     app.apply_theme();
-    if still {
+    if still && args.get(1).is_some_and(|a| a == "times") {
+        app::ask::time_it();
+    } else if still {
         return still::run(&app, &args[1..]);
     }
     app.update_tray_meter();
@@ -209,5 +213,5 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
         _ => {}
     }
     app.rebuild();
-    events::run_loop(app, true);
+    events::run_loop(app, true, args);
 }

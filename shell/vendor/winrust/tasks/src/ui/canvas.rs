@@ -1,28 +1,13 @@
 use std::ptr::null_mut;
 use winapi::shared::windef::{HBRUSH, HDC, HGDIOBJ, POINT, RECT};
 use winapi::um::{wingdi::*, winuser::*};
-use super::{Font, Fonts, R, Rgb, Theme};
-use windows_sys::Win32::Graphics::GdiPlus as gp;
-
-/// GDI+ draws the edges soft; GDI cannot.
-fn gdiplus() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| unsafe {
-        let mut token = 0;
-        let input = gp::GdiplusStartupInput { GdiplusVersion: 1, ..std::mem::zeroed() };
-        gp::GdiplusStartup(&mut token, &input, null_mut()) == 0
-    })
-}
-
-fn argb(c: Rgb, a: u8) -> u32 {
-    (a as u32) << 24 | (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32
-}
+use super::{Font, Fonts, R, Rgb, Theme, light::Shape, plate::Plate};
 
 /// Контекст рисования: DC + масштаб + тема + шрифты.
 pub struct G<'a> {
     pub dc: HDC,
-    /// The window itself, as far as it has to be painted.
-    pub seen: HDC,
+    /// The same, with its pixels.
+    pub on: Option<&'a Plate>,
     pub s: f64,
     pub th: Theme,
     pub fonts: &'a Fonts,
@@ -35,7 +20,7 @@ impl<'a> G<'a> {
 
     /// Is any of this painted now? The rest would be drawn for nothing.
     pub fn shown(&self, r: R) -> bool {
-        self.seen.is_null() || unsafe { RectVisible(self.seen, &r.rc()) != 0 }
+        self.on.is_none() || unsafe { RectVisible(self.dc, &r.rc()) != 0 }
     }
 
     pub fn fill(&self, r: R, c: Rgb) {
@@ -54,57 +39,24 @@ impl<'a> G<'a> {
         self.fill(R::new(x, y0, x + 1.max(self.px(1.0) / 2), y1), c)
     }
 
-    /// A pen and brush with soft edges on this DC, within its clip.
-    pub(super) fn soft(&self, draw: impl FnOnce(*mut gp::GpGraphics)) {
-        let mut g = null_mut();
-        unsafe {
-            if gdiplus() && gp::GdipCreateFromHDC(self.dc as _, &mut g) == 0 {
-                gp::GdipSetSmoothingMode(g, gp::SmoothingModeAntiAlias);
-                gp::GdipSetPixelOffsetMode(g, gp::PixelOffsetModeHalf);
-                draw(g);
-                gp::GdipDeleteGraphics(g);
-            }
-        }
-    }
-
-    fn path(&self, r: (f32, f32, f32, f32), radius: f32, draw: impl FnOnce(*mut gp::GpPath)) {
-        let p = super::light::outline(r, self.shape((r.2, r.3), radius));
-        draw(p);
-        unsafe { gp::GdipDeletePath(p) };
-    }
-
     pub fn round(&self, r: R, radius: i32, c: Rgb) {
         if r.w() <= 0 || r.h() <= 0 || !self.shown(r) {
             return;
         }
-        self.soft(|g| self.path((r.l as f32, r.t as f32, r.w() as f32, r.h() as f32), radius as f32, |p| unsafe {
-            let mut b = null_mut();
-            gp::GdipCreateSolidFill(argb(c, 255), &mut b);
-            gp::GdipFillPath(g, b as _, p);
-            gp::GdipDeleteBrush(b as _);
-        }));
+        let shape = self.shape((r.w() as f32, r.h() as f32), radius as f32);
+        self.light(|l| l.plate(r, shape, c, 1.0));
     }
 
     /// The outline of what is chosen, inside `r`.
     pub fn ring(&self, r: R, radius: i32, c: Rgb) {
         let w = (2.0 * self.s) as f32;
-        let r = (r.l as f32 + w / 2.0, r.t as f32 + w / 2.0, r.w() as f32 - w, r.h() as f32 - w);
-        self.soft(|g| self.path(r, radius as f32 - w / 2.0, |p| unsafe {
-            let mut pen = null_mut();
-            gp::GdipCreatePen1(argb(c, 255), w, gp::UnitPixel, &mut pen);
-            gp::GdipDrawPath(g, pen, p);
-            gp::GdipDeletePen(pen);
-        }));
+        let shape = self.shape((r.w() as f32 - w, r.h() as f32 - w), radius as f32 - w / 2.0);
+        self.light(|l| l.frame(r, shape, c, 1.0, w));
     }
 
     /// Darkens what is already there.
     pub fn veil(&self, r: R, alpha: u8) {
-        self.soft(|g| unsafe {
-            let mut b = null_mut();
-            gp::GdipCreateSolidFill(argb(Rgb(0, 0, 0), alpha), &mut b);
-            gp::GdipFillRectangleI(g, b as _, r.l, r.t, r.w(), r.h());
-            gp::GdipDeleteBrush(b as _);
-        });
+        self.light(|l| l.plate(r, Shape::Round(0.0), Rgb(0, 0, 0), alpha as f32 / 255.0));
     }
 
     /// Текст в прямоугольнике. `flags` — DT_*; по умолчанию слева, по центру по вертикали, с многоточием.
@@ -184,15 +136,8 @@ impl<'a> G<'a> {
     }
 
     pub fn polygon(&self, pts: &[POINT], c: Rgb) {
-        if pts.len() < 3 {
-            return;
-        }
-        self.soft(|g| unsafe {
-            let mut b = null_mut();
-            gp::GdipCreateSolidFill(argb(c, 255), &mut b);
-            gp::GdipFillPolygonI(g, b as _, pts.as_ptr() as _, pts.len() as i32, gp::FillModeAlternate);
-            gp::GdipDeleteBrush(b as _);
-        });
+        let p: Vec<_> = pts.iter().map(|p| (p.x as f32, p.y as f32)).collect();
+        self.light(|l| l.fill(&p, c, 1.0));
     }
 
     pub fn icon(&self, hicon: isize, x: i32, y: i32, size: i32) {
@@ -203,14 +148,19 @@ impl<'a> G<'a> {
 
     pub fn clip(&self, r: R) {
         unsafe {
-            let rgn = CreateRectRgn(r.l, r.t, r.r, r.b);
-            SelectClipRgn(self.dc, rgn);
-            DeleteObject(rgn as HGDIOBJ);
+            SaveDC(self.dc);
+            IntersectClipRect(self.dc, r.l, r.t, r.r, r.b);
+        }
+        if let Some(p) = self.on {
+            p.narrow(r);
         }
     }
 
     pub fn unclip(&self) {
-        unsafe { SelectClipRgn(self.dc, null_mut()) };
+        unsafe { RestoreDC(self.dc, -1) };
+        if let Some(p) = self.on {
+            p.widen();
+        }
     }
 
     /// The same, with round corners.
@@ -221,20 +171,17 @@ impl<'a> G<'a> {
                 ExtSelectClipRgn(self.dc, rgn, RGN_AND);
                 DeleteObject(rgn as HGDIOBJ);
             }
+            if let Some(p) = self.on.filter(|_| radius > 0) {
+                p.round(r, radius);
+            }
             f()
         });
     }
 
     /// Intersects `r` with the current DC clip region and restores the previous clip on return.
     pub fn with_clip(&self, r: R, f: impl FnOnce()) {
-        let saved = unsafe {
-            let s = SaveDC(self.dc);
-            IntersectClipRect(self.dc, r.l, r.t, r.r, r.b);
-            s
-        };
+        self.clip(r);
         f();
-        if saved != 0 {
-            unsafe { RestoreDC(self.dc, saved) };
-        }
+        self.unclip();
     }
 }

@@ -72,31 +72,38 @@ impl App {
         }
     }
 
+    pub fn tip_place(&self, g: &G, ui: &Ui, client: R) -> Option<R> {
+        let (text, (mx, my)) = ui.tip.as_ref()?;
+        let w = (g.text_w(text, Font::Small) + g.px(26.0)).min(g.px(430.0));
+        let h = g.wrap_h(text, Font::Small, w - g.px(24.0)) + g.px(20.0);
+        let mut x = mx + g.px(14.0);
+        let mut y = my + g.px(20.0);
+        if x + w > client.r {
+            x = client.r - w - g.px(6.0);
+        }
+        if y + h > client.b {
+            y = my - h - g.px(8.0);
+        }
+        Some(R::new(x, y, x + w, y + h))
+    }
+
+    pub fn toast_place(&self, g: &G, ui: &Ui, client: R) -> Option<R> {
+        let (msg, _) = ui.toast.as_ref()?;
+        let tw = g.text_w(msg, Font::Ui).min(client.w() - g.px(160.0)) + g.px(40.0);
+        // in the middle of the page, not of the window
+        let lay_mid = ui.lay.as_ref().map_or(0, |l| l.nav.w() / 2);
+        Some(R::new(client.l + (client.w() - tw) / 2 + lay_mid, client.b - g.px(62.0), client.l + (client.w() + tw) / 2 + lay_mid, client.b - g.px(24.0)))
+    }
+
     pub fn draw_overlay(&self, g: &G, ui: &Ui, client: R) {
         let th = g.th;
-        if let Some((text, (mx, my))) = &ui.tip {
-            let w = (g.text_w(text, Font::Small) + g.px(26.0)).min(g.px(430.0));
-            let h = g.wrap_h(text, Font::Small, w - g.px(24.0)) + g.px(20.0);
-            let mut x = mx + g.px(14.0);
-            let mut y = my + g.px(20.0);
-            if x + w > client.r {
-                x = client.r - w - g.px(6.0);
-            }
-            if y + h > client.b {
-                y = my - h - g.px(8.0);
-            }
-            let r = R::new(x, y, x + w, y + h);
+        if let (Some((text, _)), Some(r)) = (&ui.tip, self.tip_place(g, ui, client)) {
             g.round(r, g.px(10.0), th.label.0);
             g.text_wrapped(R::new(r.l + g.px(12.0), r.t + g.px(8.0), r.r - g.px(12.0), r.b - g.px(8.0)), text, Font::Small, th.label.1);
         }
-        if let Some((msg, _)) = &ui.toast {
-            let tw = g.text_w(msg, Font::Ui).min(client.w() - g.px(160.0)) + g.px(40.0);
-            // in the middle of the page, not of the window
-            let lay_mid = ui.lay.as_ref().map_or(0, |l| l.nav.w() / 2);
-            let r = R::new(client.l + (client.w() - tw) / 2 + lay_mid, client.b - g.px(62.0), client.l + (client.w() + tw) / 2 + lay_mid, client.b - g.px(24.0));
+        if let (Some((msg, _)), Some(r)) = (&ui.toast, self.toast_place(g, ui, client)) {
             g.round(r, g.px(14.0), th.label.0);
             g.text_center(r.inset(g.px(8.0)), msg, Font::Ui, th.label.1);
         }
     }
 }
-

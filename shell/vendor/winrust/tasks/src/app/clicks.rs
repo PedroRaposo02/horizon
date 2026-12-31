@@ -99,7 +99,7 @@ impl App {
                 }
             }
         }
-        self.invalidate();
+        self.refresh();
     }
 
     pub fn on_lbutton_up(&self) {
@@ -117,7 +117,7 @@ impl App {
         }
         if captured {
             unsafe { ReleaseCapture() };
-            self.invalidate(); // the scroll bar is thin again
+            self.refresh(); // the scroll bar is thin again
         }
         if let Some(h) = head {
             self.head_up(h);
@@ -132,7 +132,7 @@ impl App {
         ui.scroll -= delta as f64 / 120.0 * 3.0 * (ROW_H * self.scale).round();
         ui.tip = None;
         drop(ui);
-        self.invalidate();
+        self.refresh();
     }
 
     pub fn on_rbutton_up(&self, hwnd: HWND, x: i32, y: i32) {
@@ -157,7 +157,7 @@ impl App {
                         drop(ui);
                         self.data.borrow_mut().want_gpu_temp = matches!(k, PerfKind::Gpu(_));
                     }
-                    self.invalidate();
+                    self.refresh();
                 }
                 let items = self.perf_menu(!on_sidebar_empty);
                 self.popup(hwnd, &items, x, y);
@@ -182,7 +182,7 @@ impl App {
                     ui.sel = Some(r.key.clone());
                 }
             }
-            self.invalidate();
+            self.refresh();
             let items = self.row_menu();
             self.popup(hwnd, &items, x, y);
         }

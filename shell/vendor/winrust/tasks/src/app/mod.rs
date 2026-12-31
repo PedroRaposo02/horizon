@@ -9,6 +9,7 @@ use std::{
 use winapi::um::winuser::*;
 
 mod actions;
+pub mod ask;
 mod clicks;
 mod columns;
 mod frame;
@@ -237,6 +238,8 @@ pub struct App {
     pub last_tick: Cell<Instant>,
     /// What the table on screen shows, part by part.
     pub painted: RefCell<Vec<looks::Look>>,
+    /// What the window is painted on before it is shown.
+    pub back: RefCell<Option<plate::Plate>>,
     pub dress: Cell<Option<looks::Dress>>,
     /// A reading of the system runs in the background; its result comes through `gathered` with a `GATHERED` message.
     pub gathering: Cell<bool>,

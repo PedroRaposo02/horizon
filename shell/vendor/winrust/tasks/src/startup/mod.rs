@@ -13,7 +13,7 @@ mod boot_log;
 mod sources;
 mod switch;
 
-pub use boot_log::{BootLog, boot_impact, boot_log};
+pub use boot_log::{BootLog, boot_impact, boot_log, boot_log_ready};
 #[cfg(test)]
 pub use boot_log::parse_boot_log;
 #[cfg(test)]

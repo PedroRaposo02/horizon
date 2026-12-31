@@ -6,6 +6,7 @@ use winapi::um::wingdi::*;
 mod canvas;
 mod contrast;
 pub mod light;
+pub mod plate;
 mod run;
 mod skin;
 pub use skin::Skin;
@@ -140,7 +141,7 @@ pub fn series(th: &Theme, i: usize) -> Rgb {
     th.skin.series(Rgb(v(k.r), v(k.g), v(k.b)), th.dark, i.min(4))
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct R {
     pub l: i32,
     pub t: i32,
@@ -163,6 +164,13 @@ impl R {
     }
     pub fn inset(&self, d: i32) -> R {
         R::new(self.l + d, self.t + d, self.r - d, self.b - d)
+    }
+    /// Where both are.
+    pub fn and(&self, o: R) -> R {
+        R::new(self.l.max(o.l), self.t.max(o.t), self.r.min(o.r), self.b.min(o.b))
+    }
+    pub fn empty(&self) -> bool {
+        self.w() <= 0 || self.h() <= 0
     }
     pub fn rc(&self) -> RECT {
         RECT { left: self.l, top: self.t, right: self.r, bottom: self.b }
@@ -351,7 +359,7 @@ mod tests {
             let dc = CreateCompatibleDC(null_mut());
             let bmp = CreateBitmap(200, 200, 1, 32, null_mut());
             let old = SelectObject(dc, bmp as HGDIOBJ);
-            let g = G { dc, seen: null_mut(), s: 1.0, th: theme(true), fonts: &fonts };
+            let g = G { dc, on: None, s: 1.0, th: theme(true), fonts: &fonts };
             let clip_box = || {
                 let mut rc = RECT { left: 0, top: 0, right: 0, bottom: 0 };
                 GetClipBox(dc, &mut rc);

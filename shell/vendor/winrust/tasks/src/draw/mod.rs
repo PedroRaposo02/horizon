@@ -6,6 +6,7 @@ mod cockpit;
 mod eclipse;
 mod graph;
 mod orbit;
+mod sprite;
 pub mod strip;
 mod overlays;
 mod perf_cpu;
@@ -117,16 +118,21 @@ pub fn setting_on(id: SettingId, d: &Data) -> bool {
 }
 
 
-pub(super) fn draw_vbar(g: &G, track: R, content: f64, scroll: f64, active: bool) {
+pub(crate) fn vbar_place(g: &G, track: R, content: f64, scroll: f64, active: bool) -> Option<R> {
     let area = track.h() as f64;
     if content <= area || area <= 0.0 {
-        return;
+        return None;
     }
     let thumb_h = ((area / content) * area).max(g.px(24.0) as f64).min(area);
     let max_scroll = content - area;
     let ty = track.t as f64 + (scroll / max_scroll) * (area - thumb_h);
-    let w = g.px(if active { 7.0 } else { 4.0 });
-    g.round(R::new(track.r - w, ty as i32, track.r, (ty + thumb_h) as i32), w / 2, if active { g.th.dim } else { g.th.border });
+    Some(R::new(track.r - g.px(if active { 7.0 } else { 4.0 }), ty as i32, track.r, (ty + thumb_h) as i32))
+}
+
+pub(super) fn draw_vbar(g: &G, track: R, content: f64, scroll: f64, active: bool) {
+    if let Some(r) = vbar_place(g, track, content, scroll, active) {
+        g.round(r, r.w() / 2, if active { g.th.dim } else { g.th.border });
+    }
 }
 
 /// Splits a horizontal header line `[l, r)` between a left title and a right label without needless ellipsis.

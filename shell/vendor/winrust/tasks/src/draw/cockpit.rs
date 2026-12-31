@@ -1,6 +1,6 @@
 //! Cockpit: a panel of painted metal with round instruments, scales and lamps that come on under heavy load.
-use super::{art::{Places, add, mix, noise}, strip::{HIGH, Readings}};
-use crate::ui::{light::{Light, P, Shape, brackets}, *};
+use super::{art::{Ink, Pieces, Places, add, grain, mix, noise}, sprite::Sprite, strip::{HIGH, Readings}};
+use crate::ui::{light::{Light, P, Shape, brackets}, plate::{Plate, lay_row}, *};
 
 /// Where a dial begins, and how far it goes. Degrees from three o'clock, clockwise.
 const FROM: f32 = 140.0;
@@ -22,42 +22,103 @@ fn cells(r: R, s: f32) -> Vec<(R, P, f32)> {
         let side = if w > 152.0 * s { 81.0 * s } else { 12.0 * s };
         let rad = (h / 2.0 - 8.0 * s).min((w - side) / 2.0);
         let x = if w > rad * 2.0 + 60.0 * s { l + rad + 9.0 * s } else { l + w / 2.0 };
-        (cell, (x, r.t as f32 + h / 2.0 + 3.0 * s), rad)
+        (cell, (x.round(), (r.t as f32 + h / 2.0 + 3.0 * s).round()), rad)
     }).collect()
 }
 
-pub fn metal(c: &mut [f32; 3], x: i32, y: i32, s: f32, at: &Places, th: &Theme) {
-    let (w, h) = (at.size.0 as f32, at.size.1 as f32);
-    let sheen = 1.0 - (y as f32 / h) * 0.9 - ((x as f32 / w) - 0.55).abs() * 0.5;
-    let brushed = noise(y / 2, 3) * 0.6 + noise(x / 5, y) * 0.4 - 0.5;
-    let white = Rgb(255, 255, 255);
-    if th.dark {
-        add(c, white, 0.030 * sheen + 0.012 * brushed);
-    } else {
-        mix(c, white, 0.28 * sheen.max(0.0));
-        add(c, white, 0.02 * brushed);
-    }
-    if at.nav.contains(x, y) {
-        mix(c, Rgb(0, 0, 0), if th.dark { 0.22 } else { 0.05 });
-    }
-    if at.strip.contains(x, y) {
+pub fn metal(g: &G, p: &Plate, at: &Places, pieces: &mut Pieces) {
+    let (th, s) = (g.th, g.s as f32);
+    let (w, h) = at.size;
+    let nav = if th.dark { 200 } else { 243 };
+    let (sheen, brush) = if th.dark { (0.030 * 255.0, 0.012 * 255.0) } else { (0.28, 0.02 * 255.0) };
+    // in 128ths from here on: this is every pixel of the window, at every step of its size
+    const TILE: usize = 640;
+    static MARKS: [std::sync::OnceLock<Vec<i16>>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    let marks = MARKS[usize::from(th.dark)].get_or_init(|| (0..TILE * 128).map(|i| {
+        let (x, y) = ((i % TILE) as i32, (i / TILE) as i32);
+        ((noise(x / 5, y) * 0.4 * brush + grain(x, y) + 0.5) * 128.0) as i16
+    }).collect());
+    let ground = [th.bg.2, th.bg.1, th.bg.0, 0].map(|c| c as f32);
+    let takes = ground.map(|c| sheen * 128.0 * if th.dark { 1.0 } else { 255.0 - c });
+    let four = |much: f32| takes.map(|t| (t * much) as i16);
+    // the light falls off from a line a little right of the middle
+    let across: Vec<[i16; 4]> = (0..w).map(|x| four(1.0 - (x as f32 / w as f32 - 0.55).abs() * 0.5)).collect();
+    p.rows(R::new(0, 0, w, h), |x0, y, row| {
+        let stripe = (noise(y / 2, 3) * 0.6 - 0.5) * brush;
+        let line = Line {
+            down: four(y as f32 / h as f32 * 0.9),
+            least: if th.dark { i16::MIN } else { 0 },
+            base: ground.map(|c| ((c + stripe) * 128.0) as i16),
+        };
+        let marks = &marks[(y as usize & 127) * TILE..][..TILE];
+        let (mut x, mut left) = (x0 as usize, &mut row[..]);
+        while !left.is_empty() {
+            let (part, rest) = left.split_at_mut(left.len().min(TILE - x % TILE));
+            line.lay(part, &across[x..], &marks[x % TILE..]);
+            (x, left) = (x + part.len(), rest);
+        }
+        let bar = ((at.nav.r - x0).max(0) as usize).min(row.len());
+        lay_row(&mut row[..bar], 0, 256 - nav);
+    });
+    if at.strip.h() > 0 && g.shown(at.strip) {
         for (cell, m, r) in cells(at.strip, s) {
-            if !cell.contains(x, y) {
-                continue;
+            let half = (r + 3.0 * s).ceil() as i32 + 1;
+            let one = pieces.get("dial", (r * 16.0) as i32, || Sprite::new(half * 2 + 1, half * 2 + 1, |c, x, y| dial(c, (x - half) as f32, (y - half) as f32, r, s, &th)));
+            one.put(p, m.0 as i32 - half, m.1 as i32 - half, cell);
+        }
+    }
+    fittings(g, at);
+}
+
+/// What is the same along a line of the metal.
+struct Line {
+    down: [i16; 4],
+    least: i16,
+    base: [i16; 4],
+}
+
+impl Line {
+    fn lay(&self, row: &mut [u32], across: &[[i16; 4]], marks: &[i16]) {
+        use std::arch::x86_64::*;
+        let n = row.len();
+        assert!(across.len() >= n && marks.len() >= n);
+        // every x86-64 processor has these instructions
+        unsafe {
+            let twice = |v: &[i16; 4]| {
+                let v = _mm_loadl_epi64(v.as_ptr().cast());
+                _mm_unpacklo_epi64(v, v)
+            };
+            let (down, base, least) = (twice(&self.down), twice(&self.base), _mm_set1_epi16(self.least));
+            let ink = |a, m| _mm_srai_epi16::<7>(_mm_adds_epi16(_mm_adds_epi16(_mm_max_epi16(_mm_subs_epi16(a, down), least), base), m));
+            let mut i = 0;
+            while i + 4 <= n {
+                let a = across.as_ptr().add(i).cast::<__m128i>();
+                let m = _mm_loadl_epi64(marks.as_ptr().add(i).cast());
+                let m = _mm_unpacklo_epi16(m, m);
+                let (l, r) = (ink(_mm_loadu_si128(a), _mm_unpacklo_epi32(m, m)), ink(_mm_loadu_si128(a.add(1)), _mm_unpackhi_epi32(m, m)));
+                _mm_storeu_si128(row.as_mut_ptr().add(i).cast(), _mm_packus_epi16(l, r));
+                i += 4;
             }
-            // the dial lies deep in the plate, and its glass takes some light from above
-            let d = (x as f32 - m.0).hypot(y as f32 - m.1) - r;
-            let deep = (0.5 - d).clamp(0.0, 1.0);
-            mix(c, th.panel, deep);
-            let up = (y as f32 - m.1) / r;
-            if d < 0.0 {
-                mix(c, Rgb(0, 0, 0), 0.55 * (1.0 + d / (7.0 * s)).clamp(0.0, 1.0) * (0.6 - up * 0.4));
-                add(c, white, 0.045 * (-up - 0.1).max(0.0));
-            } else if d < 3.0 * s {
-                mix(c, white, if th.dark { 0.20 } else { 0.5 } * (0.5 - up * 0.5));
-                mix(c, Rgb(0, 0, 0), 0.4 * (0.5 + up * 0.5));
+            for i in i..n {
+                let v = ink(twice(&across[i]), _mm_set1_epi16(marks[i]));
+                row[i] = _mm_cvtsi128_si32(_mm_packus_epi16(v, v)) as u32;
             }
         }
+    }
+}
+
+/// It lies deep in the plate, and its glass takes some light from above.
+fn dial(c: &mut Ink, x: f32, y: f32, r: f32, s: f32, th: &Theme) {
+    let white = Rgb(255, 255, 255);
+    let d = x.hypot(y) - r;
+    mix(c, th.panel, (0.5 - d).clamp(0.0, 1.0));
+    let up = y / r;
+    if d < 0.0 {
+        mix(c, Rgb(0, 0, 0), 0.55 * (1.0 + d / (7.0 * s)).clamp(0.0, 1.0) * (0.6 - up * 0.4));
+        add(c, white, 0.045 * (-up - 0.1).max(0.0));
+    } else if d < 3.0 * s {
+        mix(c, white, if th.dark { 0.20 } else { 0.5 } * (0.5 - up * 0.5));
+        mix(c, Rgb(0, 0, 0), 0.4 * (0.5 + up * 0.5));
     }
 }
 
@@ -70,7 +131,7 @@ fn screw(l: &Light, c: P, s: f32, turn: f32, th: &Theme) {
 }
 
 /// The lines, scales and screws that never change.
-pub fn fittings(g: &G, at: &Places) {
+fn fittings(g: &G, at: &Places) {
     let (th, s) = (g.th, g.s as f32);
     let (nav, h) = (at.nav.r as f32, at.size.1 as f32);
     g.light(|l| {
@@ -80,7 +141,7 @@ pub fn fittings(g: &G, at: &Places) {
         screw(l, (nav - 11.0 * s, h - 10.0 * s), s, 2.1, &th);
         screw(l, (at.size.0 as f32 - 10.0 * s, h - 9.0 * s), s, 1.2, &th);
         let q = at.hollow;
-        if q.h() > g.px(90.0) && nav > 120.0 * s {
+        if g.shown(q) && q.h() > g.px(90.0) && nav > 120.0 * s {
             // air comes out here
             let (x0, x1, b) = (22.0 * s, nav - 22.0 * s, q.b as f32 - 20.0 * s);
             let n = ((q.h() as f32 - 60.0 * s) / (11.0 * s)).min(9.0) as i32;
@@ -95,7 +156,7 @@ pub fn fittings(g: &G, at: &Places) {
                 l.fill(&[(x + 5.0 * s, y - 5.0 * s), (x + 11.0 * s, y - 5.0 * s), (x + 6.0 * s, y), (x, y)], th.accent, 0.55);
             }
         }
-        if at.strip.h() == 0 {
+        if at.strip.h() == 0 || !g.shown(at.strip) {
             return;
         }
         for (cell, c, r) in cells(at.strip, s) {
@@ -111,7 +172,7 @@ pub fn fittings(g: &G, at: &Places) {
             }
         }
     });
-    if at.strip.h() > 0 {
+    if at.strip.h() > 0 && g.shown(at.strip) {
         for (_, c, r) in cells(at.strip, s).into_iter().filter(|c| c.2 > 36.0 * s && c.1.0 + c.2 + 50.0 * s < c.0.r as f32) {
             for (i, t) in ["0", "", "50", "", "100"].into_iter().enumerate() {
                 let p = round(c, r - 20.0 * s, FROM + SWEEP * i as f32 / 4.0);
@@ -188,7 +249,7 @@ pub fn field(g: &G, r: R, percent: bool) {
         if percent {
             let y = b - h * HIGH;
             l.fill(&[(l0, t), (r0, t), (r0, y), (l0, y)], th.bad, 0.10);
-            l.dashes(&[(l0, y), (r0, y)], th.bad, 0.8, s);
+            l.dashes(((l0, y), (r0, y)), th.bad, 0.8, s);
         }
         for i in 0..=40 {
             let (y, long) = (b - h * i as f32 / 40.0, if i % 10 == 0 { 10.0 } else if i % 5 == 0 { 7.0 } else { 4.0 });
@@ -220,7 +281,7 @@ pub fn flag(g: &G, r: R, y: f32, text: &str, c: Rgb) {
     let (h, w) = (20.0 * s, g.text_w(text, Font::Semibold) as f32 + 14.0 * s);
     let (x, m) = (r.r as f32 - s, y.clamp(r.t as f32 + h / 2.0 + 2.0, r.b as f32 - h / 2.0 - 2.0));
     g.light(|l| {
-        l.dashes(&[(r.l as f32, y), (x - w - 8.0 * s, y)], c, 0.6, s);
+        l.dashes(((r.l as f32, y), (x - w - 8.0 * s, y)), c, 0.6, s);
         l.fill(&[(x, m - h / 2.0), (x - w, m - h / 2.0), (x - w - 8.0 * s, m), (x - w, m + h / 2.0), (x, m + h / 2.0)], c, 1.0);
     });
     let ink = Rgb(0, 0, 0).readable_on(c, Rgb(255, 255, 255));

@@ -43,9 +43,10 @@ pub fn parse_boot_log(xml: &str) -> BootLog {
     log
 }
 
+static LOG: std::sync::OnceLock<BootLog> = std::sync::OnceLock::new();
+
 /// Читается один раз за запуск программы: записи меняются только с новой загрузкой Windows.
 pub fn boot_log() -> &'static BootLog {
-    static LOG: std::sync::OnceLock<BootLog> = std::sync::OnceLock::new();
     LOG.get_or_init(|| {
         let mut log = parse_boot_log(&events_xml("Microsoft-Windows-Diagnostics-Performance/Operational", "*[System[(EventID=100 or EventID=101 or EventID=103)]]", 200));
         for boot in &mut log.boots {
@@ -53,6 +54,13 @@ pub fn boot_log() -> &'static BootLog {
         }
         log
     })
+}
+
+/// The same for the window, which does not wait: `None` while a thread reads it.
+pub fn boot_log_ready() -> Option<&'static BootLog> {
+    static ASKED: std::sync::Once = std::sync::Once::new();
+    ASKED.call_once(|| drop(std::thread::Builder::new().spawn(boot_log)));
+    LOG.get()
 }
 
 /// "2026-07-22 20:22" of the event log, which is UTC, on this computer's clock.

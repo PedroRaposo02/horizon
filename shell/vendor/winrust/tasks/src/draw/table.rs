@@ -19,7 +19,6 @@ impl App {
         if !g.shown(lay.nav) {
             return;
         }
-        self.art.borrow().again(g, lay.nav);
         if th.skin == Skin::Orbit {
             g.vline(lay.nav.r, g.px(16.0), lay.nav.b - g.px(16.0), th.border);
         }
@@ -59,7 +58,6 @@ impl App {
         if !g.shown(lay.band) {
             return;
         }
-        self.art.borrow().again(g, lay.band);
         g.text(lay.title, page_title(ui.page), Font::Title, th.text);
         let whole = self.win.handle.hwnd().is_some_and(|h| unsafe { winapi::um::winuser::IsZoomed(h) != 0 });
         for (i, (r, icon)) in lay.caption.iter().zip(['\u{E921}', if whole { '\u{E923}' } else { '\u{E922}' }, '\u{E711}']).enumerate() {

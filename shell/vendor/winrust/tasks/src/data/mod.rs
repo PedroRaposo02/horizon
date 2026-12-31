@@ -181,6 +181,7 @@ pub struct Data {
     /// Температуру GPU читаем, пока открыта страница GPU (или всегда, если включено в параметрах):
     /// опрос драйвера может будить дискретную видеокарту ноутбука.
     pub want_gpu_temp: bool,
+    pub services_shown: bool,
     /// Есть ли замер счётчиков процессоров с прошлого такта.
     pub(super) cpu_has_prev: bool,
     /// Доля времени ЦП в DPC и прерываниях (работа драйверов), % за последний такт
@@ -276,6 +277,7 @@ impl Data {
             user_cache: HashMap::new(),
             disk_meta: HashMap::new(),
             want_gpu_temp: false,
+            services_shown: false,
             cpu_has_prev: false,
             dpc_pct: 0.0,
             intr_pct: 0.0,

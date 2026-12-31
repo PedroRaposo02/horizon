@@ -1,53 +1,88 @@
 //! Eclipse: a black disc before its own light. The last minute of each part of the PC is a strand that runs over the
 //! shelves of a lattice into the disc, where now is.
-use super::{art::{Places, add, cloud, mix}, strip::Readings};
-use crate::ui::{light::{Light, P}, *};
+use super::{art::{Ink, Pieces, Places, add, cloud, mix}, sprite::Sprite, strip::Readings};
+use crate::ui::{light::{Light, P}, plate::Plate, *};
 
 const MOON: f32 = 38.0;
 /// The room of the names and numbers.
 const FIGURES: f32 = 156.0;
 
 fn moon(r: R, s: f32) -> P {
-    (r.r as f32 - (r.w() as f32 * 0.13).clamp(70.0 * s, 150.0 * s), (r.t + r.b) as f32 / 2.0 - 2.0 * s)
+    ((r.r as f32 - (r.w() as f32 * 0.13).clamp(70.0 * s, 150.0 * s)).round(), ((r.t + r.b) as f32 / 2.0 - 2.0 * s).round())
 }
 
 fn warm(th: &Theme) -> Rgb {
     if th.dark { th.accent.lerp(Rgb(255, 250, 240), 0.45) } else { th.accent }
 }
 
-pub fn dark(c: &mut [f32; 3], x: i32, y: i32, s: f32, at: &Places, th: &Theme) {
-    let shine = |c: &mut [f32; 3], light: Rgb, much: f32| if th.dark { add(c, light, much) } else { mix(c, light, much) };
-    // light from far down the lattice in the bar at the left
+fn shine(c: &mut Ink, light: Rgb, much: f32, th: &Theme) {
+    if th.dark { add(c, light, much) } else { mix(c, light, much) }
+}
+
+pub fn dark(g: &G, p: &Plate, at: &Places, pieces: &mut Pieces) {
+    let (th, s) = (g.th, g.s as f32);
+    let all = R::new(0, 0, at.size.0, at.size.1);
+    g.fill(all, th.bg);
     let q = at.hollow;
     if q.h() as f32 > 110.0 * s && at.nav.w() as f32 > 120.0 * s {
-        let (dx, dy) = ((x as f32 - at.nav.w() as f32 / 2.0) / s, (y - (q.t + q.b) / 2) as f32 / s);
-        shine(c, th.accent, 0.15 * (-(dx * dx / 5200.0 + dy * dy / 6400.0)).exp());
-        shine(c, warm(th), 0.6 * (-(dx * dx + dy * dy) / 22.0).exp());
+        // light from far down the lattice in the bar at the left
+        let (hw, hh) = ((155.0 * s) as i32, (170.0 * s) as i32);
+        let deep = pieces.get("deep", 0, || Sprite::new(hw * 2, hh * 2, |c, x, y| {
+            let (dx, dy) = ((x - hw) as f32 / s, (y - hh) as f32 / s);
+            shine(c, th.accent, 0.15 * (-(dx * dx / 5200.0 + dy * dy / 6400.0)).exp(), &th);
+            if dx * dx + dy * dy < 200.0 {
+                shine(c, warm(&th), 0.6 * (-(dx * dx + dy * dy) / 22.0).exp(), &th);
+            }
+        }));
+        deep.put(p, at.nav.w() / 2 - hw, (q.t + q.b) / 2 - hh, all);
     }
-    if at.strip.h() == 0 || y > at.strip.b + (20.0 * s) as i32 {
-        return;
+    if at.strip.h() > 0 {
+        let m = moon(at.strip, s);
+        let (left, right, tall) = ((470.0 * s) as i32, (190.0 * s) as i32, at.strip.b + (20.0 * s) as i32);
+        let below = (at.strip.b as f32 - m.1) / s;
+        // how far the rays reach, all around
+        let one = pieces.get("corona", tall, || {
+            let rays: Vec<f32> = (0..=2048).map(|i| {
+                let turn = (i as f32 / 1024.0 - 1.0) * std::f32::consts::PI;
+                cloud(turn * 9.0 + 31.0, 1.0) * 0.6 + cloud(turn * 23.0 + 70.0, 5.0) * 0.4
+            }).collect();
+            Sprite::new(left + right, tall, |c, x, y| corona(c, (x - left) as f32 / s, (y as f32 - m.1) / s, below, &rays, &th))
+        });
+        one.put(p, m.0 as i32 - left, 0, all);
     }
-    let m = moon(at.strip, s);
-    let (dx, dy) = ((x as f32 - m.0) / s, (y as f32 - m.1) / s);
+    lattice(g, at);
+}
+
+fn corona(c: &mut Ink, dx: f32, dy: f32, below: f32, rays: &[f32], th: &Theme) {
+    let white = Rgb(255, 252, 245);
     let d = dx.hypot(dy);
     let out = d - MOON;
-    let soft = ((at.strip.b as f32 + 20.0 * s - y as f32) / (24.0 * s)).clamp(0.0, 1.0);
+    let soft = ((below + 20.0 - dy) / 24.0).clamp(0.0, 1.0);
     if out > 0.0 {
-        // the corona: long rays at its sides, short ones above and below
-        let turn = dy.atan2(dx);
-        let rays = cloud(turn * 9.0 + 31.0, 1.0) * 0.6 + cloud(turn * 23.0 + 70.0, 5.0) * 0.4;
-        let reach = 14.0 + 26.0 * rays + 20.0 * turn.cos().powi(2);
-        let light = (-out / reach).exp() * (0.25 + 0.55 * rays) + (-out / 3.2).exp() * 0.75;
-        shine(c, th.accent.lerp(warm(th), (-out / 9.0).exp()), light * soft);
-        shine(c, th.accent, 0.10 * (-(out / 120.0)).exp() * soft);
+        if out < 330.0 {
+            // long rays at its sides, short ones above and below
+            let turn = (dy.atan2(dx) / std::f32::consts::PI + 1.0) * 1024.0;
+            let i = (turn as usize).min(rays.len() - 2);
+            let ray = rays[i] + (rays[i + 1] - rays[i]) * (turn - i as f32);
+            let reach = 14.0 + 26.0 * ray + 20.0 * (dx / d).powi(2);
+            let near = if out < 24.0 { (-out / 3.2).exp() * 0.75 } else { 0.0 };
+            let light = (-out / reach).exp() * (0.25 + 0.55 * ray) + near;
+            let warmth = if out < 60.0 { (-out / 9.0).exp() } else { 0.0 };
+            shine(c, th.accent.lerp(warm(th), warmth), light * soft, th);
+        }
+        shine(c, th.accent, 0.10 * (-(out / 120.0)).exp() * soft, th);
     } else {
         mix(c, if th.dark { Rgb(0, 0, 0) } else { Rgb(22, 19, 16) }, (-out).min(1.0));
     }
-    shine(c, Rgb(255, 252, 245), 0.9 * (-(out / 0.9).powi(2)).exp() * soft);
+    if out.abs() < 4.0 {
+        shine(c, white, 0.9 * (-(out / 0.9).powi(2)).exp() * soft, th);
+    }
     // where the light first breaks through
     let a = (-0.72f32).sin_cos();
     let e = (dx - MOON * a.1).powi(2) + (dy - MOON * a.0).powi(2);
-    shine(c, Rgb(255, 252, 245), 1.1 * (-e / 14.0).exp() + 0.4 * (-e / 150.0).exp());
+    if e < 1000.0 {
+        shine(c, white, 1.1 * (-e / 14.0).exp() + 0.4 * (-e / 150.0).exp(), th);
+    }
 }
 
 /// Rooms within rooms, each smaller than the one before.
@@ -74,16 +109,16 @@ fn rooms(l: &Light, m: P, half: P, n: i32, th: &Theme, s: f32) {
     }
 }
 
-pub fn lattice(g: &G, at: &Places) {
+fn lattice(g: &G, at: &Places) {
     let (th, s) = (g.th, g.s as f32);
     let q = at.hollow;
     g.light(|l| {
-        if q.h() > g.px(110.0) && at.nav.w() > g.px(120.0) {
+        if q.h() > g.px(110.0) && at.nav.w() > g.px(120.0) && g.shown(q) {
             let m = (at.nav.w() as f32 / 2.0, (q.t + q.b) as f32 / 2.0);
             rooms(l, m, (at.nav.w() as f32 / 2.0 - 22.0 * s, (q.h() as f32 / 2.0 - 18.0 * s).min(140.0 * s)), 7, &th, s);
         }
         l.beam((at.nav.r as f32, 0.0), (at.nav.r as f32, at.size.1 as f32), th.text, (0.0, 0.16), s);
-        if at.strip.h() == 0 {
+        if at.strip.h() == 0 || !g.shown(at.strip) {
             return;
         }
         // the shelves, seen from the front: closer to each other the farther they are
