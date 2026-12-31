@@ -18,6 +18,15 @@ pub struct Motion {
     from: Option<(Instant, State)>,
 }
 
+impl Motion {
+    /// On its way from readings that were a little lower.
+    pub fn halfway(d: &Data) -> Motion {
+        let mut was = state(&readings(d));
+        was.0.iter_mut().for_each(|v| *v *= 0.8);
+        Motion { now: None, from: Some((Instant::now(), was)) }
+    }
+}
+
 fn state(m: &Readings) -> State {
     (std::array::from_fn(|i| m.of[i].load), m.bodies.iter().map(|b| (b.name.clone(), b.load)).collect())
 }
@@ -143,7 +152,7 @@ impl App {
             unsafe { KillTimer(h, MOVE_TIMER) };
         }
         if let Some(lay) = &self.ui.borrow().lay {
-            unsafe { InvalidateRect(h, &lay.strip.rc(), 0) };
+            ask::ask(h, Some(lay.strip));
         }
     }
 

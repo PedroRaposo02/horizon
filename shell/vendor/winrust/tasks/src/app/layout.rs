@@ -333,7 +333,7 @@ impl App {
 
     pub fn invalidate(&self) {
         if let Some(h) = self.win.handle.hwnd() {
-            unsafe { InvalidateRect(h, null(), 0) };
+            ask::ask(h, None);
         }
     }
 

@@ -21,18 +21,18 @@ pub fn folder(args: &[String]) -> std::path::PathBuf {
     dir
 }
 
-fn size(args: &[String]) -> (i32, i32) {
+pub fn size(args: &[String]) -> (i32, i32) {
     val(args, "size").and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))).unwrap_or((1120, 740))
 }
 
-struct Canvas {
-    dc: windef::HDC,
+pub struct Canvas {
+    pub dc: windef::HDC,
     bmp: windef::HBITMAP,
 }
 use winapi::shared::windef;
 
 impl Canvas {
-    fn new(w: i32, h: i32) -> Canvas {
+    pub fn new(w: i32, h: i32) -> Canvas {
         unsafe {
             let mut bi: BITMAPINFO = std::mem::zeroed();
             bi.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
@@ -62,7 +62,7 @@ fn spent() -> Duration {
     }
 }
 
-fn private_mb() -> f64 {
+pub fn private_mb() -> f64 {
     unsafe {
         let mut m: winapi::um::psapi::PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
         winapi::um::psapi::GetProcessMemoryInfo(winapi::um::processthreadsapi::GetCurrentProcess(), &mut m as *mut _ as _, size_of_val(&m) as u32);

@@ -68,9 +68,9 @@ fn changed(was: &[Look], now: &[Look]) -> Option<Vec<R>> {
 
 impl App {
     /// After a refresh: only what looks different is painted.
-    pub(super) fn invalidate_changed(&self) {
+    pub(crate) fn invalidate_changed(&self) {
         self.after_reading(&|parts| match (parts, self.win.handle.hwnd()) {
-            (Some(parts), Some(h)) => parts.iter().for_each(|r| unsafe { InvalidateRect(h as HWND, &r.rc(), 0); }),
+            (Some(parts), Some(h)) => parts.iter().for_each(|r| ask::ask(h as HWND, Some(*r))),
             _ => self.invalidate(),
         });
     }

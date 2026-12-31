@@ -17,10 +17,13 @@ fn xy(l: isize) -> (i32, i32) {
 }
 
 
-pub(crate) fn run_loop(app: Rc<App>, show: bool) {
+/// `args`: for the stopwatch, which has its own way through the messages.
+pub(crate) fn run_loop(app: Rc<App>, show: bool, args: &[String]) {
     // global hotkey (default Ctrl+Alt+T), changeable in rust-shortcuts
     let hwnd = app.win.handle.hwnd().unwrap();
-    sync_hotkey(hwnd);
+    if !ask::timed() {
+        sync_hotkey(hwnd);
+    }
     winrust_common::shortcuts::allow_broadcast(hwnd as _); // this window may be elevated
 
     // второй запуск присылает это сообщение: показать окно вместо второго диспетчера задач
@@ -290,6 +293,9 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool) {
     .unwrap();
     let size = app.data.borrow().cfg.size;
     app.take_frame(hwnd, size);
+    if ask::timed() {
+        return crate::times::run(&app, args);
+    }
     if show {
         // Show only after theme and paint/GATHERED handlers are bound so the first frame paints immediately
         // while tick 1 runs in the background (#2298).

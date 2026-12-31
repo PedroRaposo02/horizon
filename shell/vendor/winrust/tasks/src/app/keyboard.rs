@@ -181,7 +181,7 @@ impl App {
     /// Из таймера: Windows-таймер может тикать чаще заданного, поэтому режем частоту.
     /// Hidden in the tray or minimized: nothing is drawn, so a look every 5 s (rules, history, notices) is enough.
     pub(super) fn hidden(&self) -> bool {
-        self.win.handle.hwnd().is_none_or(|h| unsafe { IsWindowVisible(h) == 0 || IsIconic(h) != 0 })
+        !ask::timed() && self.win.handle.hwnd().is_none_or(|h| unsafe { IsWindowVisible(h) == 0 || IsIconic(h) != 0 })
     }
 
     pub fn on_timer(&self) {
