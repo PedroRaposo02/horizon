@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
 
-/// Where releases come from.
-pub const REPO: &str = "1iFabi/vitral";
+/// Where releases come from. Nowhere: Horizon must never be replaced by upstream's program.
+pub const REPO: Option<&str> = None;
 /// The file of a release that is the program: `vitral-shell-2.2.0.exe`. Up to 2.1.2 it had no number, and those
 /// versions look for exactly that name.
 fn is_program(name: &str, v: Version) -> bool {
@@ -55,6 +55,10 @@ pub struct Release {
 
 /// The answer of `/repos/…/releases/latest`. A release that lacks anything needed to check the file is none.
 pub fn read(json: &str) -> Option<Release> {
+    read_from(json, REPO?)
+}
+/// The same for a given repository.
+pub fn read_from(json: &str, repo: &str) -> Option<Release> {
     let v: Value = serde_json::from_str(json).ok()?;
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     if ["draft", "prerelease"].iter().any(|k| v.get(k).and_then(Value::as_bool).unwrap_or(false)) {
@@ -72,9 +76,9 @@ pub fn read(json: &str) -> Option<Release> {
         sum: digest.strip_prefix("sha256:")?.into(),
         page: text(&v, "html_url"),
     };
-    let ours = r.url.starts_with(&format!("https://github.com/{REPO}/releases/download/"))
-        && r.api.starts_with(&format!("https://api.github.com/repos/{REPO}/releases/assets/"))
-        && r.page.starts_with(&format!("https://github.com/{REPO}/releases/"));
+    let ours = r.url.starts_with(&format!("https://github.com/{repo}/releases/download/"))
+        && r.api.starts_with(&format!("https://api.github.com/repos/{repo}/releases/assets/"))
+        && r.page.starts_with(&format!("https://github.com/{repo}/releases/"));
     let whole = r.sum.len() == 64 && r.sum.bytes().all(|b| b.is_ascii_hexdigit()) && (1..=LARGEST).contains(&r.size);
     (ours && whole).then_some(r)
 }
@@ -173,7 +177,15 @@ mod tests {
             }],
         });
         change(&mut v);
-        read(&v.to_string())
+        read_from(&v.to_string(), "1iFabi/vitral")
+    }
+
+    #[test]
+    fn upstream_is_never_offered() {
+        assert_eq!(REPO, None);
+        let upstream = r#"{"tag_name":"v9.0.0","html_url":"https://github.com/1iFabi/vitral/releases/tag/v9.0.0","assets":[{"name":"vitral-shell.exe","size":3,"digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","url":"https://api.github.com/repos/1iFabi/vitral/releases/assets/1","browser_download_url":"https://github.com/1iFabi/vitral/releases/download/v9.0.0/vitral-shell.exe"}]}"#;
+        assert!(read_from(upstream, "1iFabi/vitral").is_some());
+        assert_eq!(read(upstream), None);
     }
 
     #[test]

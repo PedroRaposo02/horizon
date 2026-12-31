@@ -676,6 +676,7 @@ fn general_rows(l: &mut List) {
     let title = format!("{} {}", tr("Version"), Version::own());
     let last = || u.looked.map_or(String::new(), |t| format!("{} {}", tr("looked at"), st.clock(minutes(t))));
     match (&u.stage, u.newer()) {
+        _ if smooth_core::release::REPO.is_none() => drop(l.row(&title, &tr("Based on Vitral {}").replace("{}", env!("CARGO_PKG_VERSION")), 0.0)),
         (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
         (_, Some(r)) => l.button(&title, &tr("Vitral {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
         (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
@@ -683,13 +684,15 @@ fn general_rows(l: &mut List) {
         (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
         (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
     }
-    l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+    if smooth_core::release::REPO.is_some() {
+        l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+    }
     l.button(tr("What is new"), tr("What came with this version, with pictures"), tr("See it"), Act::Open(What::Welcome(super::welcome::NEWS)));
     l.button(tr("Tour of Vitral"), tr("What you can do with it, with pictures"), tr("Open"), Act::Open(What::Welcome(super::welcome::GUIDE)));
     l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
     l.section(tr("Privacy"));
     l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
-    l.note(tr("While a song plays, its name goes to lrclib.net to find the lyrics; you can switch that off in Music. Wallhaven is asked for wallpapers only when you open the picker. The rest only if you switch it on: new versions (GitHub), weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, and the songs to come from Spotify, with your permission. Web searches open in your browser."));
+    l.note(tr("While a song plays, its name goes to lrclib.net to find the lyrics; you can switch that off in Music. Wallhaven is asked for wallpapers only when you open the picker. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, and the songs to come from Spotify, with your permission. Web searches open in your browser."));
     l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
     l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
 }

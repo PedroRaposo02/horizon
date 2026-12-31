@@ -51,9 +51,10 @@ fn gh(args: &[&str]) -> Option<Vec<u8>> {
 }
 
 pub fn look(link: &Link) {
+    let Some(repo) = REPO else { return link.send(Msg::Release(Answer::Nothing)) };
     let link = link.clone();
     thread("update", move || {
-        let path = format!("repos/{REPO}/releases/latest");
+        let path = format!("repos/{repo}/releases/latest");
         let text = match web::get(&format!("https://api.github.com/{path}")) {
             Err(e) if web::missing(&e) => Ok(gh(&[&path]).map(|b| String::from_utf8_lossy(&b).into_owned())),
             r => r.map(Some),
@@ -69,7 +70,10 @@ pub fn look(link: &Link) {
 pub fn fetch(link: &Link, r: Release, trial: bool) {
     let link = link.clone();
     thread("update", move || {
-        let done = bytes(&link, &r).and_then(|b| replace(&exe(), &b, &r, trial));
+        let done = match REPO {
+            Some(_) => bytes(&link, &r).and_then(|b| replace(&exe(), &b, &r, trial)),
+            None => Err(tr("That did not work").into()),
+        };
         link.send(Msg::Updated(done));
     });
 }
@@ -196,6 +200,17 @@ mod tests {
         let exe = Path::new(r"C:\Some.folder\vitral-shell.exe");
         assert_eq!(new(exe), Path::new(r"C:\Some.folder\vitral-shell.new.exe"));
         assert_eq!(old(exe).with_extension("").with_extension("exe"), exe);
+    }
+    #[test]
+    fn nothing_is_asked_or_fetched() {
+        let (link, told) = Link::new(0);
+        // At once, so no thread has gone to ask.
+        look(&link);
+        assert!(matches!(told.try_recv(), Ok(Msg::Release(Answer::Nothing))));
+        let url = "https://github.com/1iFabi/vitral/releases/download/v9.9.9/vitral-shell.exe".into();
+        let r = Release { version: release::Version(9, 9, 9), notes: vec![], url, api: String::new(), size: 1, sum: String::new(), page: String::new() };
+        fetch(&link, r, false);
+        assert!(matches!(told.recv_timeout(Duration::from_secs(10)), Ok(Msg::Updated(Err(_)))));
     }
     /// Two updates in a row: the second one waits for the watch of the first to end.
     #[test]

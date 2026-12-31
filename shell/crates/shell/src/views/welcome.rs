@@ -325,7 +325,8 @@ fn page(ui: &mut Ui, step: u8) {
             rows(ui, right, 1.88, false, all.collect());
         }
         15 => {
-            title(ui, &mut a, tr("Two last questions"));
+            let asks = if smooth_core::release::REPO.is_some() { 2 } else { 1 };
+            title(ui, &mut a, if asks == 2 { tr("Two last questions") } else { tr("One last question") });
             say(ui, &mut a, tr("Press the ones you want."), c.text);
             let updates = st.cfg.general.updates;
             ui.p.fill(rect(right.x, right.y, 1.0, right.h), 0.0, c.line);
@@ -333,8 +334,9 @@ fn page(ui: &mut Ui, step: u8) {
                 (tr("Open Vitral when the PC turns on"), tr("With this, Vitral is there every time you turn the PC on. Without it, you see the usual Windows until you open Vitral yourself."), st.autostart, Act::Autostart(!st.autostart)),
                 (tr("Tell me when there is a new Vitral"), tr("Asks GitHub, the page where Vitral is published, a few times a day and shows a notice. Nothing is installed by itself."), updates, set(|c| c.general.updates ^= true)),
             ];
-            for (i, (name, what, on, act)) in all.into_iter().enumerate() {
-                let half = rect(right.x, right.y + i as f32 * right.h / 2.0, right.w, right.h / 2.0);
+            for (i, (name, what, on, act)) in all.into_iter().take(asks).enumerate() {
+                let h = right.h / asks as f32;
+                let half = rect(right.x, right.y + i as f32 * h, right.w, h);
                 if i > 0 {
                     ui.p.fill(rect(half.x, half.y, half.w, 1.0), 0.0, c.line);
                 }
@@ -401,7 +403,9 @@ fn page(ui: &mut Ui, step: u8) {
                 all.push((14, tr("Islands on the bar"), many.to_string(), many > 0));
             }
             all.push((15, tr("Open when the PC turns on"), yes(st.autostart).into(), st.autostart));
-            all.push((15, tr("Tell me about new versions"), yes(st.cfg.general.updates).into(), st.cfg.general.updates));
+            if smooth_core::release::REPO.is_some() {
+                all.push((15, tr("Tell me about new versions"), yes(st.cfg.general.updates).into(), st.cfg.general.updates));
+            }
             ui.p.fill(rect(right.x, right.y, 1.0, right.h), 0.0, c.line);
             let mut q = right;
             // Below the cross.
