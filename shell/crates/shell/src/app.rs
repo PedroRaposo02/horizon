@@ -1418,7 +1418,7 @@ impl App {
         };
         os::lock::colour(&accent.hex());
         os::lock::plan(&self.st.lock_plan());
-        self.gfx.shared.halo.set(dark && sys.transparency && cfg.look.glass == Glass::Liquid && cfg.look.liquid == LiquidStyle::Clear);
+        self.gfx.shared.halo.set(dark && sys.transparency && cfg.look.glass == Glass::Liquid && (cfg.look.liquid == LiquidStyle::Clear || cfg.look.body != smooth_core::config::Body::Flat));
         cfg.look.wear();
         let pal = cfg.look.skin.dye(Palette::new(dark, accent, cfg.look.tint));
         self.st.pal = pal;

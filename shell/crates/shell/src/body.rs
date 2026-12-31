@@ -1,7 +1,7 @@
 //! Pictures of the glass through its real shader, over a picture and over a page full of words, with what is on it on
 //! top: the directions of `smooth_compose::liquid::body` side by side.
 use super::*;
-use smooth_compose::liquid::body::{skin, Body, Piece, Table};
+use smooth_compose::liquid::body::{skin, Body, Cover, Piece, Table};
 use smooth_core::config::Skin;
 
 const SIZE: (f32, f32) = (1280.0, 900.0);
@@ -10,16 +10,20 @@ struct Scene {
     pieces: Vec<Piece>,
     /// How deep the shadow of each is.
     deep: Vec<f32>,
+    names: Vec<String>,
     content: Vec<u8>,
     pal: Palette,
 }
 
-/// `glass folder [wall=picture.jpg] [accent=#rrggbb] [best=drop] [scale=1.0] [cost]`
+/// `glass folder [wall=picture.jpg] [accent=#rrggbb] [skin=eclipse] [light] [with=home,only-sound,tray] [bend=1.0] [scale=1.0] [cost]`
 pub fn sample(args: &[String]) -> Result<()> {
     let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
+    let num = |f: &str| val(f).and_then(|s| s.parse::<f32>().ok()).unwrap_or(1.0);
+    let has = |f: &str| args.iter().any(|a| a == f);
     let dir = std::path::PathBuf::from(args.first().map_or(".", |s| s.as_str()));
-    let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
+    let scale = num("scale");
     let accent = val("accent").and_then(Color::parse).unwrap_or(rgb(0xf0a24c));
+    let look = Skin::ALL.iter().copied().find(|s| Some(format!("{s:?}").to_lowercase().as_str()) == val("skin")).unwrap_or_default();
     let gfx = Gfx::new()?;
     let px = ((SIZE.0 * scale) as u32, (SIZE.1 * scale) as u32);
     let wall = val("wall").and_then(|w| os::image::load(w, 4096).ok()).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -30,15 +34,17 @@ pub fn sample(args: &[String]) -> Result<()> {
     })?;
     let bright = gfx.offscreen(px.0, px.1, scale, page)?;
 
-    let orbit = scene(&gfx, Skin::Orbit, accent, px, scale)?;
-    if args.iter().any(|a| a == "cost") {
+    let with: Vec<&str> = val("with").unwrap_or("home,only-sound,tray").split(',').collect();
+    let made = scene(&gfx, look, !has("light"), accent, &with, px, scale)?;
+    let theme = (made.pal.dark, made.pal.accent, false, num("bend"));
+    if has("cost") {
         for mut t in Table::on_cards(px, scale)? {
             t.lay(&dark);
             let mut all = [[0.0f64; 7]; 4];
             for round in 0..7 {
                 for (b, to) in Body::ALL.into_iter().zip(&mut all) {
-                    t.wear(b)?;
-                    to[round] = t.cost(&orbit.pieces, theme(&orbit.pal), 60)?;
+                    t.wear(b);
+                    to[round] = t.cost(&made.pieces, theme, 60)?;
                 }
             }
             for (b, mut v) in Body::ALL.into_iter().zip(all) {
@@ -49,44 +55,29 @@ pub fn sample(args: &[String]) -> Result<()> {
         return Ok(());
     }
     let mut table = Table::on_processor(px, scale)?;
-    let names = ["NOW", "A   SLAB", "B   DROP", "C   CAST"];
+    if has("pressed") {
+        let r = made.pieces.last().map_or(rect(0.0, 0.0, 0.0, 0.0), |p| p.0);
+        table.glow = (r.cx(), r.cy(), 1.0);
+    }
     for (name, back) in [("dark", &dark), ("bright", &bright)] {
-        println!("over {name}");
         let mut cells = vec![];
-        for (b, n) in Body::ALL.into_iter().zip(names) {
-            cells.push((n.to_string(), shot(&mut table, &orbit, back, b, px)?));
-        }
-        for (b, c) in Body::ALL.iter().zip(&cells) {
-            os::image::save_png(&dir.join(format!("{name}-{}.png", format!("{b:?}").to_lowercase())), &Pixels { w: px.0, h: px.1, bgra: c.1.clone() })?;
+        for b in Body::ALL {
+            let px_of = shot(&mut table, &made, theme, back, b, px, name)?;
+            os::image::save_png(&dir.join(format!("{name}-{}.png", format!("{b:?}").to_lowercase())), &Pixels { w: px.0, h: px.1, bgra: px_of.clone() })?;
+            cells.push((format!("{b:?}").to_uppercase(), px_of));
         }
         sheet(&gfx, &dir.join(format!("sheet-{name}.png")), &cells, px, 2)?;
     }
-    let best = match val("best") {
-        Some("slab") => Body::Slab,
-        Some("cast") => Body::Cast,
-        _ => Body::Drop,
-    };
-    let mut cells = vec![];
-    for s in [Skin::Orbit, Skin::Cockpit, Skin::Eclipse] {
-        let made = scene(&gfx, s, accent, px, scale)?;
-        for (n, back) in [("over the wallpaper", &dark), ("over a page", &bright)] {
-            cells.push((format!("{s:?}, {best:?}, {n}").to_uppercase(), shot(&mut table, &made, back, best, px)?));
-        }
-    }
-    sheet(&gfx, &dir.join("looks.png"), &cells, px, 2)
+    Ok(())
 }
 
-fn theme(p: &Palette) -> smooth_compose::liquid::Theme {
-    (p.dark, p.accent, false, 1.0)
-}
-
-fn scene(gfx: &Rc<Gfx>, look: Skin, accent: Color, (w, h): (u32, u32), scale: f32) -> Result<Scene> {
+fn scene(gfx: &Rc<Gfx>, look: Skin, dark: bool, accent: Color, with: &[&str], (w, h): (u32, u32), scale: f32) -> Result<Scene> {
     let made = |name: &str| {
-        let mut st = demo(true, None, Some(accent));
+        let mut st = demo(dark, None, Some(accent));
         look.put_on(&mut st.cfg.look);
         st.cfg.look.wear();
         gfx.shared.set_family(&st.cfg.look.font);
-        st.pal = look.dye(Palette::new(true, st.pal.accent, st.cfg.look.tint));
+        st.pal = look.dye(Palette::new(dark, st.pal.accent, st.cfg.look.tint));
         let list = pick(&mut st, name).unwrap_or_default();
         (st, list)
     };
@@ -94,9 +85,10 @@ fn scene(gfx: &Rc<Gfx>, look: Skin, accent: Color, (w, h): (u32, u32), scale: f3
     let mut ctx = Ctx { apps: 10, monitor: 1, w: SIZE.0, h: SIZE.1 };
     let (bar, _) = made("bar");
     let islands = layout::islands(&bar, sh, &mut ctx, None);
-    let mut all: Vec<(usize, What, Rect)> = islands.into_iter().filter(|i| i.0 != Island::Apps).map(|(i, r)| (0, What::Island(i), r)).collect();
+    let mut all: Vec<(usize, What, Rect)> = islands.into_iter().map(|(i, r)| (0, What::Island(i), r)).collect();
     let mut states = vec![bar];
-    for (name, right) in [("home", false), ("only-sound", true), ("tray", true)] {
+    for (at, name) in with.iter().enumerate() {
+        let right = at > 0;
         let (st, list) = made(name);
         let what = list[0].clone();
         let (pw, ph) = views::size(&st, sh, ctx, &what);
@@ -124,17 +116,18 @@ fn scene(gfx: &Rc<Gfx>, look: Skin, accent: Color, (w, h): (u32, u32), scale: f3
     let pieces = all.iter().map(|(_, what, r)| {
         // As `ground` in surface.rs and `thin` in glass.rs have it.
         let a = (pal.tint.0.a + if matches!(what, What::Island(_)) { 0.0 } else { 0.21 }).min(1.0);
-        let a = ((a - 0.3).max(0.0) / 0.65).powi(2).min(1.0);
-        (crate::surface::px(*r, scale), views::radius(what, *r).min(r.h / 2.0) * scale, pal.tint.0.alpha(a))
+        let least = if dark { 0.3 } else { 0.566 };
+        let a = ((a - least).max(0.0) / (0.95 - least)).powi(2).min(1.0);
+        (crate::surface::px(*r, scale), views::radius(what, *r).min(r.h / 2.0) * scale, Cover { body: Body::Now, top: pal.tint.0.alpha(a), low: pal.tint.1 })
     });
-    Ok(Scene { pieces: pieces.collect(), deep: all.iter().map(|(_, w, r)| views::depth(w, *r) * scale).collect(), content, pal })
+    Ok(Scene { pieces: pieces.collect(), deep: all.iter().map(|(_, w, r)| views::depth(w, *r) * scale).collect(), names: all.iter().map(|(_, w, _)| format!("{w:?}")).collect(), content, pal })
 }
 
 /// Shadow, glass, edge and what is on it, one over the other as the compositor lays them.
-fn shot(table: &mut Table, s: &Scene, back: &[u8], body: Body, (w, h): (u32, u32)) -> Result<Vec<u8>> {
-    table.wear(body)?;
+fn shot(table: &mut Table, s: &Scene, theme: smooth_compose::liquid::Theme, back: &[u8], body: Body, (w, h): (u32, u32), over_what: &str) -> Result<Vec<u8>> {
+    table.wear(body);
     table.lay(back);
-    let glass = table.shot(&s.pieces, theme(&s.pal))?;
+    let glass = table.shot(&s.pieces, theme)?;
     let mut out: Vec<f32> = back.iter().map(|b| *b as f32 / 255.0).collect();
     let over = |out: &mut Vec<f32>, x: i32, y: i32, c: [f32; 3], a: f32| {
         if x >= 0 && y >= 0 && x < w as i32 && y < h as i32 {
@@ -174,7 +167,8 @@ fn shot(table: &mut Table, s: &Scene, back: &[u8], body: Body, (w, h): (u32, u32
                 let i = (y as u32 * w + x as u32) as usize * 4;
                 over(&mut out, x, y, [0, 1, 2].map(|k| glass[i + k] as f32 / 255.0 * a), a);
                 if body == Body::Now {
-                    over(&mut out, x, y, [cover.b, cover.g, cover.r].map(|v| v * cover.a * a), cover.a * a);
+                    let c = cover.top.mix(cover.low, (y as f32 - r.y) / r.h);
+                    over(&mut out, x, y, [c.b, c.g, c.r].map(|v| v * cover.top.a * a), cover.top.a * a);
                 }
                 if let Some((top, low)) = rim {
                     let c = top.mix(low, (y as f32 - r.y) / r.h);
@@ -186,14 +180,17 @@ fn shot(table: &mut Table, s: &Scene, back: &[u8], body: Body, (w, h): (u32, u32
     }
     // How well letters can be read on it: against the brightest there is, and how restless it is behind a line of them.
     let ink = s.pal.text;
-    for ((r, ..), name) in s.pieces.iter().rev().zip(["tray", "sound", "home"]) {
+    for ((r, ..), name) in s.pieces.iter().zip(&s.names) {
         let at = |x: usize, y: usize| { let i = (y * w as usize + x) * 4; Color { r: out[i + 2], g: out[i + 1], b: out[i], a: 1.0 } };
-        let r = r.inset(18.0, 18.0);
+        let r = r.inset((r.w * 0.28).min(18.0), (r.h * 0.28).min(18.0));
+        // A list may be longer than the picture.
+        let r = rect(r.x, r.y, r.w.min(w as f32 - r.x), r.h.min(h as f32 - r.y));
         let mut all: Vec<f32> = (r.y as usize..r.bottom() as usize).flat_map(|y| (r.x as usize..r.right() as usize).map(move |x| (x, y))).map(|(x, y)| at(x, y).luminance()).collect();
         let step: f32 = (r.y as usize..r.bottom() as usize).flat_map(|y| (r.x as usize..r.right() as usize - 4).map(move |x| (x, y))).map(|(x, y)| (at(x, y).g - at(x + 4, y).g).abs()).sum::<f32>() / all.len() as f32;
         all.sort_by(f32::total_cmp);
-        let bright = all[all.len() * 99 / 100];
-        println!("{body:?} {name}: contrast {:.1}, restless {:.2}%", (ink.luminance() + 0.05) / (bright + 0.05), step * 100.0);
+        let worst = all[if s.pal.dark { all.len() * 99 / 100 } else { all.len() / 100 }];
+        let (a, b) = (ink.luminance() + 0.05, worst + 0.05);
+        println!("{body:?} over {over_what} {name}: contrast {:.1}, restless {:.2}%", a.max(b) / a.min(b), step * 100.0);
     }
     for (i, p) in s.content.chunks_exact(4).enumerate() {
         if p[3] > 0 {

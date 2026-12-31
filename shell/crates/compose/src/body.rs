@@ -1,42 +1,82 @@
-//! Glass with a body: directions to choose from. Nothing on the screen uses them yet; `--render glass` does.
+//! Glass with a body: a surface over the whole piece, and one light on it. The shaders are in body.hlsl.
 use super::*;
 pub use smooth_shapes::skin;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Body {
-    /// As it is on the screen.
-    Now,
-    Slab,
     Drop,
+    Slab,
     Cast,
+    /// None: the glass of `liquid.hlsl`.
+    #[default]
+    Now,
 }
 impl Body {
-    pub const ALL: [Body; 4] = [Body::Now, Body::Slab, Body::Drop, Body::Cast];
-    /// Its shader, and how much of the usual blur it has.
-    fn made(self, d: &ID3D11Device) -> Result<Option<(ID3D11PixelShader, f32)>> {
-        let (entry, blur) = match self {
-            Body::Now => return Ok(None),
-            Body::Slab => (s!("ps_slab"), 1.0),
-            Body::Drop => (s!("ps_drop"), 1.3),
-            Body::Cast => (s!("ps_cast"), 1.0),
+    /// In the order of the settings.
+    pub const ALL: [Body; 4] = [Body::Drop, Body::Slab, Body::Cast, Body::Now];
+    /// How much of the usual blur it has. Round glass magnifies the letters behind it.
+    pub(super) fn blur(self) -> f32 {
+        if self == Body::Drop { 1.3 } else { 1.0 }
+    }
+    fn made(self, d: &ID3D11Device) -> Result<ID3D11PixelShader> {
+        let entry = match self {
+            Body::Drop => s!("ps_drop"),
+            Body::Slab => s!("ps_slab"),
+            Body::Cast => s!("ps_cast"),
+            Body::Now => return Err(E_FAIL.into()),
         };
-        // `GLASS_HLSL`: a file instead, to see a change of it without building.
-        let own = std::env::var("GLASS_HLSL").ok().and_then(|f| std::fs::read_to_string(f).ok());
-        let code = compile(&[include_str!("liquid.hlsl"), own.as_deref().unwrap_or(include_str!("body.hlsl"))].concat(), entry, s!("ps_4_0"))?;
         let mut shader = None;
-        unsafe { d.CreatePixelShader(&code, None, Some(&mut shader))? };
-        Ok(Some((shader.ok_or(E_FAIL)?, blur)))
+        unsafe { d.CreatePixelShader(&compile(&source(), entry, s!("ps_4_0"))?, None, Some(&mut shader))? };
+        shader.ok_or(E_FAIL.into())
+    }
+}
+fn source() -> String {
+    // `GLASS_HLSL`: a file instead, to see a change of it in `--render glass` without building.
+    let own = std::env::var("GLASS_HLSL").ok().and_then(|f| std::fs::read_to_string(f).ok());
+    [include_str!("liquid.hlsl"), own.as_deref().unwrap_or(include_str!("body.hlsl"))].concat()
+}
+
+/// The shaders, each made when it is first needed.
+#[derive(Default)]
+pub(super) struct Bodies([OnceCell<Option<ID3D11PixelShader>>; 3]);
+impl Bodies {
+    pub(super) fn get(&self, d: &ID3D11Device, b: Body) -> Option<&ID3D11PixelShader> {
+        self.0.get(b as usize)?.get_or_init(|| b.made(d).inspect_err(|e| eprintln!("liquid: {b:?}: {e}")).ok()).as_ref()
     }
 }
 
-/// A piece of glass in pixels, its corner, and what covers it for the sake of the letters.
-pub type Piece = (Rect, f32, Color);
+/// A body and its colour, above and below. How much there is of that is the alpha of `top`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cover {
+    pub body: Body,
+    pub top: Color,
+    pub low: Color,
+}
+impl Default for Cover {
+    fn default() -> Self {
+        Cover { body: Body::Now, top: Color::BLACK.alpha(0.0), low: Color::BLACK }
+    }
+}
+impl Cover {
+    pub(super) fn top(&self) -> [f32; 4] {
+        [self.top.r, self.top.g, self.top.b, self.top.a]
+    }
+    pub(super) fn more(&self, bend: f32) -> [f32; 4] {
+        [bend, self.low.r, self.low.g, self.low.b]
+    }
+}
+
+/// A piece of glass in pixels, its corner, and its colour. The body is that of the table.
+pub type Piece = (Rect, f32, Cover);
 
 /// The real glass over a picture in memory.
 pub struct Table {
     device: ID3D11Device,
     lens: Lens,
     to: ID3D11Texture2D,
+    body: Body,
+    /// Where it is pressed, and how much.
+    pub glow: (f32, f32, f32),
     pub name: String,
 }
 impl Table {
@@ -60,18 +100,16 @@ impl Table {
         }
     }
     fn new(device: ID3D11Device, name: String, (w, h): (u32, u32), scale: f32) -> Result<Table> {
-        Ok(Table { lens: Lens::new(&device, w, h, scale)?, to: texture(&device, w, h, D3D11_BIND_RENDER_TARGET)?, device, name })
+        Ok(Table { lens: Lens::new(&device, w, h, scale)?, to: texture(&device, w, h, D3D11_BIND_RENDER_TARGET)?, body: Body::Now, glow: (0.0, 0.0, 0.0), device, name })
     }
-    pub fn wear(&mut self, body: Body) -> Result<()> {
-        self.lens.own = body.made(&self.device)?;
-        Ok(())
+    pub fn wear(&mut self, body: Body) {
+        self.body = body;
     }
     pub fn lay(&self, bgra: &[u8]) {
         unsafe { self.lens.ctx.UpdateSubresource(&self.lens.behind, 0, None, bgra.as_ptr() as _, self.lens.w * 4, 0) }
     }
     fn draw(&self, to: &ID3D11RenderTargetView, pieces: &[Piece], theme: Theme) {
-        let own = self.lens.own.is_some();
-        let places: Vec<_> = pieces.iter().map(|(r, q, c)| Place { bare: true, cover: if own { [c.r, c.g, c.b, c.a] } else { [0.0; 4] }, ..Place::new(*r, *q, false) }).collect();
+        let places: Vec<_> = pieces.iter().map(|(r, q, c)| Place { bare: true, cover: Cover { body: self.body, ..*c }, glow: self.glow, ..Place::new(*r, *q, false) }).collect();
         self.lens.draw(to, &places, theme, 0.0);
     }
     /// What is drawn, BGRA. Between the pieces there is nothing.
@@ -146,10 +184,11 @@ mod tests {
         let (w, h) = (400u32, 300u32);
         let mut t = Table::on_processor((w, h), 1.0).unwrap();
         t.lay(&vec![255; (w * h * 4) as usize]);
-        let piece = (rect(40.0, 40.0, 320.0, 220.0), 28.0, Color { r: 0.03, g: 0.1, b: 0.28, a: 0.4 });
+        let navy = Color { r: 0.03, g: 0.1, b: 0.28, a: 0.4 };
+        let piece = (rect(40.0, 40.0, 320.0, 220.0), 28.0, Cover { body: Body::Now, top: navy, low: navy });
         let mut seen = vec![];
         for b in Body::ALL {
-            t.wear(b).unwrap();
+            t.wear(b);
             let px = t.shot(&[piece], (true, Color { r: 0.94, g: 0.64, b: 0.3, a: 1.0 }, false, 1.0)).unwrap();
             let at = |x: u32, y: u32| px[((y * w + x) * 4) as usize..][..4].to_vec();
             assert_eq!((at(10, 10)[3], at(200, 150)[3]), (0, 255));
@@ -161,5 +200,33 @@ mod tests {
             assert!(!seen.contains(&px), "{b:?}");
             seen.push(px);
         }
+    }
+    /// While a panel grows its light moves along with it, without a jump.
+    #[test]
+    fn it_grows_without_a_jump() {
+        let (w, h) = (400u32, 500u32);
+        let mut t = Table::on_processor((w, h), 1.0).unwrap();
+        t.lay(&(0..w * h).flat_map(|i| [60 + (i / w / 4) as u8, 90, 160, 255]).collect::<Vec<u8>>());
+        let navy = Color { r: 0.03, g: 0.1, b: 0.28, a: 0.4 };
+        for b in Body::ALL {
+            t.wear(b);
+            let mut last: Option<Vec<u8>> = None;
+            for i in 0..80 {
+                let tall = 36.0 + i as f32 * 5.0;
+                let px = t.shot(&[(rect(40.0, 20.0, 300.0, tall), (tall / 2.0).min(28.0), Cover { body: Body::Now, top: navy, low: navy })], (true, Color::WHITE, false, 1.0)).unwrap();
+                // How bright it is as a whole.
+                let light = |p: &[u8]| (40..340).map(|x| p[((38 * w + x) * 4 + 1) as usize] as f32).sum::<f32>() / 300.0;
+                if let Some(l) = &last {
+                    assert!((light(l) - light(&px)).abs() < 6.0, "{b:?} at {tall}: {} {}", light(l), light(&px));
+                }
+                last = Some(px);
+            }
+        }
+    }
+    /// Chosen in the settings, it is drawn again although nothing moves.
+    #[test]
+    fn another_body_is_another_pane() {
+        let of = |body| Pane { values: [smooth_motion::Animated::new(9.0); 5], anchor: (0.0, 0.0), rainbow: false, turns: false, glow: smooth_motion::Animated::new(0.0), lit: (0.0, 0.0), bare: true, under: 0, cover: Cover { body, ..Default::default() } };
+        assert!(of(Body::Drop).same(&of(Body::Drop)) && !of(Body::Drop).same(&of(Body::Slab)));
     }
 }

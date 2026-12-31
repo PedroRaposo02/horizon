@@ -42,19 +42,24 @@ float3 through(float2 q, float fine) {
     return vivid(mist + d, 1.35);
 }
 // Coloured glass swallows light: the brighter, the more. The letters need that.
-float3 dye(float3 col, float l) {
+float3 dye(float3 col, float l, float down) {
+    float3 own = lerp(cover.rgb, more.yzw, down * 0.5 + 0.5);
     if (dark > 0.5) {
         float keep = (l * (1.0 + 0.18 * saturate(1.0 - l / 0.7)) - max(l - 0.3, 0.0) * 0.86) / max(l, 0.01);
         // What is dark needs no cover.
         col *= keep * (1.0 - 0.8 * cover.a * smoothstep(0.08, 0.5, l));
+        // White and grey behind it would only look like smoke: they take the colour of the glass, as bright as they were.
+        float3 hue = pow(max(tint.rgb, 0.0), 1.3);
+        float grey = 1.0 - smoothstep(0.08, 0.45, max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b)));
+        col = lerp(col, hue * lum(col) / max(lum(hue), 0.05), 0.4 * grey * smoothstep(0.3, 0.8, l));
         // Room is left above it for the light on the glass, which the letters have to bear too.
         float much = max(lum(col), 1e-3);
         col *= 0.30 * (1.0 - exp(-much / 0.30)) / much;
-        return col + cover.rgb * (0.12 + 0.45 * cover.a);
+        return col + own * (0.12 + 0.45 * cover.a);
     }
     float3 pale = lerp(1.0, tint.rgb, 0.3);
     col = lerp(col, pale, 0.25 + 0.40 * (1.0 - l));
-    return lerp(col, cover.rgb, 0.75 * cover.a);
+    return lerp(col, own, 0.75 * cover.a);
 }
 // A wide lamp above, seen in the surface. The eye is near, so that even a flat face shows a part of it only.
 float lamp(float3 nrm, float2 u, float from, float to) {
@@ -63,14 +68,15 @@ float lamp(float3 nrm, float2 u, float from, float to) {
     return smoothstep(from, to, dot(r, LAMP));
 }
 float3 done(Piece o, float3 col, float l) {
-    if (dark > 0.5) {
-        // Where there are letters nothing gets brighter than they can bear, light on the glass included. It nears that
-        // slowly, so that what is brighter still looks brighter.
-        float much = max(lum(col), 1e-3);
-        float over = max(much - 0.26, 0.0);
-        float held = min(much, 0.26) + 0.055 * (1.0 - exp(-over / 0.055));
-        col *= lerp(1.0, held / much, smoothstep(min(5.0 * scale, o.m * 0.2), min(15.0 * scale, o.m * 0.55), o.depth));
-    }
+    // Where there are letters nothing gets brighter than they can bear, light on the glass included, and for dark
+    // letters nothing darker, shade included. It nears that slowly, so that what is brighter still looks brighter.
+    float much = max(lum(col), 1e-3);
+    // The more colour is asked for, the less light.
+    float most = min(0.26, 0.31 - 0.16 * cover.a);
+    float held = dark > 0.5
+        ? min(much, most) + 0.055 * (1.0 - exp(-max(much - most, 0.0) / 0.055))
+        : max(much, 0.76) - 0.09 * (1.0 - exp(-max(0.76 - much, 0.0) / 0.09));
+    col *= lerp(1.0, held / much, smoothstep(min(5.0 * scale, o.m * 0.2), min(15.0 * scale, o.m * 0.55), o.depth));
     float2 away = (o.lp - glow.xy) / scale;
     col *= 1.0 + glow.z * (0.9 * exp(-dot(away, away) / 5184.0) + 0.08) * (1.0 - 0.8 * l);
     // Half a step of noise: slow gradients on black would show their steps.
@@ -86,10 +92,10 @@ float4 ps_slab(VSOut i) : SV_TARGET {
     float s = pow(e, 1.25) * 0.94;
     float3 nrm = float3(o.n * s, sqrt(1.0 - s * s));
     float bend = 1.0 - nrm.z;
-    float2 q = o.p - o.n * (bend * min(o.m * 2.2, 80.0 * scale) + s * 5.0 * scale) - o.c * 0.06;
+    float2 q = o.p - (o.n * (bend * min(o.m * 2.2, 80.0 * scale) + s * 5.0 * scale) + o.c * 0.06) * more.x;
     float3 col = through(q, bend);
     float l = lum(frost(q));
-    col = dye(col, l);
+    col = dye(col, l, o.u.y);
 
     float3 light = lerp(1.0, tint.rgb, 0.2);
     float up = dot(o.n, normalize(LAMP.xy));
@@ -126,10 +132,10 @@ float4 ps_drop(VSOut i) : SV_TARGET {
     tilt *= len / max(length(tilt), 1e-4);
     float3 nrm = float3(tilt, sqrt(1.0 - len * len));
     float bend = 1.0 - nrm.z;
-    float2 q = o.p - (o.c * 0.12 + t * min(o.m, 150.0 * scale) * 0.34 + o.n * rim * min(o.m, 40.0 * scale));
+    float2 q = o.p - (o.c * 0.12 + t * min(o.m, 150.0 * scale) * 0.34 + o.n * rim * min(o.m, 40.0 * scale)) * more.x;
     float3 col = through(q, bend);
     float l = lum(frost(q));
-    col = dye(col, l);
+    col = dye(col, l, o.u.y);
 
     float3 light = lerp(1.0, tint.rgb, 0.2);
     // More glass towards the rim, so darker there.
@@ -156,10 +162,10 @@ float4 ps_cast(VSOut i) : SV_TARGET {
     float s = cos(min(x, 1.0) * 3.1416) * (1.0 - smoothstep(0.8, 1.7, x)) * 0.88;
     float2 tilt = o.n * s - o.u * abs(o.u) * 0.2 * saturate(x - 0.6);
     float3 nrm = float3(tilt, sqrt(saturate(1.0 - dot(tilt, tilt))));
-    float2 q = o.p - o.n * s * abs(s) * min(o.m, 34.0 * scale) + o.c * 0.06;
+    float2 q = o.p - (o.n * s * abs(s) * min(o.m, 34.0 * scale) - o.c * 0.06) * more.x;
     float3 col = through(q, s * s);
     float l = lum(frost(q));
-    col = dye(col, l);
+    col = dye(col, l, o.u.y);
 
     float3 light = lerp(1.0, tint.rgb, 0.2);
     float face = smoothstep(0.7, 1.6, x);

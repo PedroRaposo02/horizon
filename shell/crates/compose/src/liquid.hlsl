@@ -24,7 +24,7 @@ cbuffer Params : register(b0) {
     float4 glow;
     // How strongly it bends, 1 as it was made; the rest is free.
     float4 more;
-    // What covers it for the sake of the letters; only glass with a body, see body.hlsl.
+    // Only glass with a body, see body.hlsl: what covers it for the sake of the letters. `more.yzw`: at the bottom.
     float4 cover;
 };
 

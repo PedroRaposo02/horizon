@@ -27,6 +27,7 @@ use windows::UI::Composition::*;
 
 #[path = "body.rs"]
 pub mod body;
+use body::Cover;
 
 /// One piece of glass: its five springs, as the compositor runs them, and the point that stays put.
 #[derive(Clone, Copy, Debug)]
@@ -44,6 +45,7 @@ pub struct Pane {
     pub bare: bool,
     /// Its window, if others can lie over it; 0 if it is always in front.
     pub under: isize,
+    pub cover: Cover,
 }
 /// A piece of glass right now.
 #[derive(Clone, Copy, Debug)]
@@ -55,11 +57,11 @@ pub(crate) struct Place {
     glow: (f32, f32, f32),
     bare: bool,
     under: isize,
-    cover: [f32; 4],
+    cover: Cover,
 }
 impl Place {
     pub(crate) fn new(r: Rect, radius: f32, rainbow: bool) -> Place {
-        Place { r, radius, rainbow, glow: (0.0, 0.0, 0.0), bare: false, under: 0, cover: [0.0; 4] }
+        Place { r, radius, rainbow, glow: (0.0, 0.0, 0.0), bare: false, under: 0, cover: Cover::default() }
     }
 }
 impl Pane {
@@ -69,6 +71,7 @@ impl Pane {
             glow: (self.lit.0, self.lit.1, self.glow.value(now)),
             bare: self.bare,
             under: self.under,
+            cover: self.cover,
             ..Place::new(rect(px - w * self.anchor.0, py - h * self.anchor.1, w, h), r, self.rainbow)
         }
     }
@@ -82,6 +85,7 @@ impl Pane {
             && self.lit == o.lit
             && self.bare == o.bare
             && self.under == o.under
+            && self.cover == o.cover
             && self.glow.target() == o.glow.target()
             && self.values.iter().zip(&o.values).all(|(a, b)| a.target() == b.target())
     }
@@ -231,8 +235,7 @@ pub(crate) struct Lens {
     blur: ID3D11PixelShader,
     glass: ID3D11PixelShader,
     early: OnceCell<ID3D11PixelShader>,
-    /// Another glass than these two, and how much of the blur it has: see `body`.
-    own: Option<(ID3D11PixelShader, f32)>,
+    bodies: body::Bodies,
     params: ID3D11Buffer,
     sampler: ID3D11SamplerState,
     raster: ID3D11RasterizerState,
@@ -333,7 +336,7 @@ impl Lens {
                 blur: blur.ok_or(E_FAIL)?,
                 glass: glass.ok_or(E_FAIL)?,
                 early: OnceCell::new(),
-                own: None,
+                bodies: Default::default(),
                 params: params.ok_or(E_FAIL)?,
                 sampler: sampler.ok_or(E_FAIL)?,
                 raster: raster.ok_or(E_FAIL)?,
@@ -379,7 +382,7 @@ impl Lens {
     }
     /// Every pane, onto a picture as large as the window. What is between them is left as it was.
     pub(crate) fn draw(&self, to: &ID3D11RenderTargetView, panes: &[Place], (dark, tint, early, bend): Theme, turn: f32) {
-        let glass = self.own.as_ref().map_or_else(|| if early { self.early() } else { &self.glass }, |o| &o.0);
+        let plain = if early { self.early() } else { &self.glass };
         unsafe {
             let c = &self.ctx;
             c.RSSetState(&self.raster);
@@ -402,8 +405,10 @@ impl Lens {
                 let (x, y) = (2.0 * self.scale / self.w as f32, 2.0 * self.scale / self.h as f32);
                 // A panel has more to read on it than an island, so what is behind it is softer.
                 let large = ((r.w.min(r.h) / self.scale - 60.0) / 120.0).clamp(0.0, 1.0);
-                let (one, two) = if early { (0.8, 1.7) } else { (0.35 + 0.55 * large, 0.5 + 1.15 * large) };
-                let (one, two) = self.own.as_ref().map_or((one, two), |o| (one * o.1, two * o.1));
+                let made = self.bodies.get(&self.device, cover.body);
+                let (glass, soft) = made.map_or((plain, 1.0), |g| (g, cover.body.blur()));
+                let (one, two) = if early && made.is_none() { (0.8, 1.7) } else { (0.35 + 0.55 * large, 0.5 + 1.15 * large) };
+                let (one, two) = (one * soft, two * soft);
                 for (from, to, dir) in [(behind, &a.0, [x * one, 0.0]), (&a.1, &b.0, [0.0, y * one]), (&b.1, &a.0, [x * two, 0.0]), (&a.1, &b.0, [0.0, y * two])] {
                     self.pass(to, [from, from], &self.blur, Params { blur_dir: dir, ..base }, near, 2.0);
                 }
@@ -414,7 +419,7 @@ impl Lens {
                         }
                     }
                 }
-                self.pass(to, [&b.1, if old { &b.1 } else { behind }], glass, Params { origin: [r.x, r.y], size: [r.w, r.h], radius: *radius, turn: if *rainbow { turn } else { -1.0 }, glow: [glow.0 - r.x, glow.1 - r.y, glow.2, *bare as u8 as f32], cover: *cover, ..base }, whole, 1.0);
+                self.pass(to, [&b.1, if old { &b.1 } else { behind }], glass, Params { origin: [r.x, r.y], size: [r.w, r.h], radius: *radius, turn: if *rainbow { turn } else { -1.0 }, glow: [glow.0 - r.x, glow.1 - r.y, glow.2, *bare as u8 as f32], cover: cover.top(), more: cover.more(bend), ..base }, whole, 1.0);
             }
             c.PSSetShaderResources(0, Some(&[None, None]));
             c.OMSetRenderTargets(None, None);

@@ -8,7 +8,7 @@ use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
 use smooth_compose::parts::{Frame, Lens};
-use smooth_compose::liquid::Pane;
+use smooth_compose::liquid::{body::Body, Pane};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Liquid, Thumbs};
 use smooth_core::config::{Island, LiquidStyle};
@@ -331,6 +331,7 @@ impl Overlay {
             // Without it, what Windows blurs does.
             self.liquid = Liquid::new(&self.gfx, self.show, m.id, (m.x, m.y, m.w, m.h), self.scale).inspect_err(|e| eprintln!("liquid: {e}")).ok();
         }
+        let body = Body::ALL[st.cfg.look.body as usize];
         let backdrop = match wall {
             _ if solid => Backdrop::Solid,
             Some(b) => {
@@ -341,9 +342,10 @@ impl Overlay {
                 self.wall = Some(l);
                 Backdrop::Wallpaper(brush)
             }
-            None => self.liquid.as_ref().map_or(Ok(Backdrop::Live), |l| l.brush.cast().map(|b| Backdrop::Liquid(b, st.cfg.look.liquid == LiquidStyle::Clear)))?,
+            None => self.liquid.as_ref().map_or(Ok(Backdrop::Live), |l| l.brush.cast().map(|b| Backdrop::Liquid(b, st.cfg.look.liquid == LiquidStyle::Clear || body != Body::Now)))?,
         };
         self.style = GlassStyle::new(backdrop, self.scale, Self::shadow(st));
+        self.style.body = body;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let desk = [&mut self.desk, &mut self.nook, &mut self.own].into_iter().flatten().map(|d| &mut d.surface);
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain(self.beads.iter_mut().map(|b| &mut b.1)).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.sub, &mut self.tip, &mut self.cargo].into_iter().flatten()).chain(desk) {
@@ -874,6 +876,12 @@ impl Overlay {
     pub fn pour(&self, st: &State) {
         let Some(l) = &self.liquid else { return };
         let bar = self.bar.iter().filter(|b| self.side.shows(b.0)).map(|(_, s)| s.glass.pane());
+        // So a menu on a panel is not its own glass, but frosts that of the panel. Elsewhere it has a body like the rest.
+        for s in [&self.menu, &self.sub].into_iter().flatten() {
+            let r = s.rect.inset(2.0, 2.0);
+            let on = |o: &Rect| o.x < r.right() && r.x < o.right() && o.y < r.bottom() && r.y < o.bottom();
+            let _ = s.glass.bed([&self.pop, &self.sheet].into_iter().flatten().chain(self.bar.iter().map(|b| &b.1)).chain(self.beads.iter().map(|b| &b.1)).any(|o| on(&o.rect)));
+        }
         // All glass is one picture, and a panel shows whatever is painted where it is. So what lies on panels, or is
         // on its way out, is painted before them, or its outline would show through them while it fades.
         let first = self.leaving.iter().map(|x| &x.0).chain([&self.sub, &self.menu].into_iter().flatten());
