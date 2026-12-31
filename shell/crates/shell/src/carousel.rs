@@ -475,7 +475,10 @@ fn serve(gfx: &Rc<Gfx>, first: Place, rx: &Receiver<In>, ask: &Sender<String>) -
             continue;
         }
         // At rest nothing is drawn but what changes in the windows themselves, and that no faster than a film.
-        if still && o.s.rests() && !o.dirty {
+        if o.s.alive() {
+            // The light goes on, at rest thirty or sixty times a second.
+            wait = (still && o.s.rests() && !o.dirty).then(|| Duration::from_millis(if place.stage.slow() { 24 } else { 9 }));
+        } else if still && o.s.rests() && !o.dirty {
             wait = Some(Duration::from_millis(if new { 30 } else { 12 }));
             if !new {
                 continue;
@@ -541,7 +544,7 @@ fn mouse(o: &mut Open, m: &Monitor, e: Ev) {
 
 /// `out.png [skin=orbit] [accent=#f2a65a] [scale=1.25] [size=1920x1080] [n=7] [t=1.5]`: a moment of it, `t` seconds after it
 /// opened, with pictures that came with the program. `turn=0.1`: so long after Tab was pressed once more; with `film=8` as
-/// many moments of that, in files with a number, and with `hold` Tab again at each. `take=0.05`: so long after it was let go. `find=ma`, `calm`, `still`,
+/// many moments of that, in files with a number, and with `hold` Tab again at each, with `rest` never. `half`: as a slow card draws it. `take=0.05`: so long after it was let go. `find=ma`, `calm`, `still`,
 /// `near=3`: pointed at. `odd`: tall, wide and tiny windows, and one without a picture. `time`: how long the graphics card takes, and how long it is until the first picture.
 pub fn sample(args: &[String]) -> Result<()> {
     let has = |f: &str| args.iter().any(|a| a == f);
@@ -599,7 +602,7 @@ pub fn sample(args: &[String]) -> Result<()> {
     let near = num("near").map(|k| k as isize);
     o.s.step(num("t").unwrap_or(1.5), near);
     let front = val("wall").and_then(|f| smooth_platform::image::load(f, 1920).ok()).unwrap_or_else(|| pics[0].shrink(w, h));
-    let paper = Paper::new(&gfx, skin as usize, (w, h), m.scale, (front.w, front.h, &front.bgra), (cw * 4, ch * 3, &all), None)?;
+    let paper = Paper::new(&gfx, skin as usize, (w, h), m.scale, (front.w, front.h, &front.bgra), (cw * 4, ch * 3, &all), None, has("half"))?;
     let slot = |k: isize| {
         let (r, (w, h)) = slots.get(of(k)).copied()?;
         let cut = |x: f32, y: f32| Some((rect(r.x, r.y, r.w * x, r.h * y), (w * x, h * y)));
@@ -621,8 +624,10 @@ pub fn sample(args: &[String]) -> Result<()> {
         smooth_platform::image::save_png(std::path::Path::new(to), &Pixels { w, h, bgra: paper.read()? })
     };
     if let Some(t) = num("turn") {
-        told.chosen = (told.chosen + 1) % n;
-        o.tell(told.clone());
+        if !has("rest") {
+            told.chosen = (told.chosen + 1) % n;
+            o.tell(told.clone());
+        }
         let film = num("film").map_or(1, |f| f as usize);
         for i in 0..film {
             if i > 0 && has("hold") {
@@ -667,7 +672,7 @@ fn times() -> Result<()> {
             said += &format!(", first picture {:.0}", ms(t));
             o.s.step(1.0, None);
             // Without a screen to wait for, what holds this up is the drawing.
-            let paper = Paper::new(&gfx, *skin as usize, (m.w as u32, m.h as u32), m.scale, (p.w, p.h, &p.bgra), (p.w, p.h, &p.bgra), Some(m.id))?;
+            let paper = Paper::new(&gfx, *skin as usize, (m.w as u32, m.h as u32), m.scale, (p.w, p.h, &p.bgra), (p.w, p.h, &p.bgra), Some(m.id), false)?;
             o.pose(|_| None);
             let s = o.scene(|_| Some((rect(0.0, 0.0, 1.0, 1.0), (1.6, 1.0))), None, None);
             let _ = paper.read()?;

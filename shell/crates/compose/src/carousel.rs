@@ -6,9 +6,11 @@ use crate::painter::Painter;
 use crate::stained::{chain, read, Live};
 use smooth_shapes::color::Color;
 use smooth_shapes::Rect;
+use std::cell::Cell;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -84,6 +86,11 @@ struct Brush {
     card: ID3D11VertexShader,
     ground: ID3D11PixelShader,
     face: ID3D11PixelShader,
+    /// What the windows of Eclipse throw into the depth.
+    light: Option<(ID3D11VertexShader, ID3D11PixelShader)>,
+    /// A slow card draws what is behind the windows at half the size, and this enlarges it.
+    half: Option<(ID3D11Texture2D, ID3D11ShaderResourceView, ID3D11PixelShader)>,
+    drawn: Cell<Option<Instant>>,
     params: ID3D11Buffer,
     sampler: ID3D11SamplerState,
     blend: ID3D11BlendState,
@@ -117,7 +124,7 @@ fn code(kept: Option<&Path>, entry: PCSTR, target: PCSTR) -> Result<Vec<u8>> {
 }
 
 impl Brush {
-    fn new(gfx: &Rc<Gfx>, d: &ID3D11Device, kind: usize, (w, h): (u32, u32), scale: f32, kept: Option<&Path>) -> Result<Brush> {
+    fn new(gfx: &Rc<Gfx>, d: &ID3D11Device, kind: usize, (w, h): (u32, u32), scale: f32, kept: Option<&Path>, slow: bool) -> Result<Brush> {
         let vs = |entry| -> Result<ID3D11VertexShader> {
             let mut s = None;
             unsafe { d.CreateVertexShader(&code(kept, entry, s!("vs_4_0"))?, None, Some(&mut s))? };
@@ -161,6 +168,14 @@ impl Brush {
                 card: vs(s!("vs_card"))?,
                 ground: ps(ground)?,
                 face: ps(face)?,
+                light: if kind == 2 { Some((vs(s!("vs_light"))?, ps(s!("ps_light"))?)) } else { None },
+                half: if kind == 2 && slow {
+                    let t = liquid::texture(d, w.div_ceil(2), h.div_ceil(2), D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE)?;
+                    Some((t.clone(), liquid::view(d, &t)?, ps(s!("ps_copy"))?))
+                } else {
+                    None
+                },
+                drawn: Cell::new(None),
                 params: params.ok_or(E_FAIL)?,
                 sampler: sampler.ok_or(E_FAIL)?,
                 blend: blend.ok_or(E_FAIL)?,
@@ -230,21 +245,47 @@ impl Brush {
         }
         unsafe {
             let c = &self.ctx;
-            c.UpdateSubresource(&self.params, 0, None, &p as *const _ as _, 0, 0);
-            c.OMSetRenderTargets(Some(&[Some(liquid::target(&self.device, to)?)]), None);
+            let onto = |t: &ID3D11Texture2D, p: &mut Params, w: u32, h: u32| -> Result<()> {
+                p.size = [w as f32, h as f32];
+                c.UpdateSubresource(&self.params, 0, None, p as *const _ as _, 0, 0);
+                c.OMSetRenderTargets(Some(&[Some(liquid::target(&self.device, t)?)]), None);
+                c.RSSetViewports(Some(&[D3D11_VIEWPORT { Width: w as f32, Height: h as f32, MaxDepth: 1.0, ..Default::default() }]));
+                Ok(())
+            };
+            let full = |ps: &ID3D11PixelShader| {
+                c.OMSetBlendState(None, None, u32::MAX);
+                c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                c.VSSetShader(&self.all, None);
+                c.PSSetShader(ps, None);
+                c.Draw(3, 0);
+                c.OMSetBlendState(&self.blend, None, u32::MAX);
+                c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+            };
             c.RSSetState(&self.raster);
-            c.RSSetViewports(Some(&[D3D11_VIEWPORT { Width: self.w as f32, Height: self.h as f32, MaxDepth: 1.0, ..Default::default() }]));
             c.VSSetConstantBuffers(0, Some(&[Some(self.params.clone())]));
             c.PSSetConstantBuffers(0, Some(&[Some(self.params.clone())]));
             c.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
             c.PSSetShaderResources(0, Some(&[Some(screen.clone()), live.cloned()]));
-            c.OMSetBlendState(None, None, u32::MAX);
-            c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            c.VSSetShader(&self.all, None);
-            c.PSSetShader(&self.ground, None);
-            c.Draw(3, 0);
-            c.OMSetBlendState(&self.blend, None, u32::MAX);
-            c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+            // Thirty times a second is enough for it on a slow card; the windows move as often as the screen can show.
+            let fresh = self.half.is_none() || self.drawn.get().is_none_or(|t| t.elapsed() > Duration::from_millis(24));
+            if fresh {
+                match &self.half {
+                    Some((t, ..)) => onto(t, &mut p, self.w.div_ceil(2), self.h.div_ceil(2))?,
+                    None => onto(to, &mut p, self.w, self.h)?,
+                }
+                full(&self.ground);
+                if let Some((vs, ps)) = &self.light {
+                    c.VSSetShader(vs, None);
+                    c.PSSetShader(ps, None);
+                    c.DrawInstanced(4, 4 * count as u32, 0, 0);
+                }
+                self.drawn.set(Some(Instant::now()));
+            }
+            if let Some((_, v, copy)) = &self.half {
+                onto(to, &mut p, self.w, self.h)?;
+                c.PSSetShaderResources(0, Some(&[Some(v.clone())]));
+                full(copy);
+            }
             c.VSSetShader(&self.card, None);
             c.PSSetShader(&self.face, None);
             c.DrawInstanced(4, count as u32, 0, 0);
@@ -275,6 +316,12 @@ impl Brush {
     }
 }
 
+/// Graphics that share the memory of the processor.
+fn slow(d: &ID3D11Device) -> bool {
+    let own = || -> Result<usize> { unsafe { Ok(d.cast::<IDXGIDevice>()?.GetAdapter()?.GetDesc()?.DedicatedVideoMemory) } };
+    own().is_ok_and(|m| m < 1 << 30)
+}
+
 /// The screen it is drawn on.
 pub struct Stage {
     brush: Brush,
@@ -292,8 +339,11 @@ impl Stage {
             // The pictures of the windows arrive on a thread of the system.
             let _ = device.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
             let (swap, visual) = chain(gfx, &device, (w, h))?;
-            Ok(Stage { brush: Brush::new(gfx, &device, kind, (w, h), scale, Some(kept))?, swap, visual, screen: None, kept: kept.into(), live: None })
+            Ok(Stage { brush: Brush::new(gfx, &device, kind, (w, h), scale, Some(kept), slow(&device))?, swap, visual, screen: None, kept: kept.into(), live: None })
         }
+    }
+    pub fn slow(&self) -> bool {
+        slow(&self.brush.device)
     }
     pub fn kind(&self) -> usize {
         self.brush.kind
@@ -302,7 +352,7 @@ impl Stage {
     pub fn dress(&mut self, kind: usize) -> Result<()> {
         let b = &self.brush;
         if b.kind != kind {
-            self.brush = Brush::new(&b.gfx, &b.device, kind, (b.w, b.h), b.scale, Some(&self.kept))?;
+            self.brush = Brush::new(&b.gfx, &b.device, kind, (b.w, b.h), b.scale, Some(&self.kept), slow(&b.device))?;
         }
         Ok(())
     }
@@ -355,9 +405,9 @@ pub struct Paper {
 }
 impl Paper {
     /// `card`: on the graphics card of this screen instead of the processor, to see how long that takes.
-    pub fn new(gfx: &Rc<Gfx>, kind: usize, (w, h): (u32, u32), scale: f32, screen: (u32, u32, &[u8]), live: (u32, u32, &[u8]), card: Option<isize>) -> Result<Paper> {
+    pub fn new(gfx: &Rc<Gfx>, kind: usize, (w, h): (u32, u32), scale: f32, screen: (u32, u32, &[u8]), live: (u32, u32, &[u8]), card: Option<isize>, half: bool) -> Result<Paper> {
         let d = card.map_or_else(|| any_device(D3D_DRIVER_TYPE_WARP), |m| liquid::device_for(m).map(|d| d.0))?;
-        let brush = Brush::new(gfx, &d, kind, (w, h), scale, None)?;
+        let brush = Brush::new(gfx, &d, kind, (w, h), scale, None, half || card.is_some() && slow(&d))?;
         let to = liquid::texture(&d, w, h, D3D11_BIND_RENDER_TARGET)?;
         Ok(Paper { screen: brush.picture(screen.0, screen.1, screen.2, true)?, live: brush.picture(live.0, live.1, live.2, false)?, to, brush })
     }

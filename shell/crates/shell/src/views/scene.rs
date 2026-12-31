@@ -55,7 +55,7 @@ impl Over<'_, '_> {
             self.p.fill(r, tall / 2.0, self.dark.alpha(0.78 * a));
             self.p.stroke(r, tall / 2.0, 1.0, self.lamp.alpha(0.35 * a));
         } else {
-            self.p.fill(r, tall / 2.0, self.dark.alpha(0.55 * a));
+            self.p.fill(r, tall / 2.0, self.dark.alpha(if self.dark == Color::BLACK { 0.84 } else { 0.55 } * a));
         }
         let mut x = r.x + size * 0.85;
         if self.face(w, rect(x, r.cy() - pic / 2.0, pic, pic), a) {
@@ -107,7 +107,7 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
         let Some((i, w)) = of(c.key) else { continue };
         // Whether something nearer lies over this point.
         let hidden = |(x, y): (f32, f32)| cards[nth + 1..].iter().any(|n| n.there > 0.3 && n.holds(x, y));
-        let a = there * c.there * item(s, c);
+        let a = there * c.there;
         if a < 0.02 {
             continue;
         }
@@ -144,7 +144,7 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
             }
             Skin::Eclipse => {
                 let foot = c.on_screen(0.0, 1.0);
-                if c.at[2] < 2.34 || [b.x, foot.0, b.right()].iter().any(|x| hidden((*x, foot.1 + 0.02))) {
+                if c.lit > 0.45 || [b.x, foot.0, b.right()].iter().any(|x| hidden((*x, foot.1 + 0.02))) {
                 } else if b.h > 0.17 {
                     o.name(w, digit, (low.0, low.1 + 3.0), b.w.max(b.h * 1.5) * o.k * 1.05, 12.5, a, false);
                 } else {
@@ -178,14 +178,6 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
     }
     out
 }
-/// How much of its name there is to read: none behind the hole, and none of what flies past us.
-fn item(s: &Carousel, c: &Card) -> f32 {
-    if s.skin == Skin::Eclipse && c.at[2] < 2.0 {
-        return ((c.at[2] - 1.6) / 0.4).max(0.0);
-    }
-    1.0
-}
-
 /// The corners round a target, its number, and for the one that is locked all that is known about it.
 fn target(o: &Over, s: &Carousel, c: &Card, (i, n): (usize, usize), w: &Shown, a: f32) {
     let (b, lamp) = (c.bounds(), o.lamp);
