@@ -15,6 +15,7 @@ mod peek;
 mod pick;
 mod render;
 mod search;
+mod carousel;
 mod stained;
 mod state;
 mod surface;
@@ -93,6 +94,12 @@ fn main() {
         fan::FLAG => {
             if let Err(e) = fan::run(&args[1..]) {
                 eprintln!("walls: {e}");
+                std::process::exit(1);
+            }
+        }
+        carousel::FLAG => {
+            if let Err(e) = carousel::run(&args[1..]) {
+                eprintln!("scene: {e}");
                 std::process::exit(1);
             }
         }

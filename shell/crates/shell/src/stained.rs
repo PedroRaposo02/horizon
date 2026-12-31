@@ -39,20 +39,27 @@ const LINGER: Duration = Duration::from_secs(60);
 pub enum Answer {
     Take(isize),
     Close(isize),
+    /// The wheel was turned.
+    Turn(isize),
     /// The process is no more; `true` when all was well.
     Gone(bool),
 }
 /// The shell's end of it.
 pub struct Glass {
+    /// The option it was started with: panes of glass, or a scene.
+    pub flag: &'static str,
     to: ChildStdin,
     pub number: u32,
     pub shown: bool,
+    /// It was told what may be shown soon.
+    pub ready: bool,
+    since: Instant,
     said: String,
 }
 impl Glass {
-    pub fn start(link: &Link, monitor: isize, number: u32) -> Option<Glass> {
+    pub fn start(flag: &'static str, link: &Link, monitor: isize, number: u32) -> Option<Glass> {
         let exe = std::env::current_exe().ok()?;
-        let mut child = Command::new(exe).args([FLAG, &monitor.to_string()]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0).spawn().ok()?;
+        let mut child = Command::new(exe).args([flag, &monitor.to_string()]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0).spawn().ok()?;
         let (to, from) = (child.stdin.take()?, child.stdout.take()?);
         // What is clicked there brings a window forward, and only who has that right can pass it on.
         let link = Mutex::new(link.clone());
@@ -60,12 +67,20 @@ impl Glass {
             let say = |a| link.lock().unwrap().send(Msg::Glass(number, a));
             for l in BufReader::new(from).lines().map_while(|l| l.ok()) {
                 if let Some((what, h)) = l.split_once('\t').and_then(|(w, h)| Some((w, h.parse().ok()?))) {
-                    say(if what == "close" { Answer::Close(h) } else { Answer::Take(h) });
+                    say(match what {
+                        "close" => Answer::Close(h),
+                        "turn" => Answer::Turn(h),
+                        _ => Answer::Take(h),
+                    });
                 }
             }
             say(Answer::Gone(child.wait().is_ok_and(|s| s.success())));
         });
-        Some(Glass { to, number, shown: false, said: String::new() })
+        Some(Glass { flag, to, number, shown: false, ready: false, since: Instant::now(), said: String::new() })
+    }
+    /// Something went wrong at once, and would again.
+    pub fn hopeless(&self) -> bool {
+        self.since.elapsed() < Duration::from_secs(10)
     }
     /// `false` when nobody listens any more.
     pub fn say(&mut self, line: String) -> bool {
@@ -95,7 +110,7 @@ pub struct Shown {
     pub name: String,
 }
 /// Titles are other people's text: nothing in them may look like the end of a part.
-fn clean(s: &str) -> String {
+pub(crate) fn clean(s: &str) -> String {
     s.chars().map(|c| if c.is_control() { ' ' } else { c }).take(200).collect()
 }
 impl Told {
@@ -133,7 +148,7 @@ fn jewel(p: Option<&Pixels>, name: &str) -> Color {
 }
 
 /// A piece of the desktop as it looks now.
-fn grab(m: &Monitor) -> Option<Pixels> {
+pub(crate) fn grab(m: &Monitor) -> Option<Pixels> {
     unsafe {
         let from = GetDC(None);
         let to = CreateCompatibleDC(Some(from));
@@ -151,6 +166,11 @@ fn grab(m: &Monitor) -> Option<Pixels> {
 
 /// Where a window will be when the show is over, if it nearly fills the screen: then its picture ends right on it.
 fn landing(key: isize, m: &Monitor) -> Option<Rect> {
+    let (r, seen) = lies(key, m)?;
+    (seen >= 0.85).then_some(r)
+}
+/// Where a window lies on this screen, and how much of the screen it covers.
+pub(crate) fn lies(key: isize, m: &Monitor) -> Option<(Rect, f32)> {
     let mut r = RECT::default();
     unsafe {
         if IsIconic(hwnd(key)).as_bool() {
@@ -160,11 +180,9 @@ fn landing(key: isize, m: &Monitor) -> Option<Rect> {
     }
     let (l, t, rr, b) = (r.left.max(m.x), r.top.max(m.y), r.right.min(m.x + m.w), r.bottom.min(m.y + m.h));
     let seen = (rr - l).max(0) as f32 * (b - t).max(0) as f32;
-    if seen < 0.85 * (m.w * m.h) as f32 {
-        return None;
-    }
     let u = m.h as f32;
-    Some(rect((r.left - m.x) as f32 / u - m.w as f32 / u / 2.0, (r.top - m.y) as f32 / u - 0.5, (r.right - r.left) as f32 / u, (r.bottom - r.top) as f32 / u))
+    let at = rect((r.left - m.x) as f32 / u - m.w as f32 / u / 2.0, (r.top - m.y) as f32 / u - 0.5, (r.right - r.left) as f32 / u, (r.bottom - r.top) as f32 / u);
+    Some((at, seen / (m.w * m.h) as f32))
 }
 /// A window of this shape over the whole cell.
 fn cover(c: &Cell, (w, h): (f32, f32)) -> Rect {
@@ -256,7 +274,7 @@ fn scene<'a>(l: &'a Look) -> Scene<'a> {
     }
 }
 
-fn pump(wait: Option<Duration>) {
+pub(crate) fn pump(wait: Option<Duration>) {
     unsafe {
         if let Some(t) = wait {
             MsgWaitForMultipleObjectsEx(None, t.as_millis() as u32, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
@@ -344,7 +362,7 @@ impl Open {
     }
 }
 
-fn answer(what: &str, key: isize) {
+pub(crate) fn answer(what: &str, key: isize) {
     let mut o = std::io::stdout();
     let _ = writeln!(o, "{what}\t{key}").and_then(|_| o.flush());
 }

@@ -291,12 +291,13 @@ fn page(ui: &mut Ui, step: u8) {
         }
         STYLE => {
             title(ui, &mut a, tr("Which Alt+Tab do you like best?"));
-            say(ui, &mut a, tr("All four do the same: hold Alt, press Tab until you reach the window you want, and let go."), c.text);
+            say(ui, &mut a, tr("All five do the same: hold Alt, press Tab until you reach the window you want, and let go."), c.text);
             say(ui, &mut a, tr("If you are not sure, leave the first one: it is the one we recommend."), c.dim);
             say(ui, &mut a, tr("It can be changed later: Settings > Tools."), c.dim);
             let now = st.cfg.general.alt_tab_style;
             let all = [
-                ("alttab", tr("Side by side"), tr("Recommended. All the windows as pictures, the latest first."), SwitchStyle::Grid),
+                ("alttab-scene", tr("The scene of the look"), tr("Recommended. The windows go round a black hole, or whatever the look you chose has."), SwitchStyle::Scene),
+                ("alttab", tr("Side by side"), tr("All the windows as pictures, the latest first."), SwitchStyle::Grid),
                 ("alttab-live", tr("The real window"), tr("You see the chosen one where it is, and the others in a row below."), SwitchStyle::Live),
                 ("alttab-groups", tr("In groups"), tr("Sorted by what they are for: work, chats, music. You can change the groups."), SwitchStyle::Groups),
                 ("alttab-glass", tr("As stained glass"), tr("The screen breaks into panes, one for each window. The most showy."), SwitchStyle::Glass),
@@ -385,6 +386,7 @@ fn page(ui: &mut Ui, step: u8) {
                     }
                     STYLE => {
                         let what = match st.cfg.general.alt_tab_style {
+                            SwitchStyle::Scene => tr("The scene of the look"),
                             SwitchStyle::Grid => tr("Side by side"),
                             SwitchStyle::Live => tr("The real window"),
                             SwitchStyle::Groups => tr("In groups"),
