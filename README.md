@@ -1,255 +1,174 @@
-<div align="center">
+# Horizon
 
-<img src="docs/vitral-logo.png" width="104" alt="Vitral app logo">
+A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled windows, wallpapers that run over two displays, and three looks that everything wears.
 
-# Vitral
+![The desktop in Eclipse: islands above, the dock below, the black hole behind](docs/horizon/desk.jpg)
 
-### A liquid glass desktop for Windows 11, written in Rust.
+Horizon is my personal fork of [**Vitral**](https://github.com/1iFabi/vitral), a liquid glass desktop shell written in Rust. It is made for my own PC and is not a product: some paths and the sizes of my displays are written into it. What Vitral itself can do is in [its README](https://github.com/1iFabi/vitral#readme).
 
-Floating islands instead of the taskbar, a dock that grows under the pointer,<br>
-and panels that open out of the glass. Fast, light, native: no Electron, no browser engine, no account.
+**[Looks](#three-looks)** · **[Alt+Tab](#alttab)** · **[Task Manager](#task-manager)** · **[Tiling](#tiling)** · **[Wallpapers](#wallpapers)** · **[Flow Launcher](#flow-launcher)** · **[Keys](#keys)** · **[Set it up](#set-it-up)** · **[Where things are](#where-things-are)**
 
-<p>
-  <a href="#why-rust"><img alt="Written in Rust" src="https://img.shields.io/badge/WRITTEN%20IN-RUST-8AB4FF?style=for-the-badge&logo=rust&logoColor=white&labelColor=0B1B3A"></a>
-  <img alt="Windows 11" src="https://img.shields.io/badge/WINDOWS-11-8AB4FF?style=for-the-badge&labelColor=0B1B3A">
-  <a href="#memory"><img alt="25 MB in use at rest" src="https://img.shields.io/badge/AT%20REST-25%20MB-8AB4FF?style=for-the-badge&labelColor=0B1B3A"></a>
-  <a href="LICENSE"><img alt="Licence GPL 3.0" src="https://img.shields.io/badge/LICENCE-GPL%203.0-8AB4FF?style=for-the-badge&labelColor=0B1B3A"></a>
-</p>
+## How it fits together
 
-**[Why Rust](#why-rust)** &nbsp;·&nbsp;
-**[Tour](#tour)** &nbsp;·&nbsp;
-**[Everything it does](#everything-it-does)** &nbsp;·&nbsp;
-**[Install](#install)** &nbsp;·&nbsp;
-**[Keys](#keys)** &nbsp;·&nbsp;
-**[Memory](#memory)** &nbsp;·&nbsp;
-**[Privacy](#privacy)** &nbsp;·&nbsp;
-**[Lock screen](#lock-screen)** &nbsp;·&nbsp;
-**[Credits](#credits)**
+| Part | What it does | Where |
+|---|---|---|
+| **Horizon** | The islands, dock, panels, Alt+Tab, Task Manager and wallpaper picker | [`shell/`](shell) |
+| **GlazeWM** | Puts the windows side by side. My own build, in which they glide | [`tiling/`](tiling) |
+| **Wallpaper Engine** | Runs the wallpapers, one part on each display | [`wallpapers/`](wallpapers) |
+| **Flow Launcher** | The search, in the look of Horizon | [`flow/`](flow) |
 
-<img src="docs/hero.webp" width="100%" alt="The music island opens with its lyrics, a message arrives, Alt+Tab turns the windows into stained glass, the search finds an app and the dock grows under the pointer">
+Choose a look in Horizon and the window frames, the Task Manager and Flow Launcher follow. Choose a wallpaper and its colour goes to all of them. One shortcut, *Horizon on-off*, turns Horizon and the tiling on and off and brings the Windows taskbar back.
 
-</div>
+## Three looks
 
-## Why Rust
+![The main panel in Orbit, Cockpit and Eclipse](docs/horizon/looks.jpg)
 
-A bar is open all day, so what it costs matters as much as how it looks. The whole shell is Rust: the bar, the dock, every panel, the search and the installer.
+- **Orbit:** deep blue glass, round corners, and small planets as switches and sliders.
+- **Cockpit:** painted metal with cut corners, scales and lamps, and the letters of instruments.
+- **Eclipse:** black and warm light, thin strands, and a covered sun wherever something is chosen.
 
-| | |
-|---|---|
-| **One file** | About 11.5 MB, installer included. No runtime to download, nothing else to install. |
-| **Light** | [25 MB in use at rest](#memory), against 140 MB for Windows' own taskbar, Start and search. |
-| **Fast** | A search through 167,000 files answers in 5 to 20 ms. |
-| **Nothing in between** | Rust talks straight to Windows and the graphics card. Many desktop tools carry a whole browser to draw a bar. |
+They are under *Settings > Appearance* and change at once. Corners, edges, tint and how much the glass bends can then be set one by one.
 
-Rust compiles to native code, has no garbage collector to stop for, and catches whole families of memory errors before the program ever runs. That is why [the Linux kernel](https://www.kernel.org/doc/html/latest/rust/index.html) takes it in and [Microsoft](https://msrc.microsoft.com/blog/2019/07/why-rust-for-safe-systems-programming/) argues for it in systems code. A desktop deserves the same.
+![Panels of glass over the black hole](docs/horizon/glass.jpg)
 
-## Tour
+## Alt+Tab
 
-<img src="docs/alttab.webp" width="100%" alt="The four kinds of Alt+Tab one after the other: side by side, the real window, in groups and as stained glass">
+Each look has a scene of its own.
 
-**Four kinds of Alt+Tab <sup>new</sup>**<br>
-Side by side, the real window in its place, in groups you can rename and rearrange, or the whole screen broken into panes of stained glass. Pick yours under *Settings > Tools*, and type to filter.
+| Orbit | Cockpit | Eclipse |
+|---|---|---|
+| ![Windows circle a black hole](docs/horizon/alttab-orbit.jpg) | ![Windows as targets on a head-up display](docs/horizon/alttab-cockpit.jpg) | ![Windows as walls of light around an eclipse](docs/horizon/alttab-eclipse.jpg) |
+| Windows circle a black hole. | Windows are targets on an instrument. | Every window throws its own light into the walls. |
 
-<table>
-<tr>
-<td width="50%" valign="top"><img src="docs/player.webp" width="100%" alt="The words of the song fill with light as they are sung, the volume opens and the song changes"><br><b>A new player on the desktop <sup>new</sup></b><br>The title fills as the song goes on, and each line of the lyrics fills as it is sung. The classic player is still there.</td>
-<td width="50%" valign="top"><img src="docs/glass.webp" width="100%" alt="A capsule of liquid glass over the edge between a window and the wallpaper"><br><b>New liquid glass <sup>new</sup></b><br>Made again from scratch: clearer, and it bends what is behind it at the edges. The earlier one, two blurred ones and a plain colour are there too.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/islands.webp" width="100%" alt="The music island and the clock are carried from the top of the screen to the bottom, beside the dock"><br><b>Islands above or below <sup>new</sup></b><br>Drag each one to the top or the bottom of the screen. Guides show the free space and the symmetric spot.</td>
-<td width="50%" valign="top"><img src="docs/quick.webp" width="100%" alt="Quick settings open as separate pieces of glass; sound, light and connection unfold"><br><b>Quick settings in pieces <sup>new</sup></b><br>Sound, light, connection, power and quiet, each in its own piece of glass that unfolds. Every app has its own volume.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/music.webp" width="100%" alt="Next song, lyrics, mixer and heard songs in the music panel"><br><b>Music</b><br>The queue, the lyrics, a volume for every app and what you have heard, all in one island. Click a heard song and Spotify plays it again.</td>
-<td width="50%" valign="top"><img src="docs/walls.webp" width="100%" alt="A fan of wallpapers opens from the left edge, turns from one to the next, and the chosen one fills the screen"><br><b>A fan of wallpapers</b><br><kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens it from the nearest edge of the screen. Search <a href="https://wallhaven.cc">Wallhaven</a> or go through your Wallpaper Engine, turn the fan and press Enter. Vitral takes its colours from the one you choose.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/search.webp" width="100%" alt="Typing three letters finds an app, then another, then another"><br><b>Search</b><br>Press <kbd>Win</kbd> and type: apps, settings, the web. <a href="#file-search">Your files</a> appear as you type, by any part of their name.</td>
-<td width="50%" valign="top"><img src="docs/pin.webp" width="100%" alt="Paint is found in the search, dragged to the dock and stays there"><br><b>From the search to the dock</b><br>Found something you use every day? Drag it out of the search and drop it on the dock. It stays there.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/dock.webp" width="100%" alt="Previews of open windows, then the icons grow as the pointer passes"><br><b>Dock</b><br>Icons grow under the pointer, and open windows show a live preview. Drag to reorder, right click to change an icon.</td>
-<td width="50%" valign="top"><img src="docs/desk.webp" width="100%" alt="The menu of the desktop, then the menu of a folder with Orca and T3 Code"><br><b>Right click</b><br>A clean menu on the desktop and in your folders. It opens a folder in a terminal, Orca or T3 Code. The original is one click away.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/day.webp" width="100%" alt="The calendar opens and a dinner is added by typing it"><br><b>Calendar</b><br>Click the clock. Type <i>dinner 20:30</i> and it is on your day. It can also show the calendars you already have.</td>
-<td width="50%" valign="top"><img src="docs/notes.webp" width="100%" alt="Notifications from Orca, WhatsApp and Discord"><br><b>Notifications</b><br>They arrive in the middle island with the face of who wrote. The bell keeps them until you clear them.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/peek.webp" width="100%" alt="A picture shown large over the desktop"><br><b>A look at a file</b><br>Click a file and press <kbd>Space</kbd>: pictures, videos, songs, PDFs and text, without opening a program. Press it again and it closes.</td>
-<td width="50%" valign="top"><img src="docs/tasks.webp" width="100%" alt="The list of processes, with what each one uses"><br><b>Task Manager</b><br><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd>. What the PC is busy with, and a page that says in plain words what makes it slow.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/wide.webp" width="100%" alt="A window is maximised and the islands move next to the dock"><br><b>Room for your windows</b><br>Maximise one and it gets the whole screen. Music, clock and system icons shrink and settle beside the dock.</td>
-<td width="50%" valign="top"><img src="docs/settings.webp" width="100%" alt="Several pages of the settings, then a search in them"><br><b>Settings</b><br>A picture of your own desktop on top: click the part you want to change. Every change shows at once, and there is a search.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/tray.webp" width="100%" alt="An icon is dragged from the panel to the bar"><br><b>Background apps</b><br>They wait behind the arrow. Drag one out to keep it on the bar, right click to take it off.</td>
-<td width="50%" valign="top"><img src="docs/lock.webp" width="100%" alt="The padlock gives way to the clock, then the four cards open and the colour follows the song"><br><b>Lock screen <sup>optional</sup></b><br>The time and the line being sung. Four icons open music, weather, notifications and power. <a href="#lock-screen">Installed apart</a>.</td>
-</tr>
-</table>
+Type to filter, point and click, or close a window from there. Vitral's other kinds of Alt+Tab are still under *Settings > Tools*.
 
-<sub>The clips show the real program, some of them sped up. The songs, messages and names in them are examples, and the wallpapers with characters or drawn scenes are not our work: that goes for the ones in the fan and for the one on the cover of the installer and in the logo.</sub>
+## Task Manager
 
-## Everything it does
+<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd>.
 
-Take all of it or only a few pieces: each one has its own switch.
+| Orbit | Cockpit | Eclipse |
+|---|---|---|
+| ![Task Manager in Orbit](docs/horizon/tasks-orbit.jpg) | ![Task Manager in Cockpit](docs/horizon/tasks-cockpit.jpg) | ![Task Manager in Eclipse](docs/horizon/tasks-eclipse.jpg) |
+| Each load is an orbit, lit as far as it goes. The busiest programs circle outside. | Five gauges with a red zone. Lamps turn red from 90 %. | The last minute runs as strands of light into the black disc. |
 
-| | |
-|---|---|
-| **On the bar** | Clock, music, processor and graphics card, memory, disks, network speed, [AI limits](#ai-limits), GitHub activity, screen time, battery, background apps. |
-| **In the middle island** | Music, notifications, volume, a timer, a login code that just arrived, a screenshot ready to drag. |
-| **In its panel** | Timer and focus time, to-do list, calendar, notifications, and a stash where what you copied waits for you. |
-| **Music** | Spotify and any player Windows knows. Lyrics with the line being sung, also on the bar, a cover on the desktop, and the volume of each app. |
-| **Search** | Apps, files, settings and the web with Google, Bing, Brave or DuckDuckGo. `timer 10` starts a timer; `yt`, `gh`, `wiki` or `maps` and some words search there. |
-| **Clipboard** | What you copied, texts, files and pictures, under <kbd>Win</kbd> + <kbd>V</kbd>. Pin what you use often. Off until you allow it. |
-| **Windows** | Its own <kbd>Alt</kbd> + <kbd>Tab</kbd> in four kinds, where you type to filter, and it steps aside for full-screen games. |
-| **Look** | Four kinds of glass, from thick liquid to one plain colour. Dark, light or automatic, colours from your wallpaper, from a wheel or by their code, four sizes of letters. The islands go at the top, at the bottom or some in each place. |
-| **Several screens** | A bar on each one, with all your apps or only those open there. |
-| **For developers** | Folders open in Orca or T3 Code, a new Orca workspace from the right click, and a word when an agent needs you. |
-| **Languages** | English, Spanish and French, the last one thanks to [Redmask1974](https://github.com/Redmask1974). |
+It moves only for a moment when a new reading arrives, and only while it is in front.
 
-**Only want the tools?** The installer can leave the Windows taskbar as it is and add just the ones you choose: the search, the look at a file, the fan of wallpapers, the Task Manager and more.
+## Tiling
 
-After an update Vitral shows what is new once, with pictures. It stays under *Settings > Vitral and you*.
+![Three tiled windows with the frame of each look](docs/horizon/tiles.jpg)
 
-## Install
+Windows share the free space between the islands and the dock and glide to their places, also from one display to the other. Horizon draws the frames, in the colour of the wallpaper. A maximised window is one big tile in front of the others; full screen covers everything. Games in full screen are left alone, and the mouse is never moved.
 
-Download **vitral-shell-*version*.exe** from the [latest release](https://github.com/1iFabi/vitral/releases/latest) and open it. It goes step by step, one question at a time: what each piece is, what it changes and whether it is for you. No need to know about computers. In a hurry, go straight to the summary. At the end it shows what to try first, and the tour can be opened again under *Settings > Vitral and you*.
+It is [GlazeWM](https://github.com/glzr-io/glazewm) with my changes, kept here as a patch. [`tiling/README.md`](tiling/README.md) says how to build it. The normal GlazeWM works too, without the gliding and the big tile.
 
-<img src="docs/setup.webp" width="100%" alt="Two pages of the installer: where the islands go and which Alt+Tab to use, each with pictures and an explanation">
+## Wallpapers
 
-**Nothing is installed until you press Install.** *Try without installing* leaves the bar there until you quit it, and the cross at the top closes everything. No administrator rights needed, and every piece can be switched later in the settings.
+![Black Hole, Blue Galaxy, Violet Nebula and Aurora, each over two displays](docs/horizon/wallpapers.jpg)
 
-**Your taskbar always comes back.** Quit under *Settings > Vitral and you* and it returns at once. If Vitral ever ends badly, a small guard process restores it. Uninstall it like any other app.
+**Black Hole**, **Blue Galaxy**, **Violet Nebula** and **Aurora**: four moving scenes over two displays of different size, with something that crosses the gap between them. All of it is painted by the code in this repository. The heavy work is done once, beforehand, so little runs while you use the PC.
 
-> [!WARNING]
-> **Microsoft Defender may block Vitral.** It has flagged builds of it as `Trojan:Win32/Bearfoos.A!ml`, a name given by its automatic detection. We believe it is a mistake: the program is new and not signed, and all its code is here to read.
->
-> **Leave Defender on.** If it blocks Vitral, you can allow that one item:
-> 1. Check that your file is the one published here: `Get-FileHash .\vitral-shell-*.exe` in PowerShell must give the SHA-256 of the [release](https://github.com/1iFabi/vitral/releases/latest). If it does not, delete it.
-> 2. Open *Windows Security > Virus & threat protection > Protection history*, choose the entry for the file, then *Actions > Allow* (or *Restore*).
-> 3. Open Vitral again.
->
-> Not sure? Wait for Microsoft's answer, or build it yourself from the source below.
+<kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker. How to change the scenes, or put one wide picture over both displays, is in [`wallpapers/README.md`](wallpapers/README.md).
 
-<details>
-<summary>Build it yourself</summary>
+## Flow Launcher
 
-With [Rust](https://rustup.rs) and the MSVC tools installed:
+![Flow Launcher in the three looks](docs/horizon/flow.jpg)
 
-```powershell
-git clone https://github.com/1iFabi/vitral
-cd vitral\shell
-cargo test --workspace
-cargo build --release
-.\target\release\vitral-shell.exe --setup
-```
-
-</details>
-
-<details>
-<summary>Starting with Windows, limits and the older version</summary>
-
-- To have it there after signing in, say so in the installer, or turn on *Start with Windows* under *Settings > Vitral and you*.
-- From a terminal, `--install` installs without asking and `--try` only tries it.
-- Tried on one PC with Windows 11 and two screens. It steps aside for full-screen games.
-- Vitral draws over Windows instead of changing its files. A Windows update can still change something it relies on.
-- The version on Seelen UI (1.0 to 1.3) is a different program: uninstall it before this one. It stays under [Releases](https://github.com/1iFabi/vitral/releases), its source in the [v1.3.0 tag](https://github.com/1iFabi/vitral/tree/v1.3.0).
-
-</details>
+Three themes and a small plugin that changes them along with Horizon. It also opens folders written like `D:/Apps`. While Flow Launcher is open, its keys go to it and not to the tiling. More in [`flow/README.md`](flow/README.md).
 
 ## Keys
 
-| Keys | | Keys | |
-|---|---|---|---|
-| <kbd>Win</kbd> | Search | <kbd>Win</kbd> + <kbd>1</kbd>…<kbd>9</kbd> | That app on the dock |
-| <kbd>Win</kbd> + <kbd>A</kbd> | Quick settings | <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>1</kbd>…<kbd>9</kbd> | New window of that app |
-| <kbd>Win</kbd> + <kbd>B</kbd> | Background apps | <kbd>Alt</kbd> + <kbd>Tab</kbd> | Switch windows, type to filter |
-| <kbd>Win</kbd> + <kbd>V</kbd> | What you copied (off until you allow it) | <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | Open a result as administrator |
-| <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Choose a wallpaper | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> | Task Manager |
-| <kbd>Space</kbd> | Look at the chosen file | | |
+**Horizon**
 
-The Windows ones can be handed back under *Settings > Shortcuts*.
+| Keys | |
+|---|---|
+| <kbd>Win</kbd> | Search |
+| <kbd>Win</kbd> + <kbd>N</kbd> | Main panel |
+| <kbd>Win</kbd> + <kbd>A</kbd> | Quick settings |
+| <kbd>Win</kbd> + <kbd>B</kbd> | Background apps |
+| <kbd>Win</kbd> + <kbd>V</kbd> | What you copied |
+| <kbd>Win</kbd> + <kbd>Ctrl</kbd> + <kbd>V</kbd> | Volume of each app |
+| <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Choose a wallpaper |
+| <kbd>Win</kbd> + <kbd>1</kbd>…<kbd>9</kbd> | That app on the dock |
+| <kbd>Alt</kbd> + <kbd>Tab</kbd> | Switch windows |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> | Task Manager |
+| <kbd>Space</kbd> | Look at the chosen file |
 
-## File search
+**Tiling**
 
-Vitral keeps its own list of the names on the disks inside your PC, so it also finds files in folders that Windows does not index. Words may be in any order, without accents, and one may be the name of the folder: `vitral readme`.
+| Keys | |
+|---|---|
+| <kbd>Alt</kbd> + <kbd>H</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> | Go to the window on the left, below, above, on the right |
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + the same, or arrows | Move the window there |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>←</kbd> <kbd>→</kbd> | Send it to the other display |
+| <kbd>Alt</kbd> + <kbd>U</kbd> <kbd>P</kbd> / <kbd>I</kbd> <kbd>O</kbd> | Narrower, wider / lower, higher |
+| <kbd>Alt</kbd> + <kbd>M</kbd> | One big tile |
+| <kbd>Alt</kbd> + <kbd>F</kbd> | Full screen |
+| <kbd>Alt</kbd> + <kbd>T</kbd> | Let it float |
+| <kbd>Alt</kbd> + <kbd>V</kbd> | Next window beside or below |
+| <kbd>Alt</kbd> + <kbd>1</kbd>…<kbd>9</kbd> | Workspace; with <kbd>Shift</kbd> the window goes along |
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Q</kbd> | Close the window |
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> | Pause all tiling keys, and again to resume |
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> | End the tiling |
 
-On one PC with 167,000 files and folders it is ready about 7 seconds after starting, answers in 5 to 20 ms and takes about 6 MB. New files appear within a few seconds.
+They are in [`tiling/glazewm.yaml`](tiling/glazewm.yaml).
 
-It looks at names, not at what is written inside. It leaves out Windows, installed programs, hidden folders and those that tools make for themselves, like `node_modules`. The list stays in memory: it is never saved or sent. Switch it off under *Settings > Search*.
+## Set it up
 
-If you use [Arke](https://github.com/Koimsurai/Arke) for your folders, Vitral keeps no list of its own and asks Arke instead, whose filters work too: `report ext:pdf`. *Show in folder* opens there as well.
+You need Windows 11, Git, [Rust](https://rustup.rs) with the MSVC build tools, and [GlazeWM](https://github.com/glzr-io/glazewm) 3.10. Wallpaper Engine and Flow Launcher are optional.
 
-## AI limits
+```powershell
+git clone -b horizon https://github.com/PedroRaposo02/horizon D:\Apps\Horizon
+cd D:\Apps\Horizon\shell
+cargo build --locked --profile fast
+```
 
-An island shows how much is left of your Claude, Codex and other plans, and when it comes back. Choose where the numbers come from under *Settings > AI limits*: **Orca**, **T3 Code**, Claude Code, Codex, or a file of your own. They are read from what those programs keep on your PC; Vitral never asks for your account.
+**Only look at it first.** This runs beside the Windows taskbar, hides nothing and takes no keys:
 
-## Memory
+```powershell
+.\target\fast\vitral-shell.exe --home C:\horizon-try --try
+.\target\fast\vitral-shell.exe --quit
+```
 
-At rest on the same PC, adding up every process of each:
+**The whole setup, as I use it:**
 
-| | In use | Reserved |
-|---|---|---|
-| **Vitral** | **25 MB** | **177 MB** |
-| Windows' own taskbar, Start, search and quick panels | 140 MB | 1032 MB |
+```powershell
+cd D:\Apps\Horizon
+powershell -ExecutionPolicy Bypass -File setup\install.ps1            # program, my settings, shortcut
+powershell -ExecutionPolicy Bypass -File wallpapers\install.ps1       # into Wallpaper Engine
+powershell -ExecutionPolicy Bypass -File flow\install.ps1 -Follow     # themes and plugin, needs the .NET 9 SDK
+```
 
-This compares what each one needs, not what you save: Windows keeps its own parts loaded, so Vitral comes on top.
+Then start *Horizon on-off* from the Start menu. For windows that glide, build GlazeWM as in [`tiling/README.md`](tiling/README.md) first.
 
-<details>
-<summary>How this was measured, and what it does not mean</summary>
+- My settings are in [`setup/config.toml`](setup/config.toml) and go to `C:\horizon-dev`. Settings that are already there are not replaced.
+- Other folders: change `$data` in `tiling/toggle.ps1`, and the path of GlazeWM there and in `tiling/start.ps1`.
+- Other displays: their sizes are in `wallpapers/desk.json` and at the top of `wallpapers/src/engine.js`.
 
-- **In use** is the private working set, the number Task Manager shows. **Reserved** is private bytes, all that a program has asked for, in RAM or not.
-- At rest: nothing open or clicked, about two minutes after starting. Windows was read four times on 26 December 2026. Vitral was read on 29 December in a copy started for the test: 21 to 25 MB. The installed one, on two screens and after hours of use, showed 37 to 46 MB in use and 220 to 295 MB reserved. Once nothing has been open for 15 seconds it hands back what it no longer needs; before that it holds about 80 MB. With its panels open and music playing Vitral needs more.
-- The Windows row, in use and reserved: `explorer.exe` 89 and 426 MB (it also draws the desktop and the folder windows), `SearchHost` with its WebView2 processes 32 and 328 MB, `StartMenuExperienceHost` 17 and 145 MB, `ShellHost` 2 and 50 MB, `ShellExperienceHost` 0 and 83 MB. They were idle behind Vitral, which favours them.
-- **Vitral does not free that memory.** Windows keeps those programs loaded, so Vitral comes on top. The table compares what each one needs, not what you save.
-- The file search is included.
-- Another PC will give other numbers.
+**If something goes wrong,** this brings the Windows taskbar back:
 
-</details>
+```powershell
+C:\horizon-dev\app\vitral-shell.exe --restore
+```
 
-## Privacy
+Microsoft Defender has flagged builds of Vitral before. Leave it on, and only allow a file that you built yourself.
 
-**Your notifications stay on your PC**, and there is no tracking. The one thing that goes online by default is the artist and title of a song, sent to [lrclib.net](https://lrclib.net) to find its lyrics, and you can switch that off. The fan of wallpapers asks [wallhaven.cc](https://wallhaven.cc) only when you open it. Weather (open-meteo.com), your public GitHub activity, calendars, Spotify's queue and the check for new versions connect only if you turn them on. The optional lock screen asks for lyrics and weather by itself.
+## Where things are
 
-## Lock screen
+| | |
+|---|---|
+| [`shell/crates`](shell/crates) | `core` settings and logic, `shapes` colours, `motion` springs, `compose` drawing and glass, `platform` Windows, `shell` the program |
+| [`shell/vendor/winrust`](shell/vendor/winrust) | The Task Manager |
+| [`setup`](setup) | My settings and the script that puts everything in place |
+| [`docs/superpowers`](docs/superpowers) | The design, and the plan with what is done and what comes next |
 
-An optional extra for people who are used to building things. It draws only over the first page: **the PIN screen stays Windows' own, and Vitral never sees what you type there.** Notifications show the app and how many, never what they say. You choose its cards under *Settings > Appearance*.
+Being worked on: glass with a body to it, three more Alt+Tab scenes for Eclipse, and a faster Task Manager.
 
-<details>
-<summary>Install or remove it by hand</summary>
-
-It needs [Windhawk](https://windhawk.net), Python, Git Bash and Vitral running. Its texts are only in Spanish.
-
-1. Prepare the fonts, wallpaper, photo and city, in PowerShell from this folder:
-   ```
-   pip install fonttools brotli pillow
-   python lock/make.py wallpaper.jpg photo.jpg "Your name" "Your city" "$env:LOCALAPPDATA\Packages\Microsoft.LockApp_cw5n1h2txyewy\LocalState"
-   ```
-2. Compile it in Git Bash. `lock/build.sh` expects Windhawk 1.7.3; change the path in it for another version.
-   ```
-   mkdir -p lock-out && sh lock/build.sh "$(cygpath -m "$PWD")/lock-out"
-   ```
-3. Put it into Windhawk, from PowerShell as administrator, and restart the PC:
-   ```
-   powershell -ExecutionPolicy Bypass -File lock\on.ps1 -Dll lock-out\vitral-lock.dll -Source lock\vitral-lock.wh.cpp -Out lock-out\result.txt
-   ```
-
-To remove it, disable **Vitral Lock** in Windhawk, delete the `vitral-*` files from that `LocalState` folder and choose your lock screen picture again in Windows' settings.
-
-</details>
-
-## Contributors
-
-Thank you to everyone who has helped make Vitral better:
-
-[**Redmask1974**](https://github.com/Redmask1974) · [**Xikooooo**](https://github.com/Xikooooo)
-
-Want to see your name here? Fixes, translations and ideas are welcome: open a [pull request](https://github.com/1iFabi/vitral/pulls), or an [issue](https://github.com/1iFabi/vitral/issues) if you want to talk about it first. The rules, for people and for AI agents, are in [CONTRIBUTING.md](CONTRIBUTING.md).
+To take in news from Vitral: `git fetch upstream`, then `git merge upstream/main` into `horizon`. The code inside keeps Vitral's names for that reason.
 
 ## Credits
 
-Built on [**Smooth**](https://github.com/fursonek/smooth) (GPL 3.0), with the design after [**Lucid**](https://github.com/Sn3akyy1/lucid) by Sn3akyy1 (MIT) and the glass from [**puw_notch**](https://github.com/erikpuw/puw_notch) (MIT) and [**liquid-glass-react**](https://github.com/rdev/liquid-glass-react) by Max Rovensky (MIT). The Task Manager is adapted from [WinRust](https://github.com/HuhDept/WinRust) (MIT) and the fan of wallpapers from [Mandara](https://github.com/theHamdiz/mandara) by Ahmad Hamdi (GPL 3.0); wallpapers come from [Wallhaven](https://wallhaven.cc). Search layout after [rofi](https://github.com/davatorium/rofi) (MIT). Google Sans Flex (OFL 1.1) and Material Symbols (Apache 2.0). Full texts in [THIRD-PARTY.md](THIRD-PARTY.md).
+Everything here stands on [**Vitral**](https://github.com/1iFabi/vitral) by 1iFabi and its contributors, which is itself built on [Smooth](https://github.com/fursonek/smooth), [Lucid](https://github.com/Sn3akyy1/lucid), [puw_notch](https://github.com/erikpuw/puw_notch), [liquid-glass-react](https://github.com/rdev/liquid-glass-react), [WinRust](https://github.com/HuhDept/WinRust) and [Mandara](https://github.com/theHamdiz/mandara). The tiling is [GlazeWM](https://github.com/glzr-io/glazewm). Full texts are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
-<sub>Vitral is [GPL 3.0](LICENSE). Not connected with Microsoft or with any of the apps shown.</sub>
+The pictures are drawn by the programs themselves with made-up contents; those of Flow Launcher show its themes outside of it. The small windows in the Alt+Tab pictures are sample pictures that come with Vitral, and the drawn character in them is not my work.
+
+[GPL 3.0](LICENSE), like Vitral. Not connected with Microsoft or any of the apps shown.
