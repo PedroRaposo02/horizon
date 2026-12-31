@@ -9,7 +9,9 @@ $exe = (Get-ItemProperty 'HKCU:\Software\WallpaperEngine' -ErrorAction SilentlyC
 if (-not $exe) { throw 'Wallpaper Engine was not found. Start it once and try again.' }
 $to = Join-Path (Split-Path $exe) 'projects\myprojects'
 $ready = Join-Path $PSScriptRoot 'ready'
-$names = @(Get-ChildItem $ready -Directory -Filter 'horizon-*' | ForEach-Object Name)
+# Only those in src\list.json: the first six stay in ready\ but are not used any more.
+$names = @((Get-Content (Join-Path $PSScriptRoot 'src\list.json') -Raw | ConvertFrom-Json).PSObject.Properties.Name | ForEach-Object { "horizon-$_" } | Where-Object { Test-Path (Join-Path $ready $_) })
+$names += @(Get-ChildItem $ready -Directory -Filter 'horizon-*-wide' | ForEach-Object Name)
 if (-not $names) { throw "Nothing in $ready. Run: node build.mjs" }
 
 New-Item -ItemType Directory -Force $to | Out-Null

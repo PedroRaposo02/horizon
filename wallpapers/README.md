@@ -1,37 +1,59 @@
-# Event Horizon wallpapers
+# Horizon wallpapers
 
-Six moving black holes for Wallpaper Engine and Vitral's picker. Open any `ready\horizon-*\index.html` in a browser to look at one.
+Black Hole, Violet Nebula, Blue Galaxy and Aurora, for Wallpaper Engine and Horizon's picker. Open any `ready\horizon-*\index.html` in a browser to look at one.
 
-- `src/engine.js`: the renderer, shared by all. `src/scenes.json`: the numbers of each one. `previews/`: the small pictures for the picker.
-- `node build.mjs` builds all, `node build.mjs ember` one. `install.ps1` copies them to Wallpaper Engine, `install.ps1 -Remove` takes them away.
+## How it works, and why it is light
 
-## A new one
+The heavy work is done once, beforehand, and not on your PC all the time:
 
-1. Copy an entry in `scenes.json`, give it another name (`-` and small letters) and change its numbers.
-2. `node build.mjs name`, then open its `index.html`. `?t=90` starts at another moment, `?fps=60` and `?scale=1` change speed and sharpness.
-3. Save a square picture of it as `previews/name.jpg`, 512 x 512, and build again. **Vitral does not list a wallpaper without one.**
-4. `install.ps1`.
+- `bake/` has the real scenes: light bent by the hole, gas and clouds as volumes. `bake/bake.py` paints pictures and maps from them (slow, minutes for each), `bake/pack.py` puts those into `src/data/<name>.js`.
+- `src/engine.js` and `src/scenes/<name>.js` are what runs: one pass over the screen that reads those pictures a few times. In the black hole a map says how the gas moves, so it really streams between two pictures and does not just fade. The galaxy is one flat picture that is turned in space. The nebula has a map of depth.
 
-## The numbers
+Everything comes from this code. There are no pictures from anywhere else.
 
-| Name | What it does |
-|---|---|
-| `tilt` | From where we look: 0 is the edge of the disk, 90 straight from above |
-| `roll`, `x`, `y` | Turn it, and move it on the screen (0 is the middle, 1 a whole screen height) |
-| `distance`, `fov` | How far away, and how wide the view is |
-| `inner`, `outer`, `thickness` | The disk. The horizon is at 1; below about 2.4 inside looks wrong |
-| `density`, `streaks`, `clumps`, `gaps` | Full or thin, threads, torn patches, rings with space between them |
-| `spiral` | In steps of 0.25. Other values are rounded, or there would be a seam |
-| `spin`, `beaming` | Speed, and how much brighter the side is that comes towards us |
-| `ramp` | Four colours from cold to hot |
-| `stars`, `starTint`, `nebula`, `nebulaA`, `nebulaB` | The sky |
-| `jets`, `jetColor`, `planet`, `planetColor` | Extras, 0 is off |
-| `exposure`, `glow`, `bloom` | Light |
+## Two displays
 
-`theme` is for the fork: it becomes `vitral.json`, the exact colours of the UI. Vitral without our changes ignores it and guesses.
+Each display runs its own copy of the page. In the settings of the wallpaper, set **Display** to Main on one and to Left laptop on the other. Single is one display on its own. Automatic asks the browser where it is; if that says nothing of use it is Single.
 
-## Why it is light
+- The sizes of the displays and the gap are in `DESK`, at the top of `src/engine.js`, in millimetres. The laptop's pictures were painted for the place it has now, with a small margin. If it moves by more than about 4 mm, change `LEFT` in `bake/bake.py` and `PAINTED` in `src/engine.js`, and bake its parts again (`LEFT=1`).
+- Both copies take the time from the clock, so they show the same moment. Speed has to be the same on both.
+- With two displays nothing follows the pointer, because only one copy would know where it is.
+- `?display=main` and `?display=left` in the address choose one in a browser. `&grid=1` draws millimetres and one straight line that must run on across the gap.
+- `data.js` is for Main and Single, `data-left.js` for the laptop, `data-two.js` for what joins them. Each copy loads only its own.
 
-The path of light around the hole is worked out once and kept in textures. Each frame only looks it up and moves gas and stars. Changing the size of the window or Quality works it out again, so expect a short hitch then. It keeps to Wallpaper Engine's fps limit and stops while paused.
+## What moves
 
-The textures take roughly 85 MB of graphics memory at 1080p and Balanced (an estimate from their sizes).
+`src/engine.js`: `flicker` (stars), `sliding` (the starfield drifts), `motes` (dust close by), `meteor` (`T` is the time between two), `stream` (what joins the displays). The rest is in each scene: heat in the black hole, light from the newborn star, curtains that sway, stars that explode in the galaxy.
+
+## Changing things
+
+- Movement, twinkling, how the view sways: `src/scenes/<name>.js`, then `node build.mjs`.
+- What it looks like (shape, colours, camera): `bake/scenes/<name>.js`, then bake and pack again, then build. Needs Python with `playwright numpy scipy pillow`:
+
+```
+python bake/bake.py blackhole flow
+python bake/bake.py blackhole sky
+python bake/bake.py blackhole gas 0 8
+python bake/pack.py blackhole
+```
+
+nebula: `flow`, `gas`, `sky`. galaxy: `gas` with `SIZE=3072x3072`, `sky`. aurora: `all 0 6`. `SAMPLES` sets how clean the pictures get (24 to 40).
+
+- Titles and the colours for the UI: `src/list.json`. `ready/` is built, never edit it by hand.
+- For the laptop's parts set `LEFT=1` first. The small worlds and the streams: `extras 10` to `13` (`SIZE=512x512`) and `20` to `23` (`SIZE=2048x512`).
+- In the address: `?fps=60`, `?scale=0.5`.
+
+**Horizon does not list a wallpaper without `previews/<name>.jpg`.**
+
+## One picture over both displays
+
+1. Save a wide picture as `wide\name.png` or `.jpg` (`-` and small letters). 2.86 : 1, best 5364 x 1876 or larger.
+2. `node wide.mjs name` writes `ready\horizon-name-wide`. Without a name it builds all.
+3. Open its `index.html?display=all` in a browser: both displays, small, in their real sizes. `&align=top` and `&reveal=0` try the settings.
+4. In Wallpaper Engine, open it on each display. Each one finds its own part. If one shows the wrong part, set "This display is" there.
+
+`desk.json` is the desk, from left to right: the size of each picture in millimetres, its pixels, its position (`x`) and scaling in Windows, and the `gap` between the pictures. `align` says what touches: `bottom`, `top`, `center`, or `windows` for equal parts without real sizes. `reveal` false: it is there at once. Build again after a change.
+
+Title and colours are taken from the picture. To choose them, write `wide\name.json`: `{ "title": "...", "accent": "#f0a24c", "second": "#7f9fd8", "surface": "#170e08" }`, any of them.
+
+It appears once from the left, over both displays, and then nothing runs. Both start on the same tick of the clock, so it can take up to three seconds to begin. Building needs Edge or Chrome, which reads the picture without a window.

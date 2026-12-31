@@ -1,0 +1,6 @@
+{
+  "blackhole": { "title": "Horizon - Black Hole", "theme": { "accent": "#f0a24c", "second": "#7f9fd8", "surface": "#170e08" } },
+  "nebula":    { "title": "Horizon - Violet Nebula", "theme": { "accent": "#b07bff", "second": "#ff6fae", "surface": "#0f0b1f" } },
+  "galaxy":    { "title": "Horizon - Blue Galaxy", "theme": { "accent": "#6aa0ff", "second": "#ffd29a", "surface": "#090e1b" } },
+  "aurora":    { "title": "Horizon - Aurora", "theme": { "accent": "#3fe0a0", "second": "#8a6bff", "surface": "#07140f" } }
+}

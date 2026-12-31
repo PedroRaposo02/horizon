@@ -1,0 +1,93 @@
+{
+  "title": "Horizon - Aurora",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "contentrating": "Everyone",
+  "tags": [
+    "Space",
+    "Abstract"
+  ],
+  "visibility": "private",
+  "general": {
+    "properties": {
+      "schemecolor": {
+        "order": 0,
+        "text": "ui_browse_properties_scheme_color",
+        "type": "color",
+        "value": "0.2471 0.8784 0.6275"
+      },
+      "speed": {
+        "order": 1,
+        "text": "Speed %",
+        "type": "slider",
+        "value": 100,
+        "min": 0,
+        "max": 300,
+        "fraction": false
+      },
+      "brightness": {
+        "order": 2,
+        "text": "Brightness %",
+        "type": "slider",
+        "value": 100,
+        "min": 30,
+        "max": 150,
+        "fraction": false
+      },
+      "parallax": {
+        "order": 3,
+        "text": "Follow the pointer %",
+        "type": "slider",
+        "value": 100,
+        "min": 0,
+        "max": 200,
+        "fraction": false
+      },
+      "display": {
+        "order": 5,
+        "text": "Display",
+        "type": "combo",
+        "value": "auto",
+        "options": [
+          {
+            "label": "Automatic",
+            "value": "auto"
+          },
+          {
+            "label": "Main",
+            "value": "main"
+          },
+          {
+            "label": "Left laptop",
+            "value": "left"
+          },
+          {
+            "label": "Single",
+            "value": "single"
+          }
+        ]
+      },
+      "quality": {
+        "order": 4,
+        "text": "Sharpness",
+        "type": "combo",
+        "value": "1",
+        "options": [
+          {
+            "label": "Full: every pixel of the screen",
+            "value": "1"
+          },
+          {
+            "label": "Two thirds",
+            "value": "0.67"
+          },
+          {
+            "label": "Half",
+            "value": "0.5"
+          }
+        ]
+      }
+    }
+  }
+}

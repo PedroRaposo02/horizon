@@ -1,0 +1,9 @@
+{
+  "align": "bottom",
+  "gap": 20,
+  "reveal": true,
+  "displays": [
+    { "id": "left", "name": "Left (laptop)", "mm": [344, 194], "pixels": [1920, 1080], "x": -1920, "scale": 1.25 },
+    { "id": "right", "name": "Right (OMEN 27)", "mm": [597, 336], "pixels": [1920, 1080], "x": 0, "scale": 1 }
+  ]
+}
