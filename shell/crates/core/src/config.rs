@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 macro_rules! choice {
-    ($(#[$m:meta])* $n:ident { $($v:ident),+ }) => {
+    ($(#[$m:meta])* $n:ident { $($(#[$a:meta])* $v:ident),+ }) => {
         $(#[$m])*
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(rename_all = "kebab-case")]
-        pub enum $n { #[default] $($v),+ }
+        pub enum $n { #[default] $($(#[$a])* $v),+ }
         impl $n { pub const ALL: &'static [$n] = &[$($n::$v),+]; }
     };
 }
@@ -82,7 +82,9 @@ impl PeekSize {
 choice!(
     /// Alt+Tab. `Grid`: all windows side by side. `Live`: the chosen one is seen where it is, the others in a strip below.
     /// `Groups`: by what they are for. `Glass`: as panes of stained glass over the whole screen.
-    SwitchStyle { Grid, Live, Groups, Glass }
+    /// `Scene`: each look has its own, see `carousel`. A file says `grid` whether or not that was ever chosen, so it means
+    /// the scene now, and who does choose the grid gets another word for it.
+    SwitchStyle { #[serde(alias = "grid")] Scene, #[serde(rename = "side-by-side")] Grid, Live, Groups, Glass }
 );
 choice!(
     /// The sounds of ours that can take the place of an app's own.
@@ -477,7 +479,7 @@ impl Default for General {
             replace_taskbar: true,
             win_key: true,
             alt_tab: true,
-            alt_tab_style: SwitchStyle::Grid,
+            alt_tab_style: SwitchStyle::Scene,
             media_keys: true,
             clips_key: true,
             clock: Clock::H12,
@@ -828,6 +830,16 @@ mod tests {
         a.hush(false, 0);
         a.hush(true, 0);
         assert!(!a.quiet_is_over(i64::MAX));
+    }
+    #[test]
+    fn who_had_the_grid_gets_the_scene_and_can_choose_the_grid_again() {
+        let style = |s: &str| Config::parse(&format!("[general]\nalt_tab_style = \"{s}\"")).general.alt_tab_style;
+        assert_eq!([style("grid"), style("live"), style("side-by-side")], [SwitchStyle::Scene, SwitchStyle::Live, SwitchStyle::Grid]);
+        let mut c = Config::default();
+        for s in SwitchStyle::ALL {
+            c.general.alt_tab_style = *s;
+            assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        }
     }
     #[test]
     fn the_groups_of_alt_tab_are_kept() {
