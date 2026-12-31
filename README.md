@@ -125,7 +125,7 @@ cargo build --locked --profile fast
 **Only look at it first.** This runs beside the Windows taskbar, hides nothing and takes no keys:
 
 ```powershell
-.\target\fast\vitral-shell.exe --home C:\horizon-try --try
+.\target\fast\vitral-shell.exe --home D:\Apps\Horizon\home-try --try
 .\target\fast\vitral-shell.exe --quit
 ```
 
@@ -140,14 +140,14 @@ powershell -ExecutionPolicy Bypass -File flow\install.ps1 -Follow     # themes a
 
 Then start *Horizon on-off* from the Start menu. For windows that glide, build GlazeWM as in [`tiling/README.md`](tiling/README.md) first.
 
-- My settings are in [`setup/config.toml`](setup/config.toml) and go to `C:\horizon-dev`. Settings that are already there are not replaced.
-- Other folders: change `$data` in `tiling/toggle.ps1`, and the path of GlazeWM there and in `tiling/start.ps1`.
+- My settings are in [`setup/config.toml`](setup/config.toml) and go to `home/`, beside the program that runs. Git ignores that folder. Settings that are already there are not replaced.
+- The repository can be anywhere. Only the path of my build of GlazeWM is written into `tiling/toggle.ps1` and `tiling/start.ps1`.
 - Other displays: their sizes are in `wallpapers/desk.json` and at the top of `wallpapers/src/engine.js`.
 
 **If something goes wrong,** this brings the Windows taskbar back:
 
 ```powershell
-C:\horizon-dev\app\vitral-shell.exe --restore
+D:\Apps\Horizon\home\app\vitral-shell.exe --restore
 ```
 
 Microsoft Defender has flagged builds of Vitral before. Leave it on, and only allow a file that you built yourself.

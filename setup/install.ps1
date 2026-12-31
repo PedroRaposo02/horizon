@@ -1,6 +1,6 @@
 # Puts Horizon where tiling\toggle.ps1 looks for it: the program, the settings and a shortcut in the Start menu.
 # Settings that are already there stay. Nothing is started, and nothing of Windows is changed.
-param([string]$To = 'C:\horizon-dev', [string]$Menu = [Environment]::GetFolderPath('Programs'))
+param([string]$To = (Join-Path (Split-Path $PSScriptRoot) 'home'), [string]$Menu = [Environment]::GetFolderPath('Programs'))
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 $built = Join-Path $repo 'shell\target\fast\vitral-shell.exe'

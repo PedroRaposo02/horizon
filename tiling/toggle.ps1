@@ -1,7 +1,7 @@
 # Horizon on or off, whichever it is not: the bar and dock, the tiling, and the taskbar of Windows.
 # Wallpaper Engine is left alone. -On and -Off choose one. The shortcut in the Start menu runs this.
 param([switch]$On, [switch]$Off)
-$data = 'C:\horizon-dev'
+$data = Join-Path (Split-Path $PSScriptRoot) 'home'
 $exe = "$data\app\vitral-shell.exe"
 $cli = "$env:ProgramFiles\glzr.io\GlazeWM\cli\glazewm.exe"
 Add-Type 'using System;using System.Runtime.InteropServices;public class Bar{[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);public static bool Shown(){return IsWindowVisible(FindWindow("Shell_TrayWnd",null));}}'

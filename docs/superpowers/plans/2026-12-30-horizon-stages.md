@@ -18,9 +18,9 @@ Done ahead of their stage:
 
 ## Where we are (31 December 2026)
 
-Turn everything on or off: "Horizon on-off" in the Start menu or Flow Launcher (`tiling/toggle.ps1`). Wallpaper Engine is left alone. The program that runs is `C:\horizon-dev\app\vitral-shell.exe`, its settings are in `C:\horizon-dev`. After a build, turn it off, run `setup\install.ps1` and turn it on. A copy of his settings is `setup/config.toml`; the README has the whole setup and pictures (`docs/horizon`), to be renewed when a look changes.
+Turn everything on or off: "Horizon on-off" in the Start menu or Flow Launcher (`tiling/toggle.ps1`). Wallpaper Engine is left alone. The program that runs is `D:\Apps\Horizon\home\app\vitral-shell.exe`, its settings are in `D:\Apps\Horizon\home`. After a build, turn it off, run `setup\install.ps1` and turn it on. A copy of his settings is `setup/config.toml`; the README has the whole setup and pictures (`docs/horizon`), to be renewed when a look changes.
 
-The tiling is our own build of GlazeWM (`D:\Apps\glazewm-horizon`, pull request 1480 and our changes, nothing committed there; the changes are kept here as `tiling/glazewm-horizon.patch`). It runs from `target\release`, is built with `cargo build --release --locked --target-dir target-next`, and the one before is in `last-good`. Horizon's own one before is `C:\horizon-dev\app\vitral-shell.last-good.exe`. Two of its animation tests wait a fixed time and may fail while the PC is busy: run them again.
+The tiling is our own build of GlazeWM (`D:\Apps\glazewm-horizon`, pull request 1480 and our changes, nothing committed there; the changes are kept here as `tiling/glazewm-horizon.patch`). It runs from `target\release`, is built with `cargo build --release --locked --target-dir target-next`, and the one before is in `last-good`. Horizon's own one before is `D:\Apps\Horizon\home\app\vitral-shell.last-good.exe`. Two of its animation tests wait a fixed time and may fail while the PC is busy: run them again.
 
 Done, and Pedro has seen it: three looks, tiling, the four wallpapers over both displays, the picker with sharp covers, emptying the bin, frames around tiled windows, the toggle, Flow Launcher in the three looks, panels and the tray arrow that open in the way of the look, the menu of Windows left alone, the tray that opens at once, minimised windows that stay minimised, Flow Launcher with its own keys and folders written `D:/Apps`.
 
@@ -58,7 +58,7 @@ No code. This tells us whether the wallpapers are light enough and whether we li
 - [x] `wallpapers\install.ps1`. All six show in Wallpaper Engine.
 - [ ] With each playing: GPU use in Task Manager on the empty desktop, at 30 fps and Quality "Balanced". Write the numbers below.
 - [x] Wallpaper Engine's performance settings: pause for full-screen programs.
-- [ ] Vitral with `--home C:\horizon-dev --try`: Win + Shift + F takes no keys in this mode, so open the picker in Settings. Choosing a wallpaper in Wallpaper Engine itself does not change the colours in this mode either: `keep` is not running. Choose each of the six. The UI changes colour.
+- [ ] Vitral with `--home D:\Apps\Horizon\home --try`: Win + Shift + F takes no keys in this mode, so open the picker in Settings. Choosing a wallpaper in Wallpaper Engine itself does not change the colours in this mode either: `keep` is not running. Choose each of the six. The UI changes colour.
 - [ ] Both displays: a bar on each, the wallpaper on each, panels open on the display where he clicks. Note what is wrong.
 - [ ] GPU use with the glass kinds `live`, `wallpaper` and `liquid`.
 

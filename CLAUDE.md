@@ -29,12 +29,12 @@ cd shell
 $env:VITRAL_TEST = "1"; cargo test --locked --workspace --profile fast; Remove-Item Env:VITRAL_TEST
 cargo build --locked --profile fast
 # Try it with its own settings, beside the Windows taskbar. Nothing is hidden and no keys are taken:
-.\target\fast\vitral-shell.exe --home C:\horizon-dev --try
+.\target\fast\vitral-shell.exe --home D:\Apps\Horizon\home-try --try
 .\target\fast\vitral-shell.exe --quit       # end the running copy
 .\target\fast\vitral-shell.exe --restore    # bring the Windows taskbar back if anything goes wrong
 ```
 
-`--home` has to be the first argument. Without it the settings are in `%LOCALAPPDATA%\Vitral Shell`. `--help` lists the rest.
+`--home` has to be the first argument. His own settings and the program he runs are in `home/`, which git ignores: never commit it. Without `--home` the settings are in `%LOCALAPPDATA%\Vitral Shell`. `--help` lists the rest.
 
 ```powershell
 node wallpapers\build.mjs            # after changing wallpapers\src
