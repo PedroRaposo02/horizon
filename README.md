@@ -43,15 +43,15 @@ Each look has a scene of its own.
 
 | Orbit | Cockpit | Eclipse |
 |---|---|---|
-| ![Windows circle a black hole](docs/horizon/alttab-orbit.jpg) | ![Windows as targets on a head-up display](docs/horizon/alttab-cockpit.jpg) | ![Windows as walls of light around an eclipse](docs/horizon/alttab-eclipse.jpg) |
-| Windows circle a black hole. | Windows are targets on an instrument. | Every window throws its own light into the walls. |
+| ![Windows circle a black hole](docs/horizon/alttab-orbit.jpg) | ![Windows as targets on a head-up display](docs/horizon/alttab-cockpit.jpg) | ![Windows as walls of a room around a covered sun](docs/horizon/scene-walls.jpg) |
+| Windows circle a black hole. | Windows are targets on an instrument. | The windows are walls of a cube that turns. |
 
-Eclipse has three more, under *Settings > Tools > Alt+Tab*:
+Eclipse starts with *Fourth wall* and has three more, under *Settings > Tools > Alt+Tab*:
 
-| Totality | Corona wheel | Fourth wall |
+| Corona wheel | Totality | Rows of light |
 |---|---|---|
-| ![A moon beside a shining window over the sea](docs/horizon/scene-totality.jpg) | ![Windows on the edge of a huge black sun](docs/horizon/scene-wheel.jpg) | ![Windows as walls of a room around a covered sun](docs/horizon/scene-walls.jpg) |
-| The moon passes over the window, and the next one comes out behind it. | A black sun carries the windows round its edge. | The windows are walls of a cube that turns. |
+| ![Windows on the edge of a huge black sun](docs/horizon/scene-wheel.jpg) | ![A moon beside a shining window over the sea](docs/horizon/scene-totality.jpg) | ![Windows as walls of light around an eclipse](docs/horizon/alttab-eclipse.jpg) |
+| A black sun carries the windows round its edge. | The moon passes over the window, and the next one comes out behind it. | Every window throws its own light into the walls. |
 
 Type to filter, point and click, or close a window from there. Vitral's other kinds of Alt+Tab are still under *Settings > Tools*.
 

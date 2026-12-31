@@ -518,7 +518,7 @@ impl Default for General {
             win_key: true,
             alt_tab: true,
             alt_tab_style: SwitchStyle::Scene,
-            alt_tab_eclipse: EclipseScene::Aisle,
+            alt_tab_eclipse: EclipseScene::Walls,
             media_keys: true,
             clips_key: true,
             clock: Clock::H12,
@@ -898,7 +898,7 @@ mod tests {
     }
     #[test]
     fn the_scene_of_eclipse_is_kept_and_an_older_file_has_the_first() {
-        assert_eq!(Config::parse("[general]\nalt_tab = true").general.alt_tab_eclipse, EclipseScene::Aisle);
+        assert_eq!(Config::parse("[general]\nalt_tab = true").general.alt_tab_eclipse, EclipseScene::Walls);
         for s in EclipseScene::ALL {
             let mut c = Config::default();
             c.general.alt_tab_eclipse = *s;

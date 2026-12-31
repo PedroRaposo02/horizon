@@ -1391,7 +1391,7 @@ fn tools_rows(l: &mut List) {
             l.pick(
                 tr("The scene of Eclipse"),
                 sub,
-                picks!(cfg.general.alt_tab_eclipse, general.alt_tab_eclipse; tr("Rows of light") => EclipseScene::Aisle, tr("Totality") => EclipseScene::Totality, tr("Corona wheel") => EclipseScene::Wheel, tr("Fourth wall") => EclipseScene::Walls),
+                picks!(cfg.general.alt_tab_eclipse, general.alt_tab_eclipse; tr("Fourth wall") => EclipseScene::Walls, tr("Corona wheel") => EclipseScene::Wheel, tr("Totality") => EclipseScene::Totality, tr("Rows of light") => EclipseScene::Aisle),
             );
         }
     });
