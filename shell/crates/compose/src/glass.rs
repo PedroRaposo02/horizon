@@ -4,6 +4,7 @@
 //! compositor, and everything else is an expression of them, so no part can lag behind another.
 use crate::effect::{Effect, BLUR};
 use crate::gfx::Gfx;
+use crate::liquid::body::{Body, Cover};
 use smooth_motion::{Animated, Spring};
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
@@ -46,6 +47,8 @@ pub enum Backdrop {
 
 pub struct GlassStyle {
     pub backdrop: Backdrop,
+    /// Only for liquid glass.
+    pub body: Body,
     /// How far glass on other glass blurs that.
     frost: f32,
     shades: Rc<Shades>,
@@ -58,13 +61,13 @@ struct Shades {
 
 impl GlassStyle {
     pub fn new(backdrop: Backdrop, scale: f32, strength: f32) -> GlassStyle {
-        GlassStyle { backdrop, frost: 20.0 * scale, shades: Rc::new(Shades { strength, made: Default::default() }) }
+        GlassStyle { backdrop, body: Body::Now, frost: 20.0 * scale, shades: Rc::new(Shades { strength, made: Default::default() }) }
     }
 }
 
 /// The shadow of a card, `k` times as deep as that of the player on the desktop: how far it reaches, how far in from
 /// there it no longer changes, and its pixels. Two layers, as light makes them: a wide one that falls down, and a thin one where it rests.
-fn card_shadow(k: f32, corner: f32, strength: f32) -> (f32, f32, u32, Vec<u8>) {
+pub fn card_shadow(k: f32, corner: f32, strength: f32) -> (f32, f32, u32, Vec<u8>) {
     let layers = [(20.0 * k, 14.0 * k, 0.42 * strength), (3.5 * k, 2.0 * k, 0.20 * strength)];
     let reach = (layers[0].0 * 3.0 + layers[0].1).ceil();
     let inset = reach + corner.max(layers[0].0 * 2.5).ceil();
@@ -133,6 +136,9 @@ pub struct Glass {
     glow: Cell<Animated>,
     lit: Cell<(f32, f32)>,
     bare: Cell<bool>,
+    /// Its body and the colour of that, and whether it lies on other glass now.
+    cover: Cell<Cover>,
+    bedded: Cell<bool>,
     /// The colour of the light above it, in a look that has one.
     shine: Cell<Color>,
     fade_until: Cell<Option<Instant>>,
@@ -221,6 +227,8 @@ impl Glass {
             glow: Cell::new(Animated::new(0.0)),
             lit: Cell::new((0.0, 0.0)),
             bare: Cell::new(false),
+            cover: Default::default(),
+            bedded: Cell::new(false),
             shine: Cell::new(Color::WHITE),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
@@ -255,6 +263,17 @@ impl Glass {
     /// Without any line around it, as far as its glass is the clear one. Before `style`.
     pub fn bare(&self) {
         self.bare.set(true);
+    }
+    /// Whether it lies on other glass now.
+    pub fn bed(&self, on: bool) -> Result<()> {
+        if self.bedded.replace(on) == on { Ok(()) } else { self.plain() }
+    }
+    /// Show the flat colour and the frost only where they are needed.
+    fn plain(&self) -> Result<()> {
+        let flat = self.cover.get().body == Body::Now || self.bedded.get();
+        self.tint.SetIsVisible(flat)?;
+        // Opacity, because `style` says by its being visible whether there is any.
+        self.frost.borrow().as_ref().map_or(Ok(()), |f| f.SetOpacity(if flat { 1.0 } else { 0.0 }))
     }
     /// Whether it casts a shadow.
     pub fn shade(&self, on: bool) -> Result<()> {
@@ -309,6 +328,10 @@ impl Glass {
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(thin(p.tint.0)))?)?;
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(thin(p.tint.1)))?)?;
         self.tint.SetBrush(&tint)?;
+        // Glass with a body has its colour in the shader, below the light on it.
+        let body = if matches!(s.backdrop, Backdrop::Liquid(..)) { s.body } else { Body::Now };
+        self.cover.set(Cover { body, top: thin(p.tint.0), low: p.tint.1 });
+        self.plain()?;
 
         // Liquid glass brings its own edge.
         let edge = p.rim.alpha(p.rim.a * match s.backdrop {
@@ -435,7 +458,7 @@ impl Glass {
         Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r }
     }
     pub fn pane(&self) -> crate::liquid::Pane {
-        crate::liquid::Pane { values: self.resting(), anchor: self.anchor.get(), rainbow: false, turns: false, glow: self.glow.get(), lit: self.lit.get(), bare: self.bare.get(), under: 0 }
+        crate::liquid::Pane { values: self.resting(), anchor: self.anchor.get(), rainbow: false, turns: false, glow: self.glow.get(), lit: self.lit.get(), bare: self.bare.get(), under: 0, cover: self.cover.get() }
     }
     pub fn settled(&self, now: Instant) -> bool {
         self.values.borrow().iter().all(|v| v.settled(now))

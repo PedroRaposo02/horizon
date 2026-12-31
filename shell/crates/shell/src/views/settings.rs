@@ -745,10 +745,14 @@ fn look_rows(l: &mut List) {
             glass("glass-solid", tr("Solid"), tr("One colour, nothing shows through"), Glass::Solid),
         ],
     );
+    let flat = cfg.look.body == Body::Flat;
     if cfg.look.glass == Glass::Liquid {
+        l.pick(tr("Body of the glass"), tr("A drop is round all over, a slab has a flat face, cast glass a sunken one"), picks!(cfg.look.body, look.body; tr("Drop") => Body::Drop, tr("Slab") => Body::Slab, tr("Cast") => Body::Cast, tr("Flat") => Body::Flat));
+    }
+    if cfg.look.glass == Glass::Liquid && flat {
         l.pick(tr("Kind of liquid glass"), tr("The one of now is clearer and shines; the one of before is more tinted"), picks!(cfg.look.liquid, look.liquid; tr("The one of now") => LiquidStyle::Clear, tr("The one of before") => LiquidStyle::Early));
     }
-    if cfg.look.glass == Glass::Liquid && cfg.look.liquid == LiquidStyle::Clear {
+    if cfg.look.glass == Glass::Liquid && (!flat || cfg.look.liquid == LiquidStyle::Clear) {
         if let Some(q) = l.row(tr("Refraction"), tr("How strongly the glass bends what is behind it"), 230.0) {
             let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
             l.ui.slider(r, cfg.look.bend / smooth_core::skin::BEND_MOST, None, tr("Refraction"), Slide::Bend);

@@ -105,6 +105,10 @@ choice!(
     LiquidStyle { Clear, Early }
 );
 choice!(
+    /// The body of liquid glass, see body.hlsl. `Flat`: none, only an edge that bends; then `LiquidStyle` says which.
+    Body { Drop, Slab, Cast, Flat }
+);
+choice!(
     /// The music on the desktop. `Liquid`: the title is of glass and fills with the colours of the cover as the song goes
     /// on; so do the words. `Classic`: with a line for the song and one for the volume.
     Player { Liquid, Classic }
@@ -244,6 +248,7 @@ pub struct Look {
     pub theme: Theme,
     pub glass: Glass,
     pub liquid: LiquidStyle,
+    pub body: Body,
     pub skin: Skin,
     /// 0 (square) – 1 (as round as it was drawn).
     pub corners: f32,
@@ -509,6 +514,7 @@ impl Default for Look {
             theme: Theme::Dark,
             glass: Glass::Liquid,
             liquid: LiquidStyle::Clear,
+            body: Body::Drop,
             skin: Skin::Orbit,
             corners: 1.0,
             edge: Edge::None,
@@ -783,6 +789,17 @@ mod tests {
         assert!(!c.general.peek && c.feeds.clipboard && c.feeds.clipboard_pictures && !c.bar.locked && !c.alerts.code_copy && !c.widgets.music && !c.widgets.walls);
         assert_eq!((c.general.menu_on, c.feeds.clipboard_kept, c.ai.warn_at), (MenuOn::Everywhere, 150, 99));
         assert_eq!(c.peek, Peek { size: PeekSize::Large, ..Peek::default() }, "what cannot be read is as always");
+    }
+
+    #[test]
+    fn an_older_file_gets_the_drop_and_keeps_the_rest_of_its_glass() {
+        let c = Config::parse("[look]\nglass = \"liquid\"\nliquid = \"early\"\nbend = 0.5");
+        assert_eq!((c.look.body, c.look.liquid, c.look.bend), (Body::Drop, LiquidStyle::Early, 0.5));
+        for b in Body::ALL {
+            let mut c = Config::default();
+            c.look.body = *b;
+            assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()).look.body, *b);
+        }
     }
 
     #[test]
