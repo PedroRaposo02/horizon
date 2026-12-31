@@ -106,6 +106,8 @@ keybindings:
     bindings: ['alt+t']
   - commands: ['toggle-fullscreen']
     bindings: ['alt+f']
+  - commands: ['toggle-fullscreen --maximized=true']
+    bindings: ['alt+m']
   - commands: ['close']
     bindings: ['alt+shift+q']
   # Everything off until it is pressed again, for games.
