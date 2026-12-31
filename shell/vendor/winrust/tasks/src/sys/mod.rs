@@ -58,9 +58,8 @@ pub fn services() -> Vec<Svc> {
                 scm, SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_STATE_ALL, buf, len, need, cnt, resume, std::ptr::null(),
             )
         };
-        enumerate(null_mut(), 0, &mut need, &mut cnt, &mut resume); // узнаём нужный размер
-        let mut buf = vec![0u64; need as usize / 8 + 1024]; // u64 — для выравнивания структур
-        resume = 0;
+        // Each question costs Windows some 100 ms, also the one for the size: 256 KB, the most it takes, are enough at once.
+        let mut buf = vec![0u64; 1 << 15]; // u64 — для выравнивания структур
         if enumerate(buf.as_mut_ptr() as *mut u8, (buf.len() * 8) as u32, &mut need, &mut cnt, &mut resume) != 0 {
             let arr = buf.as_ptr() as *const ENUM_SERVICE_STATUS_PROCESSW;
             for i in 0..cnt as usize {

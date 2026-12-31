@@ -11,6 +11,8 @@ type Luid = (u32, i32);
 pub struct Slow {
     /// Видеоадаптеры (LUID, производитель), чью температуру читать; пусто — не читать.
     pub(super) temps_of: Vec<(Luid, u32)>,
+    /// The page of the services is open: they are read every 5 seconds. Elsewhere only their names are shown, at a few processes.
+    pub(super) services_shown: bool,
     ticks: u32,
     secs: f64,
     prev: f64,
@@ -62,7 +64,7 @@ impl Slow {
             hw::volumes_total,
         );
         SlowSample {
-            svcs: self.every(5.0).then(sys::services),
+            svcs: self.every(if self.services_shown { 5.0 } else { 30.0 }).then(sys::services),
             titles: self.every(2.0).then(sys::window_titles),
             storage,
             hung: sys::hung_windows(),
