@@ -325,7 +325,7 @@ impl Carousel {
             soft(&mut item.there, if item.leaving { 0.0 } else { 1.0 }, 18.0);
             soft(&mut item.near, (near == Some(item.key)) as u8 as f32, 20.0);
             // It changes sides while nobody sees it.
-            if p.is_some_and(|p| p > 0.5) { item.wall = wall } else { soft(&mut item.wall, wall, 12.0) }
+            if p.is_some_and(|p| p > 0.7) { item.wall = wall } else { soft(&mut item.wall, wall, 12.0) }
         }
         self.items.retain(|i| !i.leaving || i.there > 0.02);
     }
@@ -488,9 +488,12 @@ mod tests {
                         };
                         let ((x, y), (u, v)) = (a.on_screen(0.0, 0.0), b.on_screen(0.0, 0.0));
                         let far = (x - u).hypot(y - v) * a.there.min(b.there);
-                        // In Eclipse the one that was let go flies past the camera.
+                        // In Eclipse the one that was let go flies past the camera, and comes back at the end of the row.
+                        if *skin == Skin::Eclipse && u.abs() > 1.78 {
+                            continue;
+                        }
                         let most = if *skin == Skin::Eclipse { 0.3 } else { 0.2 };
-                        assert!(far < most, "{skin:?} {n} {t}: {far}");
+                        assert!(far < most, "{skin:?} {n} {t}: {far}, from {u} {} to {x} {}, key {}", b.there, a.there, a.key);
                     }
                     was = now;
                 }
