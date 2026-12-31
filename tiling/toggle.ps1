@@ -23,6 +23,9 @@ if ($Off) {
         Start-Process $exe -ArgumentList '--home', $data, '--quit' -Wait
         if (-not (Wait-Until { -not (Get-Horizon) } 12)) { Say 'Horizon did not end. Try again in a moment.'; exit 1 }
     }
+    # Flow Launcher goes back to its own theme; Horizon names its look there again when it starts.
+    $look = "$env:APPDATA\FlowLauncher\Themes\horizon.look"
+    if (Test-Path $look) { try { [IO.File]::WriteAllText($look, 'off') } catch { } }
     if (-not (Wait-Until { [Bar]::Shown() } 4)) { Start-Process $exe -ArgumentList '--home', $data, '--restore' -Wait }
     if (-not (Wait-Until { [Bar]::Shown() } 4)) { Say 'The taskbar of Windows is still hidden. Restart Windows Explorer in the Task Manager.'; exit 1 }
     exit 0

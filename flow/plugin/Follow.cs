@@ -6,10 +6,14 @@ using Flow.Launcher.Plugin.SharedModels;
 
 namespace Horizon.Flow;
 
-/// Horizon dyes its themes in Flow's folder and then names the look of now in `horizon.look`. Windows tells us when it does.
+/// Horizon dyes its themes in Flow's folder and then names the look of now in `horizon.look`; `tiling/toggle.ps1` writes `off`
+/// there. Windows tells us when they do.
 public class Follow : IPlugin, IDisposable
 {
     const string Mark = "horizon.look";
+    /// Horizon is off, so Flow wears `Own`, the theme from before. Without this file another theme is the user's choice and stays.
+    const string Away = "horizon.away";
+    const string Own = "horizon.own";
     IPublicAPI api = null!;
     string themes = "";
     FileSystemWatcher? watch;
@@ -35,11 +39,26 @@ public class Follow : IPlugin, IDisposable
         {
             var name = File.ReadLines(Path.Combine(themes, Mark)).FirstOrDefault()?.Trim() ?? "";
             var now = api.GetCurrentTheme()?.FileNameWithoutExtension ?? "";
-            // Whoever chose another theme keeps it. A theme that is not there would bring up a message.
-            if (!now.StartsWith("Horizon ") || !name.StartsWith("Horizon ") || !File.Exists(Path.Combine(themes, name + ".xaml"))) return;
+            string away = Path.Combine(themes, Away), own = Path.Combine(themes, Own);
+            if (name == "off")
+            {
+                if (!now.StartsWith("Horizon ")) return;
+                var back = File.Exists(own) ? File.ReadAllText(own).Trim() : "";
+                var to = api.GetAvailableThemes().FirstOrDefault(t => t.FileNameWithoutExtension == back)
+                    ?? api.GetAvailableThemes().FirstOrDefault(t => t.FileNameWithoutExtension == "Win11Light");
+                if (to is not null && api.SetCurrentTheme(to)) File.WriteAllText(away, "");
+                return;
+            }
+            // A theme that is not there would bring up a message.
+            if (!name.StartsWith("Horizon ") || !File.Exists(Path.Combine(themes, name + ".xaml"))) return;
+            var ours = now.StartsWith("Horizon ");
+            if (!ours && !File.Exists(away)) return;
+            if (!ours) File.WriteAllText(own, now);
             if (dyed || now != name) api.SetCurrentTheme(new ThemeData(name, name));
+            File.Delete(away);
         }
         catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     public List<Result> Query(Query query) => [];

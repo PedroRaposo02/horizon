@@ -11,4 +11,6 @@ Then choose one in Flow: Settings, Appearance, Theme. Sizes and fonts stay those
 
 **Following.** When the look or the colour changes, Horizon writes its colour into the three files (`HzAccent`, `HzHot`) and the name of the look into `horizon.look` beside them. Flow reads a theme only when it is set, so the plugin (`plugin/`) sets it again. It waits for Windows to say that the file changed, and only acts while a Horizon theme is chosen. Flow has to be restarted once after installing it.
 
-To remove: choose another theme, delete the three files and `horizon.look` in `%APPDATA%\FlowLauncher\Themes`, and uninstall the plugin in Flow.
+**On and off.** `tiling/toggle.ps1` writes `off` into `horizon.look` when it turns Horizon off, and Flow gets its own theme back (`horizon.own`). When Horizon starts again, so does its theme.
+
+To remove: choose another theme, delete the three files and `horizon.*` in `%APPDATA%\FlowLauncher\Themes`, and uninstall the plugin in Flow.

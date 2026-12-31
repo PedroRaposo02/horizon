@@ -23,4 +23,7 @@ New-Item -ItemType Directory -Force $to | Out-Null
 foreach ($file in 'Horizon.Flow.dll', 'Horizon.Flow.deps.json', 'plugin.json', 'icon.png') {
     try { Copy-Item (Join-Path $out $file) $to -Force } catch { throw 'The plugin is in use. Exit Flow Launcher and run this again.' }
 }
+# The first time Horizon is on, Flow puts its look on.
+$own = Join-Path $themes 'horizon.own'
+if (-not (Test-Path $own)) { [IO.File]::WriteAllText((Join-Path $themes 'horizon.away'), '') }
 "Plugin -> $to. Restart Flow Launcher once, when it suits you."
