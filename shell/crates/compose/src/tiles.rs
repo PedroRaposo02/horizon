@@ -240,7 +240,8 @@ mod tests {
             let most = |lit| {
                 let s = sheet(look, lit, rgb(0x6aa0ff), 1.0);
                 let n = s.side as usize;
-                (0..n / 2).map(|y| s.px[(y * n + n / 2) * 4 + 3] as u32).sum::<u32>()
+                // Its light, without the shade below it.
+                (0..n / 2).map(|y| s.px[(y * n + n / 2) * 4..][..3].iter().map(|v| *v as u32).sum::<u32>()).sum::<u32>()
             };
             assert!(most(true) > 2 * most(false), "{look}");
         }
