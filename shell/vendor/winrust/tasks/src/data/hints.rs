@@ -128,7 +128,7 @@ impl Data {
             out.push(tf!("Драйверы в норме: DPC {:.1}%, прерывания {:.1}% времени ЦП.", "Drivers are fine: DPC {:.1}%, interrupts {:.1}% of CPU time.", ar: "برامج التشغيل سليمة: DPC {:.1}%، والمقاطعات {:.1}% من وقت CPU.", ja: "ドライバーは正常: DPC {:.1}%、割り込み {:.1}% (CPU 時間に対して)。", pt: "Drivers em ordem: DPC {:.1}%, interrupções {:.1}% do tempo da CPU.", zh: "驱动程序正常：DPC 占 {:.1}%，中断占 CPU 时间的 {:.1}%。", es: "Los controladores están bien: DPC {:.1}%, interrupciones {:.1}% del tiempo de CPU.", de: "Treiber sind in Ordnung: DPC {:.1} %, Interrupts {:.1} % der CPU-Zeit.", fr: "Les pilotes fonctionnent normalement : DPC { :.1} %, interruptions { :.1} % du temps processeur.", tr: "Sürücüler iyi durumda: DPC %{:.1}, kesmeler CPU süresinin %{:.1} kadarı.", tw: "驅動程式正常：DPC 佔 {:.1}%，中斷佔 CPU 時間的 {:.1}%。", uk: "Драйвери в нормі: DPC {:.1}%, переривання {:.1}% часу ЦП.", pl: "Sterowniki w porządku: DPC {:.1}%, przerwania {:.1}% czasu procesora.", self.dpc_pct, self.intr_pct));
         }
         if self.is_admin {
-            out.extend(boot_hint(crate::startup::boot_log()));
+            out.extend(crate::startup::boot_log_ready().and_then(boot_hint));
         }
         out
     }
