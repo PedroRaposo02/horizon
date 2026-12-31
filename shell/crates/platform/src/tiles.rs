@@ -82,6 +82,8 @@ const FIRST: Duration = Duration::from_millis(500);
 /// One that has just started does not answer yet.
 const AGAIN: Duration = Duration::from_secs(2);
 const TRIES: u8 = 5;
+/// Both are started together, and it may be the later one.
+const AWAITED: Duration = Duration::from_secs(40);
 
 /// Is it running? The same question it asks itself before it starts.
 pub fn runs() -> bool {
@@ -231,6 +233,7 @@ struct Watch {
     dress: Option<Instant>,
     call: Option<Instant>,
     tries: u8,
+    awaited: Option<Instant>,
     /// It reads settings that are not ours.
     foreign: bool,
 }
@@ -255,6 +258,7 @@ impl Watch {
             dress: None,
             call: None,
             tries: 0,
+            awaited: None,
             foreign: false,
         }
     }
@@ -297,6 +301,7 @@ impl Watch {
             self.general = [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)].map(|(a, b)| Hook::new(a, b, 0)).into();
             self.front = crate::wins::foreground();
             self.tries = 0;
+            self.awaited = Some(Instant::now() + AWAITED);
             self.call = Some(Instant::now());
         }
         if was.dress != self.wish.dress {
@@ -328,6 +333,7 @@ impl Watch {
                 self.gone();
                 // It may only have been a moment.
                 self.tries = 0;
+                self.awaited = Some(Instant::now() + AWAITED);
                 self.call = Some(Instant::now() + AGAIN);
             }
             Some(Said::Tiled(v)) => {
@@ -410,9 +416,14 @@ impl Watch {
             self.wear();
         }
     }
+    /// After this only when another window comes to the front.
+    fn wait(&mut self) {
+        let again = Instant::now() + AGAIN;
+        self.call = self.awaited.filter(|t| again < *t).map(|_| again);
+    }
     fn connect(&mut self) {
         if !runs() {
-            return;
+            return self.wait();
         }
         self.lines += 1;
         match Line::open(glaze::PORT, self.lines, self.news.0.clone()) {
@@ -430,6 +441,7 @@ impl Watch {
                     self.call = Some(Instant::now() + AGAIN);
                 } else {
                     eprintln!("tiles: GlazeWM does not answer: {e}");
+                    self.wait();
                 }
             }
         }
@@ -491,6 +503,16 @@ mod tests {
         assert!(w.look.unwrap() > due, "it goes on moving");
         w.gone();
         assert!(w.shown.is_empty() && w.look.is_none());
+    }
+    #[test]
+    fn waits_for_one_that_starts_later_but_not_for_ever() {
+        let mut w = watch();
+        w.awaited = Some(Instant::now() + AWAITED);
+        w.wait();
+        assert!(w.call.is_some());
+        w.awaited = Some(Instant::now());
+        w.wait();
+        assert!(w.call.is_none(), "nothing goes on asking");
     }
     #[test]
     fn a_big_one_hides_the_frames_behind_it() {
