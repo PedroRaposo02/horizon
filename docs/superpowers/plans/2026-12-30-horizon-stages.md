@@ -28,7 +28,7 @@ To do, in this order:
 
 - [ ] Picker: sharp covers per display (`cover-main.jpg`, `cover-left.jpg`, painted by `wallpapers/build.mjs`) instead of the blurry preview, so that the wait for the live wallpaper is not seen.
 - [ ] GlazeWM (`D:\Apps\glazewm-horizon`, our build of its pull request 1480): glide also when the size changes (left/right to top/bottom) and between the two displays. Not begun.
-- [ ] Lighter glass over moving wallpapers: branch `wip/lighter-glass`, not built or tested. Intel graphics go from 22% to about 50%, almost all in dwm.
+- [x] Lighter glass over moving wallpapers: tried and left out (branch `wip/lighter-glass`, b96714c). Processor 11.1% to 9.2% of one core, no difference on the graphics cards. Each present on the Intel display costs 2 to 4 ms of processor; a process of its own for that display might help, not tried.
 - [ ] Measure the four wallpapers again while nothing is being built.
 - [ ] More of each look: Start, volume and notifications, how panels open and close.
 - [ ] Orbit's and Cockpit's light mode; warm accents turn brown there.
