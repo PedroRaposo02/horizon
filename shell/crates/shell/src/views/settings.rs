@@ -707,6 +707,9 @@ fn look_rows(l: &mut List) {
             l.toggle(tr("Change the wallpaper from the desktop"), tr("A thin line above the apps that opens when you point at it"), cfg.widgets.walls, |c| c.widgets.walls ^= true);
             open(l);
         }
+        if st.displays.len() > 1 {
+            l.toggle(tr("One wallpaper across all displays"), tr("Of Wallpaper Engine, and only those that are wide enough. It counts from the next one you choose."), cfg.look.across, |c| c.look.across ^= true);
+        }
     } else if cfg.general.fan {
         l.section(tr("Wallpapers"));
         open(l);
