@@ -394,7 +394,7 @@ impl Lens {
                 let (x, y) = (2.0 * self.scale / self.w as f32, 2.0 * self.scale / self.h as f32);
                 // A panel has more to read on it than an island, so what is behind it is softer.
                 let large = ((r.w.min(r.h) / self.scale - 60.0) / 120.0).clamp(0.0, 1.0);
-                let (one, two) = if early { (0.8, 1.7) } else { (0.35 + 0.4 * large, 0.5 + 0.8 * large) };
+                let (one, two) = if early { (0.8, 1.7) } else { (0.35 + 0.55 * large, 0.5 + 1.15 * large) };
                 for (from, to, dir) in [(behind, &a.0, [x * one, 0.0]), (&a.1, &b.0, [0.0, y * one]), (&b.1, &a.0, [x * two, 0.0]), (&a.1, &b.0, [0.0, y * two])] {
                     self.pass(to, [from, from], &self.blur, Params { blur_dir: dir, ..base }, near, 2.0);
                 }

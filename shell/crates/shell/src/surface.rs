@@ -920,7 +920,7 @@ fn ground(cx: &Cx, w: &What) -> Palette {
     let mut c = cx.st.pal;
     if !matches!(w, What::Island(_)) {
         for t in [&mut c.tint.0, &mut c.tint.1] {
-            t.a = (t.a + 0.15).min(1.0);
+            t.a = (t.a + 0.21).min(1.0);
         }
     }
     c
