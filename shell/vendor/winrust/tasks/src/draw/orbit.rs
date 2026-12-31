@@ -9,9 +9,8 @@ const LEAN: f32 = -0.12;
 const HOLE: f32 = 17.0;
 const DISC: f32 = 60.0;
 
-fn centre(r: R, s: f32) -> P {
-    let w = r.w() as f32;
-    (r.l as f32 + (w * 0.70).max(w - 330.0 * s), (r.t + r.b) as f32 / 2.0)
+fn centre(r: R) -> P {
+    (r.l as f32 + r.w() as f32 * 0.69, (r.t + r.b) as f32 / 2.0)
 }
 
 fn on(c: P, r: f32, turn: f32) -> P {
@@ -48,7 +47,7 @@ pub fn sky(c: &mut [f32; 3], x: i32, y: i32, s: f32, at: &Places, th: &Theme) {
     }
     planet(c, px, py, h, at.nav.w() as f32 / s, th);
     if at.strip.h() > 0 && at.strip.contains(x, y) {
-        let m = centre(at.strip, s);
+        let m = centre(at.strip);
         hole(c, (x as f32 - m.0) / s, (y as f32 - m.1) / s, th);
     }
 }
@@ -109,7 +108,7 @@ fn hole(c: &mut [f32; 3], x: f32, y: f32, th: &Theme) {
 
 pub fn strip(g: &G, r: R, m: &Readings) {
     let (th, s) = (g.th, g.s as f32);
-    let c = centre(r, s);
+    let c = centre(r);
     let half = std::f32::consts::PI;
     let ring = |i: usize| (DISC + 26.0 + i as f32 * 24.0) * s;
     // the figures at the left; each has a dot in the colour of its orbit
@@ -118,8 +117,7 @@ pub fn strip(g: &G, r: R, m: &Readings) {
     g.light(|l| {
         // far out: the programs, each on a way of its own
         for b in &m.bodies {
-            let far = (330.0 - 118.0 * b.load.sqrt()) * s;
-            l.lines(&way(c, far, 0.0, half * 2.0), th.text, 0.055, 1.0);
+            l.lines(&way(c, far(r, c, b, s), 0.0, half * 2.0), th.text, 0.055, 1.0);
         }
         for (i, v) in m.of.iter().enumerate() {
             let (rad, to) = (ring(i), v.load * half * 2.0);
@@ -138,7 +136,7 @@ pub fn strip(g: &G, r: R, m: &Readings) {
             l.disc((x, y), 3.8 * s, v.colour.lerp(Rgb(255, 255, 255), 0.45), 1.0);
         }
         for b in m.bodies.iter().rev() {
-            let p = body(c, b, s);
+            let p = body(r, c, b, s);
             let (size, warm) = ((1.6 + 3.4 * b.size) * s, th.accent.lerp(Rgb(255, 250, 240), if th.dark { 0.3 + 0.4 * b.load } else { 0.0 }));
             l.glow(p, size * (2.2 + 3.0 * b.load), th.accent, 0.25 + 0.6 * b.load);
             l.disc(p, size, warm, 0.55 + 0.45 * b.load);
@@ -158,19 +156,22 @@ pub fn strip(g: &G, r: R, m: &Readings) {
     }
     // the busiest one has its name with it
     if let Some(b) = m.bodies.first().filter(|b| b.load >= 0.05) {
-        let (x, y) = body(c, b, s);
-        let (w, y) = (g.text_w(&b.name, Font::Small), y as i32);
-        let x = if x as i32 + g.px(12.0) + w < r.r { x as i32 + g.px(12.0) } else { x as i32 - g.px(12.0) - w };
-        if x > r.l {
-            g.text(R::new(x, y - g.px(10.0), x + w + 2, y + g.px(10.0)), &b.name, Font::Small, th.dim);
-        }
+        let (x, y) = body(r, c, b, s);
+        let w = g.text_w(&b.name, Font::Small) + 2;
+        let (x, y) = ((x as i32 - w / 2).min(r.r - w).max(r.l), y as i32 - g.px(30.0));
+        g.text(R::new(x, y, x + w, y + g.px(18.0)), &b.name, Font::Small, th.text);
     }
 }
 
+/// How far out it is: nearer the busier, and never past the end of the strip.
+fn far(r: R, c: P, b: &super::strip::Body, s: f32) -> f32 {
+    ((330.0 - 118.0 * b.load.sqrt()) * s).min(r.r as f32 - c.0 - 14.0 * s)
+}
+
 /// At one of the two ends of its orbit, where the strip is high enough for it.
-fn body(c: P, b: &super::strip::Body, s: f32) -> P {
+fn body(r: R, c: P, b: &super::strip::Body, s: f32) -> P {
     let turn = (b.at - 0.5) * 1.1;
-    on(c, (330.0 - 118.0 * b.load.sqrt()) * s, if b.at * 16.0 % 2.0 < 0.8 { turn + std::f32::consts::PI } else { turn })
+    on(c, far(r, c, b, s), if b.at * 16.0 % 2.0 < 0.8 { turn + std::f32::consts::PI } else { turn })
 }
 
 /// Time falls towards now, at the lower right corner: each arc is a quarter of the graph.

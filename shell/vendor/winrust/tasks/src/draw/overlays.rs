@@ -52,6 +52,7 @@ impl App {
         // затемняем рабочую область: окно читается как модальное
         g.veil(lay.client, if th.dark { 120 } else { 60 });
         g.round(p, g.px(20.0), th.bg);
+        g.card(p, g.px(20.0), th.card);
         g.text(R::new(p.l + g.px(24.0), p.t + g.px(18.0), p.r - g.px(24.0), p.t + g.px(48.0)), t!("Запустить новую задачу", "Run new task", ar: "تشغيل مهمة جديدة", ja: "新しいタスクの実行", pt: "Executar nova tarefa", zh: "运行新任务", es: "Ejecutar nueva tarea", de: "Neuen Task ausführen", fr: "Exécuter une nouvelle tâche", tr: "Yeni görev çalıştır", tw: "執行新工作", uk: "Запустити нове завдання", pl: "Uruchom nowe zadanie"), Font::Big, th.text);
         g.text_right(lay.run_label, t!("Открыть:", "Open:", ar: "فتح:", ja: "開く:", pt: "Abrir:", zh: "打开:", es: "Abrir:", tw: "開啟：", uk: "Відкрити:", fr: "Ouvrir :", de: "Öffnen:", tr: "Aç:", pl: "Otwórz:"), Font::Ui, th.text);
         // рамка поля ввода: сам контрол лежит поверх неё (place_run_input)

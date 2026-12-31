@@ -112,7 +112,7 @@ pub fn fittings(g: &G, at: &Places) {
         }
     });
     if at.strip.h() > 0 {
-        for (_, c, r) in cells(at.strip, s).into_iter().filter(|c| c.2 > 36.0 * s) {
+        for (_, c, r) in cells(at.strip, s).into_iter().filter(|c| c.2 > 36.0 * s && c.1.0 + c.2 + 50.0 * s < c.0.r as f32) {
             for (i, t) in ["0", "", "50", "", "100"].into_iter().enumerate() {
                 let p = round(c, r - 20.0 * s, FROM + SWEEP * i as f32 / 4.0);
                 let (x, y) = (p.0 as i32, p.1 as i32);

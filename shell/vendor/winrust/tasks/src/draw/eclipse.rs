@@ -19,7 +19,7 @@ pub fn dark(c: &mut [f32; 3], x: i32, y: i32, s: f32, at: &Places, th: &Theme) {
     let shine = |c: &mut [f32; 3], light: Rgb, much: f32| if th.dark { add(c, light, much) } else { mix(c, light, much) };
     // light from far down the lattice in the bar at the left
     let q = at.hollow;
-    if q.h() > 0 {
+    if q.h() as f32 > 110.0 * s && at.nav.w() as f32 > 120.0 * s {
         let (dx, dy) = ((x as f32 - at.nav.w() as f32 / 2.0) / s, (y - (q.t + q.b) / 2) as f32 / s);
         shine(c, th.accent, 0.15 * (-(dx * dx / 5200.0 + dy * dy / 6400.0)).exp());
         shine(c, warm(th), 0.6 * (-(dx * dx + dy * dy) / 22.0).exp());
