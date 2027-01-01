@@ -1,6 +1,6 @@
 # Flow Launcher in the looks of Horizon
 
-Three themes: **Horizon Orbit**, **Horizon Cockpit** and **Horizon Eclipse**, in `themes/`. Made for Flow Launcher 2.1.4, dark only.
+Four themes: **Horizon Orbit**, **Horizon Cockpit**, **Horizon Eclipse** and **Horizon Seasons**, in `themes/`. Made for Flow Launcher 2.1.4, dark only.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File flow\install.ps1           # the themes

@@ -1,4 +1,4 @@
-# Copies the three Horizon themes to Flow Launcher. Nothing else in its folder is touched, and Flow is not restarted.
+# Copies the Horizon themes to Flow Launcher. Nothing else in its folder is touched, and Flow is not restarted.
 # -Follow: also builds and copies the small plugin that changes Flow's theme when Horizon changes its look (needs the .NET 9 SDK, unless it came built).
 param([switch]$Follow)
 $ErrorActionPreference = 'Stop'
@@ -6,7 +6,7 @@ $data = Join-Path $env:APPDATA 'FlowLauncher'
 if (-not (Test-Path $data)) { throw 'Flow Launcher is not installed.' }
 $themes = Join-Path $data 'Themes'
 New-Item -ItemType Directory -Force $themes | Out-Null
-foreach ($name in 'Horizon Orbit', 'Horizon Cockpit', 'Horizon Eclipse') {
+foreach ($name in 'Horizon Orbit', 'Horizon Cockpit', 'Horizon Eclipse', 'Horizon Seasons') {
     Copy-Item (Join-Path $PSScriptRoot "themes\$name.xaml") $themes -Force
     "$name -> $themes"
 }
