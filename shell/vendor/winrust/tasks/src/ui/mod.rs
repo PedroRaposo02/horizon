@@ -9,7 +9,7 @@ pub mod light;
 pub mod plate;
 mod run;
 mod skin;
-pub use skin::Skin;
+pub use skin::{Skin, second};
 mod surface;
 pub use canvas::G;
 

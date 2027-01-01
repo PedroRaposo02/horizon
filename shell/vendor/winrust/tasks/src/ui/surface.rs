@@ -9,6 +9,7 @@ impl G<'_> {
             Skin::Orbit => Shape::Round(radius),
             Skin::Cockpit => Shape::Cut(radius * 0.55),
             Skin::Eclipse => Shape::Round(radius * 0.3),
+            Skin::Seasons(_) => Shape::Round(radius * 1.15),
         }
     }
 
@@ -41,6 +42,12 @@ impl G<'_> {
                 p.beam((l + (rr - l) * 0.12, t + w / 2.0), (mid, t + w / 2.0), th.accent.lerp(th.text, 0.4), (0.0, 0.85), w);
                 p.beam((mid, t + w / 2.0), (rr - k, t + w / 2.0), th.accent.lerp(th.text, 0.4), (0.85, 0.0), w);
             }
+            // a sheet of paper, and a line of the pen along its upper edge
+            Skin::Seasons(_) => {
+                p.plate(r, shape(), c, 0.94);
+                p.frame(r, shape(), th.text, 0.09, w);
+                p.beam((l + k * 1.4, t + w * 2.5), (l + k * 1.4 + (rr - l) * 0.4, t + w * 2.5), th.text, (0.26, 0.0), w);
+            }
         });
     }
 
@@ -63,6 +70,13 @@ impl G<'_> {
                 p.fade(&[(l, r.t as f32), (rr, r.t as f32), (rr, b), (l, b)], th.accent, (r.t as f32, 0.0), (b, 0.2));
                 p.beam((l, b), (mid, b), warm, (0.15, 1.0), w);
                 p.beam((mid, b), (rr, b), warm, (1.0, 0.0), w);
+            }),
+            // washed with the accent, and underlined by hand
+            Skin::Seasons(_) => self.light(|p| {
+                p.plate(r, Shape::Round(radius as f32 * 1.15), th.accent, if th.dark { 0.2 } else { 0.15 });
+                let (l, b) = (r.l as f32 + self.f(11.0), r.b as f32 - self.f(3.6));
+                let long = r.w() as f32 - self.f(22.0);
+                p.fill(&[(l, b), (l + long * 0.3, b - w * 0.9), (l + long, b - w * 0.3), (l + long * 0.4, b + w * 0.6)], th.accent, 0.95);
             }),
         }
     }

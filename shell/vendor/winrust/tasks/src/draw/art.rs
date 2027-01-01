@@ -1,6 +1,6 @@
 //! What is behind everything in the window. Its pieces are made once for a look; where something has to be painted they are
 //! put together there, which costs little more than copying them.
-use super::{cockpit, eclipse, orbit, sprite::Sprite};
+use super::{cockpit, eclipse, orbit, seasons, sprite::Sprite};
 use crate::ui::{plate::Plate, *};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use winapi::um::wingdi::*;
@@ -91,6 +91,7 @@ impl Art {
             Skin::Orbit => orbit::sky(g, p, &at, &mut self.pieces),
             Skin::Cockpit => cockpit::metal(g, p, &at, &mut self.pieces),
             Skin::Eclipse => eclipse::dark(g, p, &at, &mut self.pieces),
+            Skin::Seasons(mood) => seasons::land(g, p, &at, mood, &mut self.pieces),
         }
         if !strip.empty() && p.covers(strip) {
             let old = self.kept.take().map(|k| k.2).filter(|k| k.fits(strip.w(), strip.h()));

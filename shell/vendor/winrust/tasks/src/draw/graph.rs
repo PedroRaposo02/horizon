@@ -46,6 +46,7 @@ impl GraphBuffers {
                 Skin::Orbit => super::orbit::line(g, r, &p, c, big),
                 Skin::Cockpit => super::cockpit::line(g, r, &p, c, big),
                 Skin::Eclipse => super::eclipse::line(g, r, &p, c, big),
+                Skin::Seasons(mood) => super::seasons::line(g, r, &p, c, big, mood),
             }
         }
     }
@@ -66,6 +67,7 @@ impl GraphBuffers {
             Skin::Orbit => super::orbit::thumb(g, r, load, c, draw),
             Skin::Cockpit => super::cockpit::thumb(g, r, load, c, draw),
             Skin::Eclipse => super::eclipse::thumb(g, r, load, c, draw),
+            Skin::Seasons(mood) => super::seasons::thumb(g, r, load, c, mood, draw),
         }
     }
 
@@ -93,6 +95,7 @@ impl GraphBuffers {
                     }
                     Skin::Cockpit => super::cockpit::field(g, r, ymax == 100.0),
                     Skin::Eclipse => super::eclipse::field(g, r),
+                    Skin::Seasons(mood) => super::seasons::field(g, r, mood),
                 });
             });
         } else {

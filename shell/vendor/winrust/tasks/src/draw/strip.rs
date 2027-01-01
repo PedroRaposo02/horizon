@@ -1,5 +1,5 @@
 //! The instruments above the list of processes: the whole PC at a glance. Which kind, the look says.
-use super::{agg_text, art::{Places, seed}, cockpit, eclipse, graph::round_max, orbit};
+use super::{agg_text, art::{Places, seed}, cockpit, eclipse, graph::round_max, orbit, seasons};
 use crate::{app::*, data::*, model::*, ui::*};
 use std::{collections::VecDeque, time::Instant};
 use winapi::{shared::windef, um::winuser::*};
@@ -171,6 +171,7 @@ impl App {
             Skin::Orbit => orbit::strip(g, lay.strip, &m),
             Skin::Cockpit => cockpit::strip(g, lay.strip, &m),
             Skin::Eclipse => eclipse::strip(g, lay.strip, &m, slide),
+            Skin::Seasons(mood) => seasons::strip(g, lay.strip, &m, mood),
         });
     }
 }

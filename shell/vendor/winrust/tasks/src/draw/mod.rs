@@ -6,6 +6,7 @@ mod cockpit;
 mod eclipse;
 mod graph;
 mod orbit;
+mod seasons;
 mod sprite;
 pub mod strip;
 mod overlays;

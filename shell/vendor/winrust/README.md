@@ -12,9 +12,9 @@ Changed for Vitral:
 - It looks like Vitral's settings: Vitral's palette and typeface (`ui/mod.rs`; Vitral leaves its colour in `tasks/look.txt`),
   pages with names in groups, tables and figures on cards, no title bar of Windows (`app/frame.rs`), soft edges
   (`ui/canvas.rs`). No theme setting of its own: it follows Vitral's.
-- It wears Horizon's three looks (`ui/skin.rs`, the fourth line of `look.txt`; without it, Orbit), and changes them, the
+- It wears Horizon's four looks (`ui/skin.rs`, the fourth line of `look.txt`; without it, Orbit), and changes them, the
   colour and the typeface while it is open: instruments above the processes (`draw/strip.rs`), graphs and what is behind
-  the pages (`draw/orbit.rs`, `cockpit.rs`, `eclipse.rs`, `art.rs`), cards and what is chosen (`ui/surface.rs`). The
+  the pages (`draw/orbit.rs`, `cockpit.rs`, `eclipse.rs`, `seasons.rs`, `art.rs`), cards and what is chosen (`ui/surface.rs`). The
   instruments move for a quarter of a second after a reading, only in the window in front.
 - It paints only what looks different (`app/looks.rs`, `app/ask.rs`), on a picture that is kept (`ui/plate.rs`). Surfaces,
   lines and light go straight into the pixels (`ui/light.rs`), without GDI+; what rests is made of ready pieces (`draw/sprite.rs`).
