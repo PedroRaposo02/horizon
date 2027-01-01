@@ -150,8 +150,8 @@ pub fn install() -> Done {
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     for (k, v) in [
         ("DisplayName", APP),
-        ("DisplayVersion", env!("CARGO_PKG_VERSION")),
-        ("Publisher", "1iFabi"),
+        ("DisplayVersion", vitral_core::VERSION),
+        ("Publisher", "PedroRaposo02"),
         ("DisplayIcon", &path),
         ("InstallLocation", &home().to_string_lossy()),
         ("UninstallString", &format!("\"{path}\" --uninstall")),
@@ -182,7 +182,7 @@ pub fn refresh() {
         return;
     }
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
-    let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
+    let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", vitral_core::VERSION);
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
 }
 

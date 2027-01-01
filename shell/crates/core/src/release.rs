@@ -3,12 +3,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
 
-/// Where releases come from. Nowhere: Horizon must never be replaced by upstream's program.
-pub const REPO: Option<&str> = None;
-/// The file of a release that is the program: `vitral-shell-2.2.0.exe`. Up to 2.1.2 it had no number, and those
+/// Where releases come from. Never from upstream: its program must not replace Horizon.
+pub const REPO: Option<&str> = Some("PedroRaposo02/horizon");
+/// The file of a release that is the program: `Horizon-1.0.0.exe`, in Vitral `vitral-shell-2.2.0.exe`. Up to 2.1.2 it had no number, and those
 /// versions look for exactly that name.
 fn is_program(name: &str, v: Version) -> bool {
-    name == format!("vitral-shell-{v}.exe") || name == "vitral-shell.exe"
+    name == format!("Horizon-{v}.exe") || name == format!("vitral-shell-{v}.exe") || name == "vitral-shell.exe"
 }
 /// Nothing this program has a reason to be bigger than.
 pub const LARGEST: u64 = 64 << 20;
@@ -24,7 +24,7 @@ impl Version {
     }
     /// The one that is running.
     pub fn own() -> Version {
-        Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_default()
+        Version::parse(crate::VERSION).unwrap_or_default()
     }
 }
 impl fmt::Display for Version {
@@ -201,10 +201,12 @@ mod tests {
 
     #[test]
     fn upstream_is_never_offered() {
-        assert_eq!(REPO, None);
+        assert_eq!(REPO, Some("PedroRaposo02/horizon"));
         let upstream = r#"{"tag_name":"v9.0.0","html_url":"https://github.com/1iFabi/vitral/releases/tag/v9.0.0","assets":[{"name":"vitral-shell.exe","size":3,"digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","url":"https://api.github.com/repos/1iFabi/vitral/releases/assets/1","browser_download_url":"https://github.com/1iFabi/vitral/releases/download/v9.0.0/vitral-shell.exe"}]}"#;
         assert!(read_from(upstream, "1iFabi/vitral").is_some());
         assert_eq!(read(upstream), None);
+        let ours = upstream.replace("1iFabi/vitral", "PedroRaposo02/horizon").replace("vitral-shell.exe", "Horizon-9.0.0.exe");
+        assert_eq!(read(&ours).map(|r| r.version), Some(Version(9, 0, 0)));
     }
 
     #[test]
@@ -215,7 +217,7 @@ mod tests {
         for bad in ["", "v", "1.2", "1.2.3.4", "0.3.0-beta", "1.+2.3", "1.2.99999999999"] {
             assert_eq!(v(bad), None, "{bad}");
         }
-        assert_eq!(Version::own().to_string(), env!("CARGO_PKG_VERSION"));
+        assert_eq!(Version::own().to_string(), crate::VERSION);
     }
     #[test]
     fn a_release() {

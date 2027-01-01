@@ -78,12 +78,12 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let field = head.cut_right(250.0);
     ui.field(field.center(field.w, 34.0), Field::Setting, tr("Search in the settings"), Some(g::SEARCH), 13.0);
     // Which version this is, as quiet as the page allows. A click says what changed in it.
-    let version = concat!("v", env!("CARGO_PKG_VERSION"));
+    let version = &format!("v{}", vitral_core::VERSION);
     head.cut_right(4.0);
     let q = head.cut_right((ui.p.measure(version, 12.0, 500) + 20.0).ceil());
     let q = q.center(q.w, 26.0);
     let newer = st.update.newer().is_some();
-    ui.spot(q, &format!("Horizon {}", env!("CARGO_PKG_VERSION")), 13.0, Act::Open(What::Settings(Page::General)));
+    ui.spot(q, &format!("Horizon {}", vitral_core::VERSION), 13.0, Act::Open(What::Settings(Page::General)));
     ui.center(version, q, 12.0, 500, if newer { c.accent } else { c.dim });
     head.cut_left(4.0);
     ui.text(if find.is_some() { tr("Search") } else { page(p).1 }, head, 20.0, 600, c.text);
@@ -925,13 +925,12 @@ fn general_rows(l: &mut List) {
     let title = format!("{} {}", tr("Version"), Version::own());
     let last = || u.looked.map_or(String::new(), |t| format!("{} {}", tr("looked at"), st.clock(minutes(t))));
     match (&u.stage, u.newer()) {
-        _ if vitral_core::release::REPO.is_none() => drop(l.row(&title, &tr("Based on Vitral {}").replace("{}", env!("CARGO_PKG_VERSION")), 0.0)),
         (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
         (_, Some(r)) => l.button(&title, &tr("Horizon {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
         (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
         (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
         (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
-        (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
+        (Stage::Rest, None) => l.button(&title, &tr("Based on Vitral {}").replace("{}", vitral_core::VITRAL), tr("Look for a new one"), Act::LookForUpdate),
     }
     if vitral_core::release::REPO.is_some() {
         l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);

@@ -41,15 +41,18 @@ pub use vitral_shapes::{color, geom, rect, Rect};
 
 /// The one place the product name lives.
 pub const APP: &str = "Horizon";
-/// What `--version` answers. Horizon keeps the number of the Vitral it is made from.
+/// The version of Horizon. That of the Vitral it is made from stays in Cargo.toml, so that merging it is easy.
+pub const VERSION: &str = include!("../../../horizon.version");
+pub const VITRAL: &str = env!("CARGO_PKG_VERSION");
+/// What `--version` answers. An update asks the new program for it, so it says nothing that the old one cannot know.
 pub fn version_line(v: impl std::fmt::Display) -> String {
-    format!("{APP} {v} (based on Vitral {v})")
+    format!("{APP} {v}")
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_name_and_where_it_comes_from() {
-        assert_eq!(super::version_line("2.3.3"), "Horizon 2.3.3 (based on Vitral 2.3.3)");
+    fn the_name_and_the_version() {
+        assert_eq!(super::version_line(super::VERSION), format!("Horizon {}", super::release::Version::own()));
     }
 }

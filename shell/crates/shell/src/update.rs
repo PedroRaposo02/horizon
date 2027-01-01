@@ -201,17 +201,6 @@ mod tests {
         assert_eq!(new(exe), Path::new(r"C:\Some.folder\vitral-shell.new.exe"));
         assert_eq!(old(exe).with_extension("").with_extension("exe"), exe);
     }
-    #[test]
-    fn nothing_is_asked_or_fetched() {
-        let (link, told) = Link::new(0);
-        // At once, so no thread has gone to ask.
-        look(&link);
-        assert!(matches!(told.try_recv(), Ok(Msg::Release(Answer::Nothing))));
-        let url = "https://github.com/1iFabi/vitral/releases/download/v9.9.9/vitral-shell.exe".into();
-        let r = Release { version: release::Version(9, 9, 9), notes: vec![], url, api: String::new(), size: 1, sum: String::new(), page: String::new() };
-        fetch(&link, r, false);
-        assert!(matches!(told.recv_timeout(Duration::from_secs(10)), Ok(Msg::Updated(Err(_)))));
-    }
     /// Two updates in a row: the second one waits for the watch of the first to end.
     #[test]
     fn waits_for_a_file_in_use() {

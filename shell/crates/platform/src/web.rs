@@ -61,7 +61,7 @@ fn request(verb: &str, url: &str, head: &str, body: &[u8], limit: usize, mode: M
         }
         let host = HSTRING::from_wide(std::slice::from_raw_parts(u.lpszHostName.0, u.dwHostNameLength as usize));
         let path = HSTRING::from_wide(std::slice::from_raw_parts(u.lpszUrlPath.0, wide.as_ptr_range().end.offset_from(u.lpszUrlPath.0) as usize));
-        let agent = HSTRING::from(concat!("Vitral/", env!("CARGO_PKG_VERSION")));
+        let agent = HSTRING::from(format!("Horizon/{}", vitral_core::VERSION));
         let s = Handle::new(WinHttpOpen(&agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
         WinHttpSetTimeouts(s.0, 5000, 5000, 5000, 10000)?;
         // No compression: with it, reading fails on some machines, and the documents are small.
