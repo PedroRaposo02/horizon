@@ -1,6 +1,6 @@
 # Horizon wallpapers
 
-Thirteen moving wallpapers for Wallpaper Engine and Horizon's picker: Black Hole, Violet Nebula, Blue Galaxy, Aurora, Crimson Pillars, Dying Red Star, Red Quasar, Star Birth, Supernova Remnant, Ringed Giant, Comet, Broken Moon (`shatter`) and Silver Rings (`silver`). Open any `ready\horizon-*\index.html` in a browser to look at one.
+Fourteen moving wallpapers for Wallpaper Engine and Horizon's picker: Black Hole, Violet Nebula, Blue Galaxy, Aurora, Crimson Pillars, Dying Red Star, Red Quasar, Star Birth, Supernova Remnant, Ringed Giant, Comet, Broken Moon (`shatter`), Silver Rings (`silver`) and Ivory (`ivory-girl`). Open any `ready\horizon-*\index.html` in a browser to look at one.
 
 ## How it works, and why it is light
 
@@ -19,7 +19,7 @@ Each display runs its own copy of the page. **Display** in the settings of the w
 - Both copies take the time from the clock, so they show the same moment. Speed has to be the same on both.
 - With two displays nothing follows the pointer, because only one copy would know where it is.
 - `?display=main` and `?display=left` in the address choose one in a browser. `&grid=1` draws millimetres and one straight line that must run on across the gap.
-- `data.js` is for Main and Single, `data-left.js` for the laptop, `data-two.js` for what joins them (empty in the nine newer ones: there one scene simply goes on over both displays). Each copy loads only its own.
+- `data.js` is for Main and Single, `data-left.js` for the laptop, `data-two.js` for what joins them (empty in the ten newer ones: there one scene simply goes on over both displays). Each copy loads only its own.
 
 ## What moves
 
@@ -37,7 +37,7 @@ python bake/bake.py blackhole gas 0 8
 python bake/pack.py blackhole
 ```
 
-nebula: `flow`, `gas`, `sky`. aurora: `all 0 6`. For the galaxy and the seven newer ones `bash bake/all.sh <name>` does every step, the laptop's part included. `SAMPLES` sets how clean the pictures get (56 for the newer ones). For a quick look: `DRAFT=1 SIZE=1280x720 SAMPLES=10`. Comet and Broken Moon came painted: their `bake/scenes/` files are not here, so only their movement can be changed. Silver Rings took the place of the pulsar and has its pictures (`bake/scenes/pulsar.js`); its `wind` is painted with `jets=0` in the address.
+nebula: `flow`, `gas`, `sky`. aurora: `all 0 6`. For the galaxy and the seven newer ones `bash bake/all.sh <name>` does every step, the laptop's part included. `SAMPLES` sets how clean the pictures get (56 for the newer ones). For a quick look: `DRAFT=1 SIZE=1280x720 SAMPLES=10`. Comet, Broken Moon and Ivory came painted: their `bake/scenes/` files are not here, so only their movement can be changed. Silver Rings took the place of the pulsar and has its pictures (`bake/scenes/pulsar.js`); its `wind` is painted with `jets=0` in the address.
 
 - Titles and the colours for the UI: `src/list.json`. `ready/` is built, never edit it by hand.
 - For the laptop's parts set `LEFT=1` first. The small worlds and the streams: `extras 10` to `13` (`SIZE=512x512`) and `20` to `23` (`SIZE=2048x512`).

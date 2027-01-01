@@ -92,7 +92,7 @@ index 5b0fa88b..558f00e9 100644
 +  WS_MAXIMIZEBOX, WS_THICKFRAME,
  };
 diff --git a/packages/wm-platform/src/native_window.rs b/packages/wm-platform/src/native_window.rs
-index 03372b3e..d163f8a9 100644
+index 03372b3e..bfca314c 100644
 --- a/packages/wm-platform/src/native_window.rs
 +++ b/packages/wm-platform/src/native_window.rs
 @@ -185,6 +185,16 @@ pub trait NativeWindowWindowsExt {
@@ -112,7 +112,7 @@ index 03372b3e..d163f8a9 100644
    /// Whether the window has the given window style flag(s) set.
    ///
    /// # Platform-specific
-@@ -238,6 +248,29 @@ pub trait NativeWindowWindowsExt {
+@@ -238,6 +248,36 @@ pub trait NativeWindowWindowsExt {
    /// This method is only available on Windows.
    fn restore(&self, outer_frame: Option<&Rect>) -> crate::Result<()>;
  
@@ -132,6 +132,13 @@ index 03372b3e..d163f8a9 100644
 +  /// This method is only available on Windows.
 +  fn set_os_transitions(&self, enabled: bool) -> crate::Result<()>;
 +
++  /// Asks the window to paint itself again, without waiting for it.
++  ///
++  /// # Platform-specific
++  ///
++  /// This method is only available on Windows.
++  fn repaint(&self) -> crate::Result<()>;
++
 +  /// Gets the frame that the window is restored to.
 +  ///
 +  /// # Platform-specific
@@ -142,7 +149,7 @@ index 03372b3e..d163f8a9 100644
    /// Cloaks or uncloaks the window.
    ///
    /// # Platform-specific
-@@ -362,6 +395,18 @@ impl NativeWindowWindowsExt for NativeWindow {
+@@ -362,6 +402,18 @@ impl NativeWindowWindowsExt for NativeWindow {
      self.inner.has_owner_window()
    }
  
@@ -161,7 +168,7 @@ index 03372b3e..d163f8a9 100644
    fn has_window_style(&self, style: WINDOW_STYLE) -> bool {
      self.inner.has_window_style(style)
    }
-@@ -391,6 +436,18 @@ impl NativeWindowWindowsExt for NativeWindow {
+@@ -391,6 +443,22 @@ impl NativeWindowWindowsExt for NativeWindow {
      self.inner.restore(outer_frame)
    }
  
@@ -171,6 +178,10 @@ index 03372b3e..d163f8a9 100644
 +
 +  fn set_os_transitions(&self, enabled: bool) -> crate::Result<()> {
 +    self.inner.set_os_transitions(enabled)
++  }
++
++  fn repaint(&self) -> crate::Result<()> {
++    self.inner.repaint()
 +  }
 +
 +  fn normal_frame(&self) -> crate::Result<Rect> {
@@ -272,7 +283,7 @@ index 1c76ab1a..4703ab88 100644
 +  }
 +}
 diff --git a/packages/wm-platform/src/platform_impl/windows/native_window.rs b/packages/wm-platform/src/platform_impl/windows/native_window.rs
-index 07fdb98b..a61ebb97 100644
+index 07fdb98b..7fb6244e 100644
 --- a/packages/wm-platform/src/platform_impl/windows/native_window.rs
 +++ b/packages/wm-platform/src/platform_impl/windows/native_window.rs
 @@ -10,7 +10,8 @@ use windows::{
@@ -442,7 +453,7 @@ index 07fdb98b..a61ebb97 100644
    /// Implements [`NativeWindowWindowsExt::set_cloaked`].
    pub(crate) fn set_cloaked(&self, cloaked: bool) -> crate::Result<()> {
      COM_INIT.with(|com_init| -> crate::Result<()> {
-@@ -643,6 +732,26 @@ impl NativeWindow {
+@@ -643,6 +732,41 @@ impl NativeWindow {
      Ok(())
    }
  
@@ -466,10 +477,25 @@ index 07fdb98b..a61ebb97 100644
 +    Ok(())
 +  }
 +
++  /// Implements [`NativeWindowWindowsExt::repaint`].
++  pub(crate) fn repaint(&self) -> crate::Result<()> {
++    unsafe {
++      RedrawWindow(
++        self.hwnd(),
++        None,
++        HRGN::default(),
++        RDW_ERASE | RDW_FRAME | RDW_INVALIDATE,
++      )
++    }
++    .ok()?;
++
++    Ok(())
++  }
++
    /// Implements [`NativeWindowWindowsExt::set_corner_style`].
    pub(crate) fn set_corner_style(
      &self,
-@@ -874,3 +983,25 @@ fn desktop_window() -> NativeWindow {
+@@ -874,3 +998,25 @@ fn desktop_window() -> NativeWindow {
  
    NativeWindow::new(handle.0)
  }
@@ -2732,10 +2758,10 @@ index 00000000..bb925aa8
 +}
 diff --git a/packages/wm/src/events/check_window_modes.rs b/packages/wm/src/events/check_window_modes.rs
 new file mode 100644
-index 00000000..7c7edd56
+index 00000000..d886aa8a
 --- /dev/null
 +++ b/packages/wm/src/events/check_window_modes.rs
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,277 @@
 +use std::time::{Duration, Instant};
 +
 +use anyhow::Context;
@@ -2749,7 +2775,8 @@ index 00000000..7c7edd56
 +  traits::{CommonGetters, PositionGetters, WindowGetters},
 +  user_config::UserConfig,
 +  window_mode::{
-+    covers, restore_rect, Decision, ObservedWindow, WindowMode,
++    covers, needs_repaint, restore_rect, Decision, ObservedWindow,
++    WindowMode,
 +  },
 +  wm_state::WmState,
 +};
@@ -2953,6 +2980,10 @@ index 00000000..7c7edd56
 +  state
 +    .pending_sync
 +    .dequeue_container_from_redraw(window.clone());
++
++  if needs_repaint(mode, new_mode, native.is_game()) {
++    native.repaint()?;
++  }
 +
 +  // If the window was fullscreen by a key, Windows would restore it to the
 +  // size of the display.
@@ -3743,10 +3774,10 @@ index dc7db886..4f066d1e 100644
    fn display_state(&self) -> DisplayState;
 diff --git a/packages/wm/src/window_mode.rs b/packages/wm/src/window_mode.rs
 new file mode 100644
-index 00000000..c564262e
+index 00000000..662b7488
 --- /dev/null
 +++ b/packages/wm/src/window_mode.rs
-@@ -0,0 +1,717 @@
+@@ -0,0 +1,741 @@
 +//! How a window goes between its normal place, fullscreen and maximized.
 +
 +use std::{
@@ -3883,6 +3914,18 @@ index 00000000..c564262e
 +/// Whether the visible frame of a window covers an area.
 +pub fn covers(frame: &Rect, area: &Rect) -> bool {
 +  frame.contains_rect(&area.inset(COVER_TOLERANCE))
++}
++
++/// Whether a window that changed its mode by itself has to be asked to paint
++/// once more. Some apps only fit their content to the window when they
++/// paint, and miss that as they go fullscreen. On the way back, the WM puts
++/// the window in its place, which makes it paint. Games are left alone.
++pub fn needs_repaint(
++  mode: WindowMode,
++  new_mode: WindowMode,
++  is_game: bool,
++) -> bool {
++  new_mode == WindowMode::Fullscreen && mode != new_mode && !is_game
 +}
 +
 +/// Gets where a maximized window should return to when Windows restores it:
@@ -4112,7 +4155,7 @@ index 00000000..c564262e
 +  use wm_platform::{Rect, WindowId};
 +
 +  use super::{
-+    covers, restore_rect, Decision, ModeChecks, ObservedWindow,
++    covers, needs_repaint, restore_rect, Decision, ModeChecks, ObservedWindow,
 +    WindowMode, ARRIVE_TIME, INSIST_TIME, PLACING_TIME, QUIET_TIME, UNZOOMS_TIME,
 +    UNZOOM_TIME,
 +  };
@@ -4418,6 +4461,18 @@ index 00000000..c564262e
 +    }
 +
 +    assert_eq!(mode, Maximized);
++  }
++
++  #[test]
++  fn repaints_once_when_an_app_goes_fullscreen() {
++    for mode in [Normal, Maximized, MaximizedTile] {
++      assert!(needs_repaint(mode, Fullscreen, false), "{mode:?}");
++      assert!(!needs_repaint(mode, Fullscreen, true), "{mode:?}, a game");
++      assert!(!needs_repaint(Fullscreen, mode, false), "back to {mode:?}");
++    }
++
++    assert!(!needs_repaint(Fullscreen, Fullscreen, false));
++    assert!(!needs_repaint(Normal, MaximizedTile, false));
 +  }
 +
 +  #[test]
