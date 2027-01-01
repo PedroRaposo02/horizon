@@ -9,5 +9,7 @@
   "redstar":   { "title": "Horizon - Dying Red Star", "theme": { "accent": "#ff3b30", "second": "#ff9a5c", "surface": "#180506" } },
   "remnant":   { "title": "Horizon - Supernova Remnant", "theme": { "accent": "#ff5c8d", "second": "#3fd8cf", "surface": "#150a13" } },
   "ringed":    { "title": "Horizon - Ringed Giant", "theme": { "accent": "#6fdcf0", "second": "#b9c8ff", "surface": "#07131a" } },
-  "starbirth": { "title": "Horizon - Star Birth", "theme": { "accent": "#e8894a", "second": "#35d0c4", "surface": "#0c1413" } }
+  "starbirth": { "title": "Horizon - Star Birth", "theme": { "accent": "#e8894a", "second": "#35d0c4", "surface": "#0c1413" } },
+  "comet":     { "title": "Horizon - Comet", "theme": { "accent": "#7cc4ee", "second": "#e0a060", "surface": "#0a1118" } },
+  "shatter":   { "title": "Horizon - Broken Moon", "theme": { "accent": "#ff5560", "second": "#b9aea6", "surface": "#140709" } }
 }
