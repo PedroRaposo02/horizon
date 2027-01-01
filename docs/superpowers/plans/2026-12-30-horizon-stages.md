@@ -55,6 +55,26 @@ To do, in this order:
 - [ ] Keyboard colours (RippleStudio): only looked into.
 - [x] Lighter glass over moving wallpapers: tried and left out (branch `wip/lighter-glass`, b96714c). Processor 11.1% to 9.2% of one core, no difference on the graphics cards.
 
+## Later (1 January 2027)
+
+Pedro stopped here. Nothing of this starts without his word.
+
+**First, to finish 1.0.0:** the fix for the release (`cf5a610`) is committed but not pushed. Push `horizon` and `main`, move the tag `1.0.0` to the newest commit, let GitHub build the draft, check its files, and Pedro presses Publish. Updates can only be tried with a second release.
+
+**Pedro still has to try:** the faster Task Manager, the marks around open apps in the dock, Restart Horizon, shortcuts of his own, full-screen games.
+
+**Ours, suggested order:** Orbit's and Cockpit's Alt+Tab on the Intel display; then the open points of the list above, and fewer pictures of the wallpaper while windows cover both displays, smooth colour changes (stage 5), `theme.toml` (stage 6), more light in Eclipse's Alt+Tab.
+
+**Ideas from Vitral's issues** (https://github.com/1iFabi/vitral/issues; look first whether upstream has built them):
+
+- [ ] #16 A resting screen: clock, music and wallpapers over both displays
+- [ ] #13 Connect Bluetooth headphones from quick settings
+- [ ] #11 Several saved bars: Work, Gaming, Presenting
+- [ ] #8 An island that shows whether the microphone is muted
+- [ ] #19 A wallpaper for the day and one for the night
+- Maybe: #14 eject USB sticks, #15 hide private things on a shared screen, #10 corners that do something, #12 lyrics like a wheel, #9 a colour for each calendar
+- Rather not: #17 a wallpaper for each screen, #18 a clock behind mountains
+
 ## Stage 0: it runs, with nothing changed
 
 No code. This tells us whether the wallpapers are light enough and whether we like the shell.
