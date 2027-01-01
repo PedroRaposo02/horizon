@@ -1,8 +1,11 @@
 # Starts GlazeWM with corners, border and gaps that go with the look chosen in Horizon.
-# -Animated: our own build of GlazeWM, in which windows glide (D:\Apps\glazewm-horizon). It ends the running one first.
+# find.ps1 says which GlazeWM. In our own build windows glide. Another one that is running ends first.
 # Run it again after choosing another look: the running GlazeWM then only reads the new values.
-param([string]$HorizonHome = "$env:LOCALAPPDATA\Horizon", [switch]$WriteOnly, [switch]$Animated)
+param([string]$HorizonHome = (Join-Path (Split-Path $PSScriptRoot) 'home'), [switch]$WriteOnly)
 $ErrorActionPreference = 'Stop'
+$wm = & "$PSScriptRoot\find.ps1"
+if (-not $wm) { throw 'GlazeWM was not found.' }
+$Animated = $wm.Animated
 $settings = Get-Content (Join-Path $HorizonHome 'config.toml') -Raw
 $skin = if ($settings -match '(?m)^skin = "(\w+)"') { $Matches[1] } else { 'orbit' }
 $corner = @{ orbit = 'rounded'; cockpit = 'square'; eclipse = 'small_rounded' }[$skin]
@@ -20,16 +23,14 @@ $to = Join-Path $HorizonHome 'glazewm.yaml'
 "$skin, corners $corner, border $border -> $to"
 if ($WriteOnly) { return }
 
-$installed = "$env:ProgramFiles\glzr.io\GlazeWM"
-$exe = if ($Animated) { 'D:\Apps\glazewm-horizon\target\release\glazewm.exe' } else { "$installed\glazewm.exe" }
 $running = Get-Process glazewm -ErrorAction SilentlyContinue
 $same = $running -and ($Animated -eq [bool](Test-Path (Join-Path $HorizonHome 'glazewm.animated')))
-if ($same) { & "$installed\cli\glazewm.exe" command wm-reload-config | Out-Null; return }
+if ($same) { & $wm.Cli command wm-reload-config | Out-Null; return }
 if ($running) {
-    & "$installed\cli\glazewm.exe" command wm-exit | Out-Null
+    & $wm.Cli command wm-exit | Out-Null
     for ($i = 0; $i -lt 20 -and (Get-Process glazewm, glazewm-watcher -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 300 }
     if (Get-Process glazewm -ErrorAction SilentlyContinue) { throw 'The running GlazeWM did not end. Press Alt + Shift + E and try again.' }
 }
 $mark = Join-Path $HorizonHome 'glazewm.animated'
 if ($Animated) { Set-Content $mark '' } elseif (Test-Path $mark) { Remove-Item $mark }
-Start-Process $exe -ArgumentList 'start', '--config', "`"$to`""
+Start-Process $wm.Exe -ArgumentList 'start', '--config', "`"$to`""

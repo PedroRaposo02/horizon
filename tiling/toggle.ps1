@@ -3,7 +3,8 @@
 param([switch]$On, [switch]$Off)
 $data = Join-Path (Split-Path $PSScriptRoot) 'home'
 $exe = "$data\app\vitral-shell.exe"
-$cli = "$env:ProgramFiles\glzr.io\GlazeWM\cli\glazewm.exe"
+# Nothing if there is no GlazeWM, or if the setup was told to leave it out.
+$wm = if (-not (Test-Path "$data\no-tiling.txt")) { & "$PSScriptRoot\find.ps1" }
 Add-Type 'using System;using System.Runtime.InteropServices;public class Bar{[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);public static bool Shown(){return IsWindowVisible(FindWindow("Shell_TrayWnd",null));}}'
 function Get-Horizon { Get-Process vitral-shell -ErrorAction SilentlyContinue }
 function Wait-Until([scriptblock]$that, [int]$seconds) {
@@ -15,25 +16,24 @@ function Say([string]$text) { (New-Object -ComObject WScript.Shell).Popup($text,
 if (-not $On -and -not $Off) { if (Get-Horizon) { $Off = $true } else { $On = $true } }
 
 if ($Off) {
-    if (Get-Process glazewm -ErrorAction SilentlyContinue) {
-        & $cli command wm-exit | Out-Null
+    if ($wm -and (Get-Process glazewm -ErrorAction SilentlyContinue)) {
+        & $wm.Cli command wm-exit | Out-Null
         if (-not (Wait-Until { -not (Get-Process glazewm -ErrorAction SilentlyContinue) } 6)) { Say 'The tiling did not end. Press Alt + Shift + E.' }
     }
     if (Get-Horizon) {
-        Start-Process $exe -ArgumentList '--home', $data, '--quit' -Wait
+        Start-Process $exe -ArgumentList '--home', "`"$data`"", '--quit' -Wait
         if (-not (Wait-Until { -not (Get-Horizon) } 12)) { Say 'Horizon did not end. Try again in a moment.'; exit 1 }
     }
     # Flow Launcher goes back to its own theme; Horizon names its look there again when it starts.
     $look = "$env:APPDATA\FlowLauncher\Themes\horizon.look"
     if (Test-Path $look) { try { [IO.File]::WriteAllText($look, 'off') } catch { } }
-    if (-not (Wait-Until { [Bar]::Shown() } 4)) { Start-Process $exe -ArgumentList '--home', $data, '--restore' -Wait }
+    if (-not (Wait-Until { [Bar]::Shown() } 4)) { Start-Process $exe -ArgumentList '--home', "`"$data`"", '--restore' -Wait }
     if (-not (Wait-Until { [Bar]::Shown() } 4)) { Say 'The taskbar of Windows is still hidden. Restart Windows Explorer in the Task Manager.'; exit 1 }
     exit 0
 }
 
 if (-not (Get-Horizon)) {
-    Start-Process $exe -ArgumentList '--home', $data
+    Start-Process $exe -ArgumentList '--home', "`"$data`""
     if (-not (Wait-Until { -not [Bar]::Shown() } 15)) { Say 'Horizon did not start.'; exit 1 }
 }
-$animated = Test-Path 'D:\Apps\glazewm-horizon\target\release\glazewm.exe'
-if (-not (Get-Process glazewm -ErrorAction SilentlyContinue)) { & "$PSScriptRoot\start.ps1" -HorizonHome $data -Animated:$animated | Out-Null }
+if ($wm -and -not (Get-Process glazewm -ErrorAction SilentlyContinue)) { & "$PSScriptRoot\start.ps1" -HorizonHome $data | Out-Null }
