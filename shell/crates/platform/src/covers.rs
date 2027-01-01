@@ -73,7 +73,7 @@ impl Covers {
     }
 }
 fn shot((x, y, w, h): (i32, i32, i32, i32)) -> Option<Pixels> {
-    unsafe { crate::lock::shot_of(x, y, w, h, false) }.ok().map(|p| little(&p))
+    unsafe { crate::shot::shot_of(x, y, w, h, false) }.ok().map(|p| little(&p))
 }
 
 #[cfg(test)]

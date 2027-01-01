@@ -11,7 +11,7 @@ use crate::win::{self, Call, Ev};
 use vitral_compose::{Bitmap, Gfx};
 use vitral_core::agents::{Agent, Phase};
 use vitral_core::color::Color;
-use vitral_core::config::{Agents, Chime, Config, Glass, Hide, Island, Lang, LiquidStyle, MotionSpeed, MotionStyle, Seat, ShowKeys, Theme};
+use vitral_core::config::{Agents, Chime, Config, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, ShowKeys, Theme};
 use vitral_core::edit::TextBox;
 use vitral_core::i18n::tr;
 use vitral_core::release::{Memory, News, Version};
@@ -48,6 +48,10 @@ pub enum Tick {
     /// Is what lies on the desktop still to be seen there?
     Desk,
     Tip,
+    /// An island has been held down long enough to be moved.
+    Loose,
+    /// What was said about moving an island has been read.
+    Hint,
     /// The keys of a shortcut have been seen long enough.
     Chord,
     /// The pointer left a preview.
@@ -70,6 +74,10 @@ pub enum Tick {
     Peek,
     /// The pointer has rested on a line of a menu.
     Sub,
+    /// Is the screen still shared in the call?
+    Share,
+    /// Did the keyboard come back from Discord?
+    Lent,
     Apps,
     Files,
     Towns,
@@ -118,6 +126,8 @@ struct TrayMenu {
 
 /// After this many failures the taskbar comes back while we keep trying.
 const GIVE_BACK: u32 = 3;
+/// How often to see whether the screen is still shared: that can be ended in Discord too, or with the window.
+const SHARED: u64 = 5000;
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
 /// Longer than it takes to build the bar anew and for it to come in, in milliseconds.
@@ -156,6 +166,7 @@ pub struct Services {
     pub net: Sender<net::Cmd>,
     pub spotify: Sender<os::spotify::Cmd>,
     pub discord: os::discord::To,
+    pub share: Sender<os::share::Cmd>,
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
     pub stats: Sender<Option<os::stats::By>>,
@@ -219,6 +230,8 @@ pub struct App {
     pub focus_name: String,
     /// The panel was opened by pointing, so it leaves with the pointer and never takes the keyboard.
     pub soft: bool,
+    /// What to share is being chosen, or may be ended, and Discord kept ready for it.
+    choosing: bool,
     /// What the pointer rests on leads to this, from that line.
     pub further: Option<(What, Rect)>,
     /// The page the settings were left at.
@@ -293,6 +306,8 @@ pub struct App {
     /// What another program has brought over the bar and could be pinned.
     pub brought: Vec<String>,
     quit: bool,
+    /// Start again once this copy has ended.
+    pub again: bool,
 }
 
 pub fn file(name: &str) -> PathBuf {
@@ -339,6 +354,7 @@ impl App {
             net: net::start(link.post(Msg::Net)),
             spotify: os::spotify::start(file("spotify.bin"), link.post(Msg::Spotify)),
             discord: os::discord::start(file("discord.bin"), link.post(Msg::Discord))?,
+            share: os::share::start(link.post(Msg::Share)),
             notes: notify::start(link.post(Msg::Notes)),
             light: power::brightness(link.post(Msg::Screens)),
             stats: jobs::stats(&link),
@@ -400,6 +416,7 @@ impl App {
             sung: None,
             strayed: None,
             hearing: None,
+            choosing: false,
             starting: vec![],
             switch_all: vec![],
             kept: None,
@@ -421,11 +438,11 @@ impl App {
             pins_known: false,
             rested: false,
             quit: false,
+            again: false,
             wall_told: None,
         };
         a.tidy();
         if !run.trial && !run.hands_off {
-            os::lock::start();
             if !run.setup {
                 util::thread("wallpaper keeper", || os::wallpaper::keep(|| crate::fan::tell(true)));
             }
@@ -490,6 +507,10 @@ impl App {
             self.turn();
         }
         self.leave();
+        if self.again {
+            // Only now: a new copy does not wait long for this one to end.
+            util::run(&std::env::current_exe().unwrap_or_default().to_string_lossy(), if self.run.trial { "--try" } else { "" }, false);
+        }
     }
     /// Paint, wait until something happens, and deal with it.
     fn turn(&mut self) {
@@ -539,6 +560,11 @@ impl App {
             self.aside();
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
+            let shares = self.st.discord.share.on;
+            let choosing = self.panel().is_some_and(|w| matches!(w, What::Share(_)) || *w == What::Widget(Island::Discord) && shares);
+            if std::mem::replace(&mut self.choosing, choosing) != choosing {
+                let _ = self.to.share.send(os::share::Cmd::Ready(choosing));
+            }
         }
         self.see_through();
         let now = Instant::now();
@@ -671,7 +697,6 @@ impl App {
                 }
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
-                os::lock::plan(&self.st.lock_plan());
                 self.screen_time();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
@@ -751,8 +776,10 @@ impl App {
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover(),
-            Tick::Desk => self.on_the_desktop(),
+            Tick::Desk => self.look_around(),
             Tick::Tip => self.show_tip(),
+            Tick::Loose => self.loosen(),
+            Tick::Hint => self.hide_tip(),
             Tick::Chord => {
                 let c = &mut self.st.chord;
                 if !c.held() {
@@ -782,6 +809,19 @@ impl App {
                 Some((what, line)) => self.open_sub(what, line),
                 None => self.close_sub(),
             },
+            Tick::Lent => {
+                let front = wins::foreground();
+                let theirs = matches!(self.panel(), Some(What::Share(_) | What::Widget(Island::Discord)));
+                if theirs && !self.soft && !self.screens.iter().any(|s| s.input == front) {
+                    self.close(false);
+                }
+            }
+            Tick::Share => {
+                if self.st.discord.share.on {
+                    let _ = self.to.share.send(os::share::Cmd::Look);
+                    self.after(Tick::Share, SHARED);
+                }
+            }
             Tick::Apps => {
                 self.apps_at = None;
                 self.refresh_apps();
@@ -907,6 +947,12 @@ impl App {
                 self.active = on;
                 if self.tray_menu.is_some() {
                     self.tray_foreground(false);
+                    return;
+                }
+                // Discord takes the keyboard for a moment when it is made ready.
+                if !on && matches!(self.panel(), Some(What::Share(_) | What::Widget(Island::Discord))) {
+                    self.close_menu();
+                    self.later(Tick::Lent, 150);
                     return;
                 }
                 // Clicking anywhere else closes what is open.
@@ -1195,7 +1241,10 @@ impl App {
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
-            Msg::Windows(wins::Change::Foreground) => self.tray_foreground(false),
+            Msg::Windows(wins::Change::Foreground) => {
+                self.tray_foreground(false);
+                self.after(Tick::Look, 60);
+            }
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {
@@ -1364,6 +1413,7 @@ impl App {
             Msg::Settled => self.wallpaper(false),
             Msg::Tiles(c) => self.side_by_side_now(c),
             Msg::Wallpaper(small, accent, blurred) => {
+                st.icons.borrow_mut().retain(|k, _| !k.starts_with(crate::icons::SCREEN));
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                                 let glass = !self.walls.is_empty();
@@ -1432,6 +1482,8 @@ impl App {
                         if st.discord.call.is_some() == over {
                             // It comes, or goes, and the others make room.
                             self.dirty |= topic::VIEW;
+                            let _ = self.to.share.send(os::share::Cmd::Call(!over));
+                            st.views = os::share::screens();
                         }
                         // While a slider is being dragged it knows better.
                         let held = if let crate::input::Grab::Slide(Slide::Person(id), ..) = &self.grab { Some(id.clone()) } else { None };
@@ -1441,11 +1493,42 @@ impl App {
                             c.people.iter_mut().filter(|p| Some(&p.id) == held.as_ref()).for_each(|p| p.volume = v);
                         }
                         self.dirty |= topic::CALL;
-                        if over && self.panel() == Some(&What::Widget(Island::Discord)) {
+                        if over {
+                            self.st.discord.share = Sharing::default();
+                        }
+                        if over && matches!(self.panel(), Some(What::Widget(Island::Discord) | What::Share(_))) {
                             self.close(false);
                         }
                     }
                 }
+            }
+            Msg::Share(e) => {
+                use os::share::Event::*;
+                let s = &mut st.discord.share;
+                match e {
+                    Put(true) => (s.on, s.what) = (true, s.next.take()),
+                    Stopped(true) => *s = Sharing::default(),
+                    // While something is on its way it is not what was seen before.
+                    Live(..) if s.busy() => {}
+                    Live(true, None) => s.on = true,
+                    Live(true, Some(what)) => {
+                        s.on = true;
+                        if s.what.as_ref().map(|g| g.source) != Some(what) {
+                            let goal = st.goal(what);
+                            st.discord.share.what = goal;
+                        }
+                    }
+                    Live(false, _) => *s = Sharing::default(),
+                    Put(false) | Stopped(false) => {
+                        (s.next, s.ends) = (None, false);
+                        self.show(crate::views::widgets::DISCORD);
+                        self.say(tr("Horizon could not do it in Discord"), tr("Discord is open now, so you can do it there"));
+                    }
+                }
+                if self.st.discord.share.on && !self.waiting(Tick::Share) {
+                    self.after(Tick::Share, SHARED);
+                }
+                self.dirty |= topic::CALL;
             }
             Msg::Wallpapers(v) => {
                 st.wallpapers = v;
@@ -1490,9 +1573,7 @@ impl App {
             },
             reduced: !sys.animations,
         };
-        os::lock::colour(&accent.hex());
-        os::lock::plan(&self.st.lock_plan());
-        self.gfx.shared.halo.set(dark && sys.transparency && cfg.look.glass == Glass::Liquid && (cfg.look.liquid == LiquidStyle::Clear || cfg.look.body != vitral_core::config::Body::Flat));
+        self.gfx.shared.halo.set(dark && sys.transparency && cfg.look.glass == Glass::Liquid && !cfg.look.frosted());
         cfg.look.wear();
         let pal = cfg.look.skin.dye(cfg.look.palette(dark, accent));
         self.st.pal = pal;
@@ -1555,6 +1636,7 @@ impl App {
         self.screens.clear();
         let all = self.monitors();
         self.st.main = all.first().map_or(0, |m| m.id);
+        self.st.views = os::share::screens();
         self.st.displays = all.iter().map(|m| (m.name.clone(), m.id)).collect();
         for m in all {
             self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
@@ -1678,7 +1760,7 @@ impl App {
         }
         self.reserve();
     }
-    fn take_keys(&self) {
+    pub fn take_keys(&self) {
         let g = &self.st.cfg.general;
         let on = !self.run.trial;
         let whole = on && g.win_key;
@@ -1686,8 +1768,6 @@ impl App {
         keys::WIN.store(search, Relaxed);
         keys::SEARCH.store(search, Relaxed);
         keys::BAR.store(whole, Relaxed);
-        keys::FAN.store(on && g.fan, Relaxed);
-        keys::TASKS.store((whole || on && g.only) && g.tasks, Relaxed);
         // In a game the Windows key and Alt+Tab stay ours. If Windows got the first Tab, its switcher would end the game
         // for us, and the second Tab would open ours under it.
         let rest = on && !self.game;
@@ -1695,11 +1775,11 @@ impl App {
         keys::VOLUME.store(rest && g.media_keys, Relaxed);
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
-        keys::CLIPS.store(rest && clips, Relaxed);
+        keys::set(g, whole, on && g.fan, (whole || on && g.only) && g.tasks, rest && clips);
         keys::PEEK.store(rest && g.peek, Relaxed);
         let show = g.show_keys != ShowKeys::Off;
         keys::SHOW.store(rest && show, Relaxed);
-        if on && (g.win_key || g.only || g.fan || g.alt_tab) || rest && (g.media_keys || clips || g.peek || show) {
+        if on && (g.win_key || g.only || g.fan || g.alt_tab) || rest && (g.media_keys || clips || g.peek || show) || keys::TELL.load(Relaxed) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -1879,7 +1959,8 @@ impl App {
             }
             // What is in front on that screen decides, not only what has the keyboard.
             let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
-            if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
+            // "Show desktop" leaves a game that cannot be minimised where it is, under the desktop.
+            if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id) && !wins::under_desktop(h)) {
                 covered.push(s.m.id);
             }
         }
@@ -1918,6 +1999,7 @@ impl App {
         }
         self.covered = covered;
         self.aside();
+        self.on_the_desktop();
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
@@ -2220,6 +2302,7 @@ impl App {
         let island = match &what {
             What::Widget(i) => *i,
             What::Graphics => Island::Cpu,
+            What::Share(_) => Island::Discord,
             What::Weather | What::Quick(_) | What::Notes => Island::Status,
             What::User => Island::User,
             What::Start | What::Windows(_) => Island::Apps,
@@ -2292,6 +2375,10 @@ impl App {
                 (self.sung, self.strayed) = (None, None);
                 self.sing();
                 self.ask_queue();
+            }
+            What::Share(_) | What::Widget(Island::Discord) => {
+                self.st.views = os::share::screens();
+                let _ = self.to.share.send(os::share::Cmd::Look);
             }
             What::User => self.act_folder(os::apps::Folder::Recent),
             What::Clips => self.open_clips(),
@@ -2778,7 +2865,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.replace_taskbar, g.only, g.fan, g.search_key, g.tasks), g.win_key, g.alt_tab, g.media_keys, (g.desktop_menu, g.menu_on), (g.peek, g.show_keys), g.clips_key && c.feeds.clipboard, (c.bar.reserve_space, c.bar.maximised), c.bar.hide)
+            ((g.replace_taskbar, g.only, g.fan, g.search_key, g.tasks), g.win_key, g.alt_tab, g.media_keys, (g.desktop_menu, g.menu_on), (g.peek, g.show_keys), g.clips_key && c.feeds.clipboard, (c.bar.reserve_space, c.bar.maximised), (c.bar.hide, g.keys.clone()))
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -3070,6 +3157,81 @@ mod tests {
             a.input(Ev::Key(0x1B));
             run(&mut a, 300);
             assert_eq!(wins::foreground(), front);
+            a.leave();
+        }
+    }
+
+    /// Kept where they are, one of them still moves when it is held down first. Run it alone, with `VITRAL_HOME` at an
+    /// empty folder.
+    #[test]
+    #[ignore = "needs a desktop"]
+    fn an_island_held_down_comes_loose() {
+        use windows::Win32::UI::Input::KeyboardAndMouse::*;
+        std::env::var("VITRAL_HOME").expect("a folder of its own");
+        unsafe {
+            RoInitialize(RO_INIT_SINGLETHREADED).unwrap();
+            let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA }).unwrap();
+            windows::Win32::System::Ole::OleInitialize(None).unwrap();
+            let mut a = App::new(Run { trial: true, hands_off: true, ..Default::default() }).unwrap();
+            let run = |a: &mut App, ms: u64| {
+                let end = Instant::now() + Duration::from_millis(ms);
+                while Instant::now() < end {
+                    let _ = PostThreadMessageW(windows::Win32::System::Threading::GetCurrentThreadId(), WM_NULL, Default::default(), Default::default());
+                    a.turn();
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            };
+            a.st.model.set(true);
+            a.st.cfg.bar.locked = true;
+            run(&mut a, 1500);
+            let n = a.screens.iter().position(|s| s.m.id == a.st.main).unwrap();
+            let (h, k) = (a.screens[n].input, a.screens[n].scale);
+            // The one beside it makes room, and the music grows from its middle with each song.
+            let all = |a: &App| Island::ALL.iter().filter(|i| !matches!(i, Island::Clock | Island::Cpu)).filter_map(|i| Some((*i, a.screens[n].island(*i).map(|r| if *i == Island::Pill { r.cx() } else { r.x })?.round()))).collect::<Vec<_>>();
+            let clock = |a: &App| a.screens[n].island(Island::Clock).unwrap();
+            let px = |x: f32, y: f32| ((x * k) as i32, (y * k) as i32);
+            // Pressed for so long, moved by so much, and let go.
+            let carry = |a: &mut App, ms: u64, by: f32| {
+                let r = clock(a);
+                let (x, y) = px(r.x + 8.0, r.cy());
+                a.input(Ev::Press(h, Button::Left, x, y));
+                a.settle();
+                run(a, ms);
+                for i in 1..=10 {
+                    let (x, y) = px(r.x + 8.0 + by * i as f32 / 10.0, r.cy());
+                    a.input(Ev::Move(h, x, y));
+                    a.settle();
+                }
+                let (x, y) = px(r.x + 8.0 + by, r.cy());
+                a.input(Ev::Release(h, Button::Left, x, y));
+                a.settle();
+                run(a, 600);
+            };
+            let (home, others) = (clock(&a), all(&a));
+            let to = if home.x > 300.0 { -60.0 } else { 60.0 };
+            carry(&mut a, 60, to);
+            assert_eq!((clock(&a), a.shown.held.is_none()), (home, true), "a quick drag does nothing");
+            carry(&mut a, 700, to);
+            assert!((clock(&a).x - home.x - to).abs() < 12.0, "from {home:?} to {:?}", clock(&a));
+            assert_eq!(all(&a), others, "the others stay");
+            assert!(a.st.cfg.bar.locked);
+            let there = clock(&a);
+            carry(&mut a, 60, -to);
+            assert_eq!(clock(&a), there, "kept again, where it was let go");
+            // Escape in the middle.
+            let bar = a.st.cfg.bar.clone();
+            let (x, y) = px(there.x + 8.0, there.cy());
+            a.input(Ev::Press(h, Button::Left, x, y));
+            run(&mut a, 700);
+            assert_eq!(a.st.loose, Some((a.st.main, Island::Clock)), "and it shows");
+            a.input(Ev::Move(h, x + (40.0 * k) as i32, y));
+            assert!(a.shown.held.is_some());
+            let esc = |up| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_ESCAPE, dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, ..Default::default() } } };
+            SendInput(&[esc(false), esc(true)], size_of::<INPUT>() as i32);
+            run(&mut a, 50);
+            a.input(Ev::Release(h, Button::Left, x + (40.0 * k) as i32, y));
+            run(&mut a, 600);
+            assert_eq!((clock(&a), &a.st.cfg.bar), (there, &bar), "as before");
             a.leave();
         }
     }

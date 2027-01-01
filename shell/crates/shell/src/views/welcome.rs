@@ -32,7 +32,7 @@ const PLAYER: u8 = STYLE + 1;
 /// What is new since the last version, one thing a page. These come after an update, not in the installer.
 pub const NEWS: u8 = PLAYER + 1;
 /// How many of them have a picture. One more lists what works better.
-const PICTURED: u8 = 4;
+const PICTURED: u8 = 5;
 const LAST_NEWS: u8 = NEWS + PICTURED;
 
 pub fn size(step: u8) -> (f32, f32) {
@@ -176,7 +176,7 @@ fn page(ui: &mut Ui, step: u8) {
         foot.cut_right(16.0);
     }
     if st.setup && step != 1 {
-        let note = if step == GUIDE { tr("You are trying it out. To install it, open the installer again.") } else if st.cfg.general.only { tr("Nothing is installed yet.") } else { tr("What you see around this window is a preview: it changes as you choose. Nothing is installed yet.") };
+        let note = if step == GUIDE { tr("You are trying it out and nothing is saved. To install it, open the installer again.") } else if step == LAST { tr("Nothing is installed yet. If you only try it, what you chose is lost when you quit.") } else if st.cfg.general.only { tr("Nothing is installed yet.") } else { tr("What you see around this window is a preview: it changes as you choose. Nothing is installed yet.") };
         // Two lines of about the same length.
         let r = foot.cut_left(foot.w.min(400.0));
         let high = ui.p.shared().measure(note, 13.0, 400, Some(r.w)).1;
@@ -241,14 +241,15 @@ fn page(ui: &mut Ui, step: u8) {
             say(ui, &mut a, tr("It is what the bar and every window of Horizon are made of. This very window changes as you choose."), c.text);
             say(ui, &mut a, tr("Live and Wallpaper look the same while there is only the wallpaper behind. The difference shows when Horizon is over a window, as in the pictures."), c.dim);
             say(ui, &mut a, tr("If your PC is old or runs on battery, Wallpaper or Solid suit it best."), c.dim);
-            let now = st.cfg.look.glass;
+            let now = (st.cfg.look.glass, st.cfg.look.frosted());
             let all = [
-                ("glass-liquid", tr("Liquid"), tr("Thick glass: things bend at the edges. The prettiest, and the most work for the PC."), Glass::Liquid),
-                ("glass-live", tr("Live"), tr("Steamed-up glass: what is behind shows blurred, even while it moves."), Glass::Live),
-                ("glass-wallpaper", tr("Wallpaper"), tr("Always your wallpaper, blurred, even over a window. Less work for the PC."), Glass::Wallpaper),
-                ("glass-solid", tr("Solid"), tr("One plain colour. The easiest to read and the least work."), Glass::Solid),
+                ("glass-liquid", tr("Liquid"), tr("Thick glass: things bend at the edges. The prettiest, and the most work for the PC."), Glass::Liquid, false),
+                ("glass-frosted", tr("Frosted"), tr("Between Liquid and Live: blurred in the middle, and things bend at the edges."), Glass::Liquid, true),
+                ("glass-live", tr("Live"), tr("Steamed-up glass: what is behind shows blurred, even while it moves."), Glass::Live, false),
+                ("glass-wallpaper", tr("Wallpaper"), tr("Always your wallpaper, blurred, even over a window. Less work for the PC."), Glass::Wallpaper, false),
+                ("glass-solid", tr("Solid"), tr("One plain colour. The easiest to read and the least work."), Glass::Solid, false),
             ];
-            rows(ui, right, 1.62, true, all.into_iter().map(|(pic, name, what, g)| Tile(pic, name, what, now == g, set(move |c| c.look.glass = g))).collect());
+            rows(ui, right, 1.62, true, all.into_iter().map(|(pic, name, what, g, frosted)| Tile(pic, name, what, now == (g, frosted), set(move |c| c.look.set_glass(g, frosted)))).collect());
         }
         4 => {
             title(ui, &mut a, tr("What is comfortable for you?"));
@@ -361,6 +362,7 @@ fn page(ui: &mut Ui, step: u8) {
             };
             let yes = |on: bool| if on { tr("Yes") } else { tr("No") };
             let glass = match st.cfg.look.glass {
+                Glass::Liquid if st.cfg.look.frosted() => tr("Frosted"),
                 Glass::Liquid => tr("Liquid"),
                 Glass::Live => tr("Live"),
                 Glass::Wallpaper => tr("Wallpaper"),
@@ -482,9 +484,10 @@ fn new(st: &State, i: u8) -> New {
     let g = &st.cfg.general;
     let n = |pic, title, what, keys| New { pic, title, what, keys, on: None, flip: |_| () };
     match i {
-        0 => n("news-discord", tr("Your Discord call, in an island"), tr("Who is in it and who speaks. Mute yourself, or turn somebody down, without leaving what you are doing."), tr("Settings > Connections")),
-        1 => n("news-links", tr("Connections, step by step"), tr("Discord, Spotify and your AI plans on one page. It tells you what to press, one step after the other."), tr("Settings > Connections")),
-        2 => n("news-gears", tr("Every island with its own gear"), tr("What it shows is chosen right there. Press the gear and see the change behind it."), tr("Settings > Islands")),
+        0 => n("news-share", tr("Share your screen from the island"), tr("In a Discord call, press the button with the screen and choose a screen or a program. Change it or stop there, without opening Discord."), tr("Settings > Connections")),
+        1 => n("news-discord", tr("Your Discord call, in an island"), tr("Who is in it and who speaks. Mute yourself, or turn somebody down, without leaving what you are doing."), tr("Settings > Connections")),
+        2 => n("news-loose", tr("Fixed islands can be moved too"), tr("Hold one down for half a second. When its edge lights up, drag it. Then it stays put again."), tr("Settings > Islands")),
+        3 => n("news-cuts", tr("Shortcuts of your own"), tr("Another program uses the same keys? Click them and press new ones."), tr("Settings > Shortcuts")),
         _ => New {
             on: Some(g.show_keys != ShowKeys::Off),
             flip: |c| c.general.show_keys = if c.general.show_keys == ShowKeys::Off { ShowKeys::Desktop } else { ShowKeys::Off },
@@ -522,11 +525,11 @@ fn news(ui: &mut Ui, step: u8) {
     }
     if step == LAST_NEWS {
         let all = [
+            (tr("Connections, step by step"), tr("Discord, Spotify and your AI plans, in Settings > Connections.")),
+            (tr("Every island with its own gear"), tr("What it shows is chosen there: Settings > Islands.")),
+            (tr("Frosted glass"), tr("It is a glass of its own now, beside Liquid: Settings > Appearance.")),
+            (tr("Quitting"), tr("It tells you how to open Horizon again before you go.")),
             (tr("Springy bounces for real"), tr("Panels and menus now overshoot and come back: Settings > Appearance.")),
-            (tr("Windows key and Alt+Tab"), tr("They open Horizon's own over programs run as administrator too.")),
-            (tr("Search"), tr("It finds the settings of Windows by everyday words, like uninstall.")),
-            (tr("Light glass"), tr("It shows your colour in the light theme too: Settings > Appearance.")),
-            (tr("Time of notifications"), tr("It is clearer which apps follow the general time, and which have their own.")),
         ];
         let mut q = a.inset(26.0, 0.0);
         q.cut_top(8.0);

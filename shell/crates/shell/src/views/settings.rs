@@ -468,7 +468,7 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
         if let Some(needs) = self.options(i) {
             let w = rect(q.right() - room - 36.0, q.y + tall + 5.0, 28.0, 30.0);
             room += 32.0;
-            let (name, act) = if i == Island::Discord { (tr("Connections"), Act::Steps(Field::Discord)) } else { (tr("Options"), Act::Open(What::Menu(Menu::Island(i)))) };
+            let (name, act) = if i == Island::Discord && needs { (tr("Connections"), Act::Steps(Field::Discord)) } else { (tr("Options"), Act::Open(What::Menu(Menu::Island(i)))) };
             // It wants to be looked at while the island has nothing to show without it.
             self.ui.p.icon(g::SETTINGS, w, 14.0, if needs { self.ui.c.accent } else { self.ui.c.dim });
             let s = self.ui.spot(w, name, 9.0, act);
@@ -655,7 +655,8 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
                 self.ui.text(title, r.inset(4.0, 0.0), 13.5, 400, self.ui.c.text);
             }
         }
-        let most = if self.a.w > 640.0 { 4 } else if all.len() == 3 { 3 } else { 2 };
+        // Five in rows of four would leave one alone.
+        let most = if self.a.w > 640.0 { if all.len() == 5 { 3 } else { 4 } } else if all.len() == 3 { 3 } else { 2 };
         for row in all.chunks(most) {
             // Two of them would be giants.
             let w = (self.a.w - GAP * (most.min(all.len()) - 1) as f32) / most.min(all.len()) as f32;
@@ -812,7 +813,7 @@ pub fn trouble(t: vitral_platform::spotify::Trouble) -> &'static str {
         Premium => tr("Spotify asks for Premium for this"),
     }
 }
-fn part_name(p: Part) -> &'static str {
+pub fn part_name(p: Part) -> &'static str {
     match p {
         Part::Music => tr("Music"),
         // No choice any more.
@@ -829,10 +830,14 @@ fn part_name(p: Part) -> &'static str {
         Part::Quick => tr("Quick settings"),
         Part::Desktop => tr("Show desktop"),
         Part::Bin => tr("Recycle Bin"),
+        Part::Mute => tr("Mute mic"),
+        Part::Deafen => tr("Deafen"),
+        Part::Share => tr("Share screen"),
+        Part::Leave => tr("Leave the call"),
     }
 }
 /// As it looks on the bar.
-fn part_glyph(st: &State, p: Part) -> char {
+pub fn part_glyph(st: &State, p: Part) -> char {
     match p {
         Part::Music | Part::Previous | Part::Next => g::MUSIC_NOTE,
         Part::Cpu => g::SPEED,
@@ -847,6 +852,10 @@ fn part_glyph(st: &State, p: Part) -> char {
         Part::Battery => g::BATTERY[8],
         Part::Quick => g::TUNE,
         Part::Bin => g::DELETE,
+        Part::Mute => g::MIC,
+        Part::Deafen => g::HEADPHONES,
+        Part::Share => g::SCREEN,
+        Part::Leave => g::HANG_UP,
     }
 }
 /// What a click on it opens, where its name does not say it.
@@ -929,7 +938,8 @@ fn general_rows(l: &mut List) {
     }
     l.button(tr("What is new"), tr("What came with this version, with pictures"), tr("See it"), Act::Open(What::Welcome(super::welcome::NEWS)));
     l.button(tr("Tour of Horizon"), tr("What you can do with it, with pictures"), tr("Open"), Act::Open(What::Welcome(super::welcome::GUIDE)));
-    l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
+    l.button(tr("Restart Horizon"), tr("If something looks wrong. Your programs stay open."), tr("Restart"), Act::Again);
+    l.button(tr("Quit"), tr("The Windows taskbar comes back at once. To open Horizon again, look for Horizon on-off in the Start menu."), tr("Quit"), Act::Quit);
     l.section(tr("Privacy"));
     l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
     l.note(tr("While a song plays, its name goes to lrclib.net to find the lyrics; you can switch that off in Music. Wallhaven is asked for wallpapers only when you open the picker. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, the songs to come from Spotify, and your call in Discord with the pictures of who is in it, with your permission. Web searches open in your browser."));
@@ -941,11 +951,11 @@ fn look_rows(l: &mut List) {
     let cfg = &st.cfg;
     let open = |l: &mut List| {
         l.toggle(tr("Over all displays"), tr("The fan of wallpapers goes on over the display beside it, except where a game or a film fills the screen"), cfg.general.fan_all, |c| c.general.fan_all ^= true);
-        l.button("Win+Shift+F", "", tr("Open"), Act::Walls)
+        l.button(&keys(l.ui.st, Cut::Walls), "", tr("Open"), Act::Walls)
     };
     if !cfg.general.only {
         l.section(tr("Wallpapers"));
-        l.toggle(tr("Choose wallpapers"), tr("Win+Shift+F opens them like a fan; also in the menu of the desktop"), cfg.general.fan, |c| c.general.fan ^= true);
+        l.toggle(tr("Choose wallpapers"), &tr("{} opens them like a fan; also in the menu of the desktop").replace("{}", &keys(st, Cut::Walls)), cfg.general.fan, |c| c.general.fan ^= true);
         if cfg.general.fan {
             l.toggle(tr("Change the wallpaper from the desktop"), tr("A thin line above the apps that opens when you point at it"), cfg.widgets.walls, |c| c.widgets.walls ^= true);
             open(l);
@@ -974,25 +984,20 @@ fn look_rows(l: &mut List) {
     let theme = |pic, name, t: Theme| Tile { pic: Pic::Shown(pic), name, sub: "", on: cfg.look.theme == t, act: Act::Set(Rc::new(move |c| c.look.theme = t)) };
     l.tiles(tr("Theme"), true, vec![theme("dark", tr("Dark"), Theme::Dark), theme("light", tr("Light"), Theme::Light), theme("auto", tr("Like Windows"), Theme::Auto)]);
     accent(l);
-    let glass = |pic, name, sub, t: Glass| Tile { pic: Pic::Shown(pic), name, sub, on: cfg.look.glass == t, act: Act::Set(Rc::new(move |c| c.look.glass = t)) };
+    let glass = |pic, name, sub, t: Glass, frosted: bool| Tile { pic: Pic::Shown(pic), name, sub, on: (cfg.look.glass, cfg.look.frosted()) == (t, frosted), act: Act::Set(Rc::new(move |c| c.look.set_glass(t, frosted))) };
     l.tiles(
         tr("Background"),
         true,
         vec![
-            glass("glass-liquid", tr("Liquid"), tr("Bends what is behind, like real glass"), Glass::Liquid),
-            glass("glass-live", tr("Live"), tr("Blurs what is behind"), Glass::Live),
-            glass("glass-wallpaper", tr("Wallpaper"), tr("Always shows the wallpaper; costs less"), Glass::Wallpaper),
-            glass("glass-solid", tr("Solid"), tr("One colour, nothing shows through"), Glass::Solid),
+            glass("glass-liquid", tr("Liquid"), tr("Bends what is behind, like real glass"), Glass::Liquid, false),
+            glass("glass-frosted", tr("Frosted"), tr("Blurs what is behind, and bends it at the edges"), Glass::Liquid, true),
+            glass("glass-live", tr("Live"), tr("Blurs what is behind"), Glass::Live, false),
+            glass("glass-wallpaper", tr("Wallpaper"), tr("Always shows the wallpaper; costs less"), Glass::Wallpaper, false),
+            glass("glass-solid", tr("Solid"), tr("One colour, nothing shows through"), Glass::Solid, false),
         ],
     );
-    let flat = cfg.look.body == Body::Flat;
-    if cfg.look.glass == Glass::Liquid {
+    if cfg.look.glass == Glass::Liquid && !cfg.look.frosted() {
         l.pick(tr("Body of the glass"), tr("A drop is round all over, a slab has a flat face, cast glass a sunken one"), picks!(cfg.look.body, look.body; tr("Drop") => Body::Drop, tr("Slab") => Body::Slab, tr("Cast") => Body::Cast, tr("Flat") => Body::Flat));
-    }
-    if cfg.look.glass == Glass::Liquid && flat {
-        l.pick(tr("Kind of liquid glass"), tr("The one of now is clearer and shines; the one of before is more tinted"), picks!(cfg.look.liquid, look.liquid; tr("The one of now") => LiquidStyle::Clear, tr("The one of before") => LiquidStyle::Early));
-    }
-    if cfg.look.glass == Glass::Liquid && (!flat || cfg.look.liquid == LiquidStyle::Clear) {
         if let Some(q) = l.row(tr("Refraction"), tr("How strongly the glass bends what is behind it"), 230.0) {
             let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
             l.ui.slider(r, cfg.look.bend / vitral_core::skin::BEND_MOST, None, tr("Refraction"), Slide::Bend);
@@ -1083,7 +1088,7 @@ fn islands_rows(l: &mut List) {
     if !cfg.general.replace_taskbar || cfg.bar.order.iter().any(|i| *i != Island::Apps && !cfg.bar.below.contains(i)) {
         l.pick(tr("Symmetry"), "", &balances().map(|(b, label)| (label, cfg.bar.balance == b, Rc::new(move |c: &mut Config| c.bar.balance = b) as Change)));
     }
-    l.toggle(tr("Keep them where they are"), if cfg.bar.locked { tr("They cannot be dragged by accident") } else { tr("Now they can be dragged") }, cfg.bar.locked, |c| c.bar.locked ^= true);
+    l.toggle(tr("Keep them where they are"), if cfg.bar.locked { tr("To move one, hold it down for a moment and drag it") } else { tr("Now they can be dragged") }, cfg.bar.locked, |c| c.bar.locked ^= true);
     l.toggle(tr("Shadows"), tr("The dark edge around islands, panels and menus; without it everything lies flat"), cfg.look.shadow, |c| c.look.shadow ^= true);
     let usual = Config::default().bar.places;
     if !cfg.bar.below.is_empty() || !cfg.bar.places.is_empty() && cfg.bar.places != usual {
@@ -1221,13 +1226,14 @@ fn home_rows(l: &mut List) {
 }
 fn panel_rows(l: &mut List) {
     let cfg = &l.ui.st.cfg;
+    let home = keys(l.ui.st, Cut::Home);
     let how = match (cfg.bar.order.contains(&Island::Clock), cfg.general.win_key) {
-        (true, true) => tr("With a click on the clock, or with Win+N"),
-        (true, false) => tr("With a click on the clock"),
-        (false, true) => tr("With Win+N"),
-        (false, false) => tr("From the search, by its name"),
+        (true, true) => tr("With a click on the clock, or with {}").replace("{}", &home),
+        (true, false) => tr("With a click on the clock").into(),
+        (false, true) => tr("With {}").replace("{}", &home),
+        (false, false) => tr("From the search, by its name").into(),
     };
-    l.button(tr("Open the home panel"), how, tr("Open"), Act::Open(What::Home));
+    l.button(tr("Open the home panel"), &how, tr("Open"), Act::Open(What::Home));
     l.section(tr("What the home panel shows"));
     l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
     l.parent(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true, |l| {
@@ -1358,11 +1364,11 @@ fn tools_rows(l: &mut List) {
     }
     if cfg.general.only {
         l.pictured(tr("Windows key"), tr("The search, also with Win+S; the Start button opens the menu of Windows"), cfg.general.search_key, |c| c.general.search_key ^= true);
-        l.toggle("Ctrl+Shift+Esc", tr("Task Manager"), cfg.general.tasks, |c| c.general.tasks ^= true);
+        l.toggle(&keys(l.ui.st, Cut::Tasks), tr("Task Manager"), cfg.general.tasks, |c| c.general.tasks ^= true);
     } else {
-        l.pictured(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+B, Win+N, Win+S, Ctrl+Shift+Esc"), cfg.general.win_key, |c| c.general.win_key ^= true);
+        l.pictured(tr("Windows key"), &tr("Start, Win+1–9, Win+S, {}").replace("{}", &[Cut::Quick, Cut::Tray, Cut::Home, Cut::Tasks].map(|c| keys(l.ui.st, c)).join(", ")), cfg.general.win_key, |c| c.general.win_key ^= true);
     }
-    l.pictured("Win+Shift+F", tr("Choose wallpapers"), cfg.general.fan, |c| c.general.fan ^= true);
+    l.pictured(&keys(l.ui.st, Cut::Walls), tr("Choose wallpapers"), cfg.general.fan, |c| c.general.fan ^= true);
     l.pick(
         tr("Pressed keys"),
         tr("What you press together with the Windows key lights up above the dock, on the main screen."),
@@ -1404,30 +1410,85 @@ fn clips_rows(l: &mut List) {
     let cfg = &l.ui.st.cfg;
     l.section(tr("What you copied"));
     l.parent(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true, |l| {
-        l.pictured("Win+V", tr("What you copied, with pictures and a search"), cfg.general.clips_key, |c| c.general.clips_key ^= true);
+        l.pictured(&keys(l.ui.st, Cut::Clips), tr("What you copied, with pictures and a search"), cfg.general.clips_key, |c| c.general.clips_key ^= true);
         l.toggle(tr("Pictures too"), tr("The last 60; screenshots need this"), cfg.feeds.clipboard_pictures, |c| c.feeds.clipboard_pictures ^= true);
         l.pick(tr("How many texts and files"), tr("What you pin always stays"), picks!(cfg.feeds.clipboard_kept, feeds.clipboard_kept; "50" => 50, "150" => 150, "500" => 500));
     });
     l.note(tr("It stays on this PC and is never sent anywhere."));
 }
+/// The keys of a shortcut, as they are now.
+fn keys(st: &State, c: Cut) -> String {
+    super::caps::combo(st.cfg.general.combo(c), "+")
+}
+fn cut_name(c: Cut) -> &'static str {
+    match c {
+        Cut::Walls => tr("Choose wallpapers"),
+        Cut::Quick => tr("Quick settings"),
+        Cut::Tray => tr("Apps in the background"),
+        Cut::Home => tr("Home panel"),
+        Cut::Clips => tr("What you copied"),
+        Cut::Tasks => tr("Task Manager"),
+    }
+}
+impl List<'_, '_, '_> {
+    /// A shortcut that can be changed: a press on its keys, and then the new ones.
+    fn cut(&mut self, c: Cut) {
+        let st = self.ui.st;
+        let g = &st.cfg.general;
+        let (now, name) = (g.combo(c), cut_name(c));
+        let asked = st.field == Some(Field::Cut(c));
+        let sub = match st.refused.filter(|_| asked) {
+            _ if !asked => String::new(),
+            None => tr("With the Windows key, or with two of Ctrl, Alt and Shift. Esc cancels.").into(),
+            Some((k, why)) => {
+                let by = match why {
+                    Refused::Weak => "",
+                    Refused::Windows => "Windows",
+                    Refused::Apps => tr("Open or switch to an app on the bar"),
+                    Refused::Search => tr("Start and search"),
+                    Refused::Cut(o) => cut_name(o),
+                };
+                let k = super::caps::combo(k, "+");
+                if by.is_empty() {
+                    tr("{} is not enough: add the Windows key, or two of Ctrl, Alt and Shift.").replace("{}", &k)
+                } else {
+                    format!("{} {by}", tr("{} is taken. It is for:").replace("{}", &k))
+                }
+            }
+        };
+        let label = if asked { tr("Press the new keys").into() } else { super::caps::combo(now, " + ") };
+        // Its own keys may be those of another by now.
+        let back = !asked && now != c.usual() && g.refused(c, c.usual()).is_none();
+        let w = self.ui.p.measure(&label, 13.0, 600) + 32.0;
+        let Some(q) = self.row(name, &sub, w + if back { 38.0 } else { 0.0 }) else { return };
+        let r = rect(q.right() - w, q.cy() - 16.0, w, 32.0);
+        self.ui.button(r, None, &label, if asked { Kind::Primary } else { Kind::Normal }, Act::Field(Field::Cut(c))).detail = [name, &sub].join(", ");
+        if back {
+            let usual = tr("Back to {}").replace("{}", &super::caps::combo(c.usual(), "+"));
+            let s = self.ui.icon_button(rect(r.x - 38.0, r.y, 32.0, 32.0), g::UNDO, &usual, Act::Set(Rc::new(move |k| k.general.rekey(c, c.usual()))));
+            (s.detail, s.tip) = (name.into(), Some(usual));
+        }
+    }
+}
 fn keys_rows(l: &mut List) {
     let cfg = &l.ui.st.cfg;
-    l.section(tr("All shortcuts"));
+    l.section(tr("Yours to change"));
     // Only those that work now, as in `take_keys`.
     let k = &cfg.general;
     let whole = k.win_key && !k.only;
+    for (c, on) in [(Cut::Walls, k.fan), (Cut::Quick, whole), (Cut::Tray, whole), (Cut::Home, whole), (Cut::Clips, k.clips_key && cfg.feeds.clipboard), (Cut::Tasks, (whole || k.only) && k.tasks)] {
+        if on {
+            l.cut(c);
+        }
+    }
+    l.note(tr("Click the keys of one to choose others, for example if another program uses them too."));
+    l.section(tr("Always the same"));
     for (k, t, on) in [
         ("Win", tr("Start and search"), whole || k.only && k.search_key),
         ("Win + 1…9", tr("Open or switch to an app on the bar"), whole),
         ("Win + Shift + 1…9", tr("New window of that app"), whole),
-        ("Win + A", tr("Quick settings"), whole),
-        ("Win + B", tr("Apps in the background"), whole),
         ("Win + Ctrl + V", tr("Volume of each app"), whole),
-        ("Win + N", tr("Home panel"), whole),
-        ("Win + V", tr("What you copied"), k.clips_key && cfg.feeds.clipboard),
-        ("Win + Shift + F", tr("Choose wallpapers"), k.fan),
         ("Alt + Tab", tr("Switch windows"), k.alt_tab),
-        ("Ctrl + Shift + Esc", tr("Task Manager"), (whole || k.only) && k.tasks),
         (tr("Space"), tr("Look at the picked file"), k.peek),
         ("Ctrl + ↵", tr("Open a result as administrator"), true),
         ("Esc", tr("Close"), true),

@@ -55,10 +55,6 @@ choice!(
     DiskShows { Free, Activity }
 );
 choice!(
-    /// The card of the lock screen that never closes.
-    LockCard { None, Music, Weather, Notifications, Power }
-);
-choice!(
     /// Where the keys of a shortcut are shown while they are pressed.
     ShowKeys { Off, Desktop, Everywhere }
 );
@@ -110,7 +106,8 @@ choice!(
 );
 choice!(Edge { None, Line, Glow });
 choice!(
-    /// Liquid glass. `Clear`: nearly clear, with its colour and light in the edge. `Early`: the one before it, more tinted.
+    /// Liquid glass. `Clear`: nearly clear, with its colour and light in the edge. `Early`: the one before it, blurred and more tinted; people see it as
+    /// a glass of its own, the frosted one.
     LiquidStyle { Clear, Early }
 );
 choice!(
@@ -136,6 +133,17 @@ choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
 impl Look {
+    /// Liquid glass of the early kind.
+    pub fn frosted(&self) -> bool {
+        self.glass == Glass::Liquid && self.liquid == LiquidStyle::Early
+    }
+    /// The body that is drawn: frosted glass has only the flat one.
+    pub fn body(&self) -> Body {
+        if self.frosted() { Body::Flat } else { self.body }
+    }
+    pub fn set_glass(&mut self, glass: Glass, frosted: bool) {
+        (self.glass, self.liquid) = (glass, if frosted { LiquidStyle::Early } else { LiquidStyle::Clear });
+    }
     /// How much colour light glass has; `None`: this one is not made of it.
     pub fn light(&self, dark: bool) -> Option<LightGlass> {
         (!dark && self.glass == Glass::Liquid && self.body == Body::Flat && self.liquid == LiquidStyle::Clear).then_some(self.light)
@@ -222,7 +230,6 @@ pub struct Config {
     pub feeds: Feeds,
     pub ai: Ai,
     pub widgets: Widgets,
-    pub lock: Lock,
     pub peek: Peek,
     pub tiling: crate::glaze::Tiling,
 }
@@ -264,6 +271,8 @@ pub struct General {
     /// How wide and how tall the settings were made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<[f32; 2]>,
+    /// The shortcuts that were changed.
+    pub keys: BTreeMap<Cut, Combo>,
     /// Programs the user has put in another group of Alt+Tab, by app, and the groups that were given a name. See `groups`.
     pub alt_tab_groups: BTreeMap<String, String>,
     pub alt_tab_names: BTreeMap<String, String>,
@@ -305,7 +314,8 @@ choice!(
 );
 choice!(
     /// The single things on the bar that can be taken off it. `Previous` and `Next` are only there to read older files.
-    Part { Music, Previous, Next, Cpu, Gpu, Hidden, Weather, Notifications, Network, Bluetooth, Sound, Battery, Quick, Desktop, Bin }
+    /// The last four are the buttons of the call.
+    Part { Music, Previous, Next, Cpu, Gpu, Hidden, Weather, Notifications, Network, Bluetooth, Sound, Battery, Quick, Desktop, Bin, Mute, Deafen, Share, Leave }
 );
 choice!(
     /// How the islands along the top share the room: as they were put, or in one of these ways.
@@ -502,7 +512,90 @@ pub struct Ai {
     pub accounts: BTreeMap<String, Seat>,
 }
 
+/// The shortcuts that can be changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Cut {
+    Walls,
+    Quick,
+    Tray,
+    Home,
+    Clips,
+    Tasks,
+}
+impl Cut {
+    pub const ALL: [Cut; 6] = [Cut::Quick, Cut::Tray, Cut::Home, Cut::Clips, Cut::Walls, Cut::Tasks];
+    pub fn usual(self) -> Combo {
+        Combo(match self {
+            Cut::Walls => Combo::WIN | Combo::SHIFT | 0x46,
+            Cut::Quick => Combo::WIN | 0x41,
+            Cut::Tray => Combo::WIN | 0x42,
+            Cut::Home => Combo::WIN | 0x4E,
+            Cut::Clips => Combo::WIN | 0x56,
+            Cut::Tasks => Combo::CTRL | Combo::SHIFT | Combo::ESC,
+        })
+    }
+}
+/// A key, by the number Windows has for it, and what is held with it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Combo(pub u32);
+/// Why a shortcut cannot be had.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Refused {
+    /// It would get in the way of typing, or of what every program has, like Ctrl+C.
+    Weak,
+    Windows,
+    /// Win+1…9 and Win+S, which stay as they are.
+    Apps,
+    Search,
+    Cut(Cut),
+}
+impl Combo {
+    pub const WIN: u32 = 1 << 16;
+    pub const CTRL: u32 = 1 << 17;
+    pub const ALT: u32 = 1 << 18;
+    pub const SHIFT: u32 = 1 << 19;
+    pub const ESC: u32 = 0x1B;
+    pub fn key(self) -> u16 {
+        self.0 as u16
+    }
+    pub fn has(self, m: u32) -> bool {
+        self.0 & m != 0
+    }
+    pub fn refused(self) -> Option<Refused> {
+        let (win, alt) = (self.has(Self::WIN), self.has(Self::ALT));
+        let two = [Self::CTRL, Self::ALT, Self::SHIFT].iter().filter(|m| self.has(**m)).count() > 1;
+        let plain = win && !alt && !self.has(Self::CTRL);
+        // Not Shift and the like, the locks, Print Screen, or the keys for music.
+        let key = matches!(self.key(), 0x08..=0x0D | 0x13 | 0x1B..=0x2B | 0x2D..=0x5A | 0x60..=0x87 | 0xBA..=0xE2);
+        match self.key() {
+            _ if !key || !(win || two) => Some(Refused::Weak),
+            // Locks the computer whatever a program says, the switcher, and closing a window.
+            0x4C if plain => Some(Refused::Windows),
+            0x09 | 0x73 if alt => Some(Refused::Windows),
+            0x53 if plain && self.has(Self::SHIFT) => Some(Refused::Windows),
+            0x53 | 0x51 if plain && !self.has(Self::SHIFT) => Some(Refused::Search),
+            0x31..=0x39 if plain => Some(Refused::Apps),
+            _ => None,
+        }
+    }
+}
+
 impl General {
+    pub fn combo(&self, c: Cut) -> Combo {
+        self.keys.get(&c).copied().unwrap_or(c.usual())
+    }
+    /// Why this cannot be the shortcut for `c`. One that is switched off keeps its keys for when it is on again.
+    pub fn refused(&self, c: Cut, k: Combo) -> Option<Refused> {
+        k.refused().or_else(|| Cut::ALL.into_iter().find(|o| *o != c && self.combo(*o) == k).map(Refused::Cut))
+    }
+    pub fn rekey(&mut self, c: Cut, k: Combo) {
+        if k == c.usual() {
+            self.keys.remove(&c);
+        } else {
+            self.keys.insert(c, k);
+        }
+    }
     /// Nothing is asked for but what runs in processes of its own: listening for two shortcuts is enough.
     pub fn tiny(&self) -> bool {
         self.only && !(self.search_key || self.peek || self.clips_key || self.alt_tab || self.desktop_menu || self.show_keys != ShowKeys::Off)
@@ -535,6 +628,7 @@ impl Default for General {
             search_key: true,
             tasks: true,
             settings: None,
+            keys: BTreeMap::new(),
             alt_tab_groups: BTreeMap::new(),
             alt_tab_names: BTreeMap::new(),
         }
@@ -621,23 +715,6 @@ impl Default for Widgets {
         Self { music: true, lyrics: true, words: false, island: false, heard: true, at: None, screen: String::new(), walls: false, player: Player::Liquid }
     }
 }
-/// What Vitral's lock screen offers, for whoever has it installed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Lock {
-    pub music: bool,
-    pub weather: bool,
-    pub notifications: bool,
-    pub power: bool,
-    /// The title of the next event, for anybody to read.
-    pub event: bool,
-    pub open: LockCard,
-}
-impl Default for Lock {
-    fn default() -> Self {
-        Self { music: true, weather: true, notifications: true, power: true, event: true, open: LockCard::None }
-    }
-}
 /// The look at a file with the space bar; `general.peek` says whether there is one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -711,7 +788,6 @@ impl Config {
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
             widgets: section(&t, "widgets"),
-            lock: section(&t, "lock"),
             peek: section(&t, "peek"),
             tiling: section(&t, "tiling"),
         };
@@ -742,6 +818,11 @@ impl Config {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
+        }
+        self.general.keys.retain(|_, k| k.refused().is_none());
+        if Cut::ALL.iter().any(|c| self.general.refused(*c, self.general.combo(*c)).is_some()) {
+            // Written by hand: one shortcut for two things.
+            self.general.keys.clear();
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.look.across_gap = if self.look.across_gap.is_finite() { self.look.across_gap.clamp(0.0, 200.0) } else { 20.0 };
@@ -780,6 +861,56 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn frosted_glass_is_the_early_liquid_one() {
+        // Whoever had chosen the glass of before keeps it.
+        let mut look = Config::parse("[look]\nglass = \"liquid\"\nliquid = \"early\"\n").look;
+        assert!(look.frosted());
+        look.set_glass(Glass::Live, false);
+        assert!(!look.frosted());
+        look.set_glass(Glass::Liquid, false);
+        assert_eq!((look.frosted(), look.liquid), (false, LiquidStyle::Clear));
+        look.set_glass(Glass::Liquid, true);
+        assert!(look.frosted());
+        look.body = Body::Slab;
+        assert_eq!(look.body(), Body::Flat);
+        look.set_glass(Glass::Liquid, false);
+        assert_eq!(look.body(), Body::Slab);
+    }
+    #[test]
+    fn shortcuts_can_be_changed() {
+        use Refused as R;
+        let mut c = Config::default();
+        assert!(Cut::ALL.iter().all(|k| c.general.refused(*k, k.usual()).is_none()));
+        let g = &mut c.general;
+        for (k, why) in [
+            (0x46, R::Weak),
+            (Combo::CTRL | 0x43, R::Weak),
+            (Combo::SHIFT | 0x46, R::Weak),
+            (Combo::ESC, R::Weak),
+            (Combo::WIN | 0xAF, R::Weak),
+            (Combo::WIN | 0x4C, R::Windows),
+            (Combo::WIN | Combo::SHIFT | 0x53, R::Windows),
+            (Combo::CTRL | Combo::ALT | 0x09, R::Windows),
+            (Combo::WIN | 0x53, R::Search),
+            (Combo::WIN | Combo::SHIFT | 0x33, R::Apps),
+            (Combo::WIN | 0x41, R::Cut(Cut::Quick)),
+        ] {
+            assert_eq!(g.refused(Cut::Walls, Combo(k)), Some(why), "{k:x}");
+        }
+        // Two change places, by way of a third.
+        let (a, f) = (Cut::Quick.usual(), Cut::Walls.usual());
+        g.rekey(Cut::Quick, Combo(Combo::CTRL | Combo::ALT | 0x51));
+        assert_eq!(g.refused(Cut::Walls, a), None);
+        g.rekey(Cut::Walls, a);
+        g.rekey(Cut::Quick, f);
+        let mut back = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(back.general.keys, c.general.keys);
+        assert_eq!((back.general.combo(Cut::Walls), back.general.combo(Cut::Quick)), (a, f));
+        back.general.rekey(Cut::Quick, a);
+        back.repair();
+        assert!(back.general.keys.is_empty(), "one for two");
+    }
     #[test]
     fn only_the_tools_and_back() {
         let new = Config::default();

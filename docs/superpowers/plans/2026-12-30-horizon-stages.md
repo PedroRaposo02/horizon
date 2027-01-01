@@ -42,7 +42,8 @@ To do, in this order:
 - [x] The recycle bin in the dock shows whether it is empty. The Task Manager counts the Intel card once.
 - [ ] Measure the scenes of Eclipse on the Intel display while nothing is being built: Totality seemed the heaviest, about 10 ms per picture against 6 for today's.
 - [ ] The dock: what is around an open app moves with its icon, Eclipse and Cockpit mark open apps in their own way (`around` in `shell/src/views/look.rs`). Pedro has not judged it yet.
-- [ ] Vitral 2.4.0 (`upstream/main`, 60714b0), on a branch of its own. A trial merge had 11 conflicts in 6 files. Of use: keys over programs that run as administrator, search for Windows settings, a light glass colour. Look most closely at light glass and Alt+Tab, and keep our own where the two disagree.
+- [x] Vitral 2.4.0: merged. Its page about what is new took no clicks when it opened while the bar was made; mended in `win.rs`.
+- [x] Vitral 2.4.2: merged, in two steps, because upstream renamed its crates (`smooth_*` is `vitral_*` now). Ours stayed: Win + Shift + F for the wallpapers, the signature of every program in the Task Manager, all looks. Frosted glass has no body of ours (`Look::body`).
 - [ ] Orbit's and Cockpit's Alt+Tab on the Intel display: the background at half size, as Eclipse does it.
 - [ ] Measure the four wallpapers again while nothing is being built.
 - [ ] More of each look: Start, volume and notifications.

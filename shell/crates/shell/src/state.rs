@@ -2,7 +2,7 @@
 use vitral_compose::Bitmap;
 use vitral_core::agents::{Agent, Phase};
 use vitral_core::color::{Color, Palette};
-use vitral_core::config::{Agents, AppsOn, Config, Island, Kind, LockCard, Part, SwitchStyle};
+use vitral_core::config::{Agents, AppsOn, Combo, Config, Cut, Island, Kind, Part, Refused, SwitchStyle};
 use vitral_core::date::Date;
 use vitral_core::edit::TextBox;
 use vitral_core::feeds::{Town, Weather};
@@ -15,6 +15,7 @@ use vitral_core::tasks::Task;
 use vitral_core::usage::Plan;
 use vitral_platform as os;
 use vitral_platform::image::Pixels;
+pub use vitral_platform::share::Source;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -52,6 +53,8 @@ pub enum What {
     /// One piece of that, and whether it is open.
     Bead(Bead, bool),
     Widget(Island),
+    /// What to share in the call; whether that was asked in its panel, and one can go back there.
+    Share(bool),
     Weather,
     /// The folders of the user, from their picture.
     User,
@@ -233,6 +236,37 @@ pub struct Discord {
     pub waiting: bool,
     pub trouble: Option<os::discord::Trouble>,
     pub call: Option<vitral_core::discord::Call>,
+    pub share: Sharing,
+}
+
+/// Something that can be shown to the others in the call.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Goal {
+    pub source: Source,
+    pub name: String,
+    /// Of the desktop on that screen, or the id of the app.
+    pub picture: String,
+}
+/// What the others in the call are shown.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sharing {
+    pub on: bool,
+    /// Not known if it was begun in Discord itself.
+    pub what: Option<Goal>,
+    /// What is on its way.
+    pub next: Option<Goal>,
+    pub ends: bool,
+}
+impl Sharing {
+    pub fn busy(&self) -> bool {
+        self.next.is_some() || self.ends
+    }
+    pub fn seen(&self) -> bool {
+        self.on || self.next.is_some()
+    }
+    pub fn goal(&self) -> Option<&Goal> {
+        self.next.as_ref().or(self.what.as_ref())
+    }
 }
 
 /// Whether this can be the number of an app at Discord or at Spotify.
@@ -290,6 +324,8 @@ pub enum Field {
     Setting,
     /// The number of a colour.
     Accent,
+    /// Not for text: the next keys pressed are the new shortcut.
+    Cut(Cut),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -483,6 +519,9 @@ pub enum Act {
     CallMute(bool),
     CallDeafen(bool),
     CallLeave,
+    /// Show this to the others in the call, or nothing any more.
+    Share(Source),
+    ShareStop,
     /// To the window of this app, or start it.
     Show(String),
     /// Show what is new in one of the user's folders, or in none.
@@ -553,6 +592,8 @@ pub enum Act {
     Update,
     ColorPicker,
     Quit,
+    /// End this copy and start it again.
+    Again,
     /// End this copy and install it with what was chosen.
     Install,
     /// Open the installer, to choose again.
@@ -740,6 +781,10 @@ pub struct State {
     pub song_tab: SongTab,
     pub spotify: Spotify,
     pub discord: Discord,
+    /// Where the screens are, in the order in which Discord counts them.
+    pub views: Vec<(i32, i32, i32, i32)>,
+    /// The island that was held down until it came loose, on that screen.
+    pub loose: Option<(isize, Island)>,
     /// Whose steps are open among the connections.
     pub steps: Option<Field>,
     /// The folder that is open in the panel of the user, and what is new in it once it has been read.
@@ -809,6 +854,8 @@ pub struct State {
     pub month: bool,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
+    /// The last keys pressed for a shortcut, and why they were not taken.
+    pub refused: Option<(Combo, Refused)>,
     pub results: Vec<Hit>,
     /// What the list of copied things shows, and which part of them.
     pub clips: Vec<u64>,
@@ -922,6 +969,8 @@ impl State {
             song_tab: SongTab::Next,
             spotify: Spotify::default(),
             discord: Discord::default(),
+            loose: None,
+            views: vec![],
             steps: None,
             folder: None,
             files: None,
@@ -974,6 +1023,7 @@ impl State {
             month: false,
             drafts: Default::default(),
             field: None,
+            refused: None,
             results: vec![],
             clips: vec![],
             sort: Sort::All,
@@ -1088,6 +1138,22 @@ impl State {
         let b = &self.cfg.bar;
         b.all_screens && (b.apps_on == AppsOn::Own || b.apps_on == AppsOn::MainAndOwn && monitor != self.main)
     }
+    pub fn screen_goal(&self, n: usize) -> Option<Goal> {
+        let (x, y, w, h) = self.views.get(n.checked_sub(1)?)?;
+        Some(Goal { source: Source::Screen(n), name: tr("Screen {}").replace("{}", &n.to_string()), picture: format!("{}{x},{y},{w},{h}", crate::icons::SCREEN) })
+    }
+    /// The windows that can be shared: Discord itself is not among them, nor what is put away, which it does not offer.
+    pub fn window_goals(&self) -> Vec<Goal> {
+        let v: Vec<_> = self.wins.iter().filter(|w| !w.minimized && !os::util::file_stem(&w.exe).to_lowercase().starts_with("discord")).filter_map(|w| Some((w, self.owner.get(&w.hwnd)?))).collect();
+        let alone = |id: &String| v.iter().filter(|x| x.1 == id).count() == 1;
+        v.iter().map(|(w, id)| Goal { source: Source::Window(w.hwnd), name: if alone(id) { self.app_name(id) } else { w.title.clone() }, picture: id.to_string() }).collect()
+    }
+    pub fn goal(&self, s: Source) -> Option<Goal> {
+        match s {
+            Source::Screen(n) => self.screen_goal(n),
+            Source::Window(_) => self.window_goals().into_iter().find(|g| g.source == s),
+        }
+    }
     /// The app buttons of one screen.
     pub fn tasks_on(&self, monitor: isize) -> Vec<Task> {
         if !self.own_only(monitor) {
@@ -1193,29 +1259,6 @@ impl State {
         v.extend(self.own.iter().enumerate().filter(|(_, e)| e.start >= a && e.start < b).map(|(i, e)| (e.start, e.start, e.title.clone(), String::new(), Some(i))));
         v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
-    }
-    /// For the lock screen: the cards it offers, the one that stays open and the next events, a line each.
-    pub fn lock_plan(&self) -> String {
-        let l = &self.cfg.lock;
-        let on = |v: bool, s: &'static str| if v { s } else { "" };
-        let mut out = format!("show{}{}{}{}\n", on(l.music, " music"), on(l.weather, " sky"), on(l.notifications, " news"), on(l.power, " power"));
-        out += match l.open {
-            LockCard::None => "",
-            LockCard::Music => "open music\n",
-            LockCard::Weather => "open sky\n",
-            LockCard::Notifications => "open news\n",
-            LockCard::Power => "open power\n",
-        };
-        if l.event {
-            let today = self.today();
-            for day in [today, today.add(1)] {
-                // At midnight: those of the whole day, and those without an hour.
-                for (at, _, title, ..) in self.agenda(day).into_iter().filter(|e| e.0 > self.now - 300 && e.0 > day.at(0)).take(4) {
-                    out += &format!("next {at} {}\n", title.replace(['\n', '\r'], " "));
-                }
-            }
-        }
-        out
     }
     /// The icons shown beside the clock: those chosen here, or else those Windows shows.
     /// An open window, ours included.
@@ -1406,17 +1449,6 @@ mod tests {
         // With a single bar nothing may go missing.
         st.cfg.bar.all_screens = false;
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
-    }
-    #[test]
-    fn the_lock_screen_hears_of_the_next_event() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None });
-        let d = Date::new(2026, 12, 24);
-        st.now = d.at(12 * 60);
-        let e = |title: &str, start, all_day| Event { title: title.into(), place: String::new(), start, end: start + 600, all_day };
-        st.events = vec![e("Holiday", d.at(0), true), e("Gone", d.at(9 * 60), false), e("Dentist\nshow", d.at(16 * 60), false), e("Later", d.add(1).at(60), false)];
-        assert_eq!(st.lock_plan(), format!("show music sky news power\nnext {} Dentist show\nnext {} Later\n", d.at(16 * 60), d.add(1).at(60)));
-        (st.cfg.lock.event, st.cfg.lock.music, st.cfg.lock.open) = (false, false, LockCard::Weather);
-        assert_eq!(st.lock_plan(), "show sky news power\nopen sky\n");
     }
     #[test]
     fn a_holiday_lasts_all_day() {

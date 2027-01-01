@@ -24,6 +24,7 @@ Changed for Vitral:
 - `--tasks --still out.png` draws it into a picture, `idle=20` measures it at rest (`still.rs`), and `--still times` how
   long it takes to answer (`times.rs`).
 - Columns fill the table; those that do not fit are left out from the right (`fit_columns`).
+- In its own list it has a name and a row apart from the rest of Horizon (`model/rows.rs`).
 - `common` has only the modules this needs.
 
 The rules it keeps: `tasks/RULES.md`.

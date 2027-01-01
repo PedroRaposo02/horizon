@@ -106,6 +106,8 @@ Three themes and a small plugin that changes them along with Horizon. It also op
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> | Task Manager |
 | <kbd>Space</kbd> | Look at the chosen file |
 
+Six of them can be changed under *Settings > Shortcuts*.
+
 **Tiling**
 
 | Keys | |
