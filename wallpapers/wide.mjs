@@ -1,6 +1,7 @@
 // One wide picture for all displays: node wide.mjs [name ...]
 // wide/<name>.png or .jpg + desk.json + src/wide.js  ->  ready/horizon-<name>-wide/
 // Colours and title come from the picture and its name. wide/<name>.json changes them: { "title", "accent", "second", "surface" }
+// and says where it belongs: "set" is space or seasons, and for the seasons "mood" is spring, summer, autumn or winter.
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, copyFileSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -79,6 +80,8 @@ for (const name of names) {
   const { accent, second, surface } = { ...seen, ...own };
   for (const c of [accent, second, surface]) if (!/^#[0-9a-f]{6}$/i.test(c)) throw Error(`${more}: "${c}" is not a colour like #f0a24c`);
   const theme = { accent, second, surface };
+  for (const [key, known] of [['set', ['space', 'seasons']], ['mood', ['spring', 'summer', 'autumn', 'winter']]])
+    if (own[key] !== undefined && !known.includes(own[key])) throw Error(`${more}: "${key}" is one of ${known.join(', ')}`);
   const title = own.title ?? `Horizon - ${name.split('-').map(w => w[0]?.toUpperCase() + w.slice(1)).join(' ')} (wide)`;
   const out = join(root, 'ready', `horizon-${name}-wide`), picture = 'picture' + extname(file);
   rmSync(out, { recursive: true, force: true });
@@ -86,7 +89,7 @@ for (const name of names) {
   copyFileSync(file, join(out, picture));
   copyFileSync(join(root, 'src/wide.js'), join(out, 'wide.js'));
   writeFileSync(join(out, 'preview.jpg'), Buffer.from(seen.preview, 'base64'));
-  writeFileSync(join(out, 'vitral.json'), JSON.stringify(theme, null, 2) + '\n');
+  writeFileSync(join(out, 'vitral.json'), JSON.stringify({ ...theme, set: own.set, mood: own.mood }, null, 2) + '\n');
   writeFileSync(join(out, 'desk.js'), `// Written by wide.mjs from desk.json\nwindow.WIDE = ${JSON.stringify({ name, picture, theme, desk }, null, 2)};\n`);
   writeFileSync(join(out, 'index.html'), `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Horizon</title><style>

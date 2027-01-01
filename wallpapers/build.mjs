@@ -85,8 +85,8 @@ canvas{display:block;width:100vw;height:100vh}
         { label: 'Full: every pixel of the screen', value: '1' }, { label: 'Two thirds', value: '0.67' }, { label: 'Half', value: '0.5' }] },
     } },
   }, null, 2) + '\n');
-  // For the fork: exact colours, instead of a guess from a picture of the screen. See the design document.
-  writeFileSync(join(out, 'vitral.json'), JSON.stringify(s.theme, null, 2) + '\n');
+  // For the fork: exact colours, instead of a guess from a picture of the screen, and the set it belongs to. See the README.
+  writeFileSync(join(out, 'vitral.json'), JSON.stringify({ ...s.theme, set: s.set, mood: s.mood }, null, 2) + '\n');
   const pic = join(root, 'previews', `${name}.jpg`);
   if (existsSync(pic)) copyFileSync(pic, join(out, 'preview.jpg'));
   else console.warn(`${name}: previews/${name}.jpg is missing, and Vitral hides wallpapers without one`);

@@ -1040,7 +1040,9 @@ impl App {
             Ev::Call(Call::Peek) => self.peek_key(!keys::PEEKING.load(Relaxed)),
             Ev::Colour(c) => {
                 self.wall_told = Some(Instant::now());
-                self.st.accent = vitral_core::color::rgb(c);
+                let (c, of) = vitral_core::sets::unpack(c);
+                self.st.accent = c;
+                self.belongs(of);
                 self.look();
                 self.restyle();
             }
@@ -1415,13 +1417,14 @@ impl App {
             }
             Msg::Settled => self.wallpaper(false),
             Msg::Tiles(c) => self.side_by_side_now(c),
-            Msg::Wallpaper(small, accent, blurred) => {
+            Msg::Wallpaper(small, accent, blurred, of) => {
                 st.icons.borrow_mut().retain(|k, _| !k.starts_with(crate::icons::SCREEN));
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                                 let glass = !self.walls.is_empty();
-                if accent != st.accent || glass {
-                    st.accent = accent;
+                let other = of.is_some_and(|of| self.belongs(of));
+                if accent != self.st.accent || glass || other {
+                    self.st.accent = accent;
                     self.look();
                     self.restyle();
                 }
@@ -1583,6 +1586,20 @@ impl App {
         if vitral_tasks::is_open() {
             self.dress_tasks();
         }
+    }
+    /// The set of the wallpaper: with another one comes another look. What is seen follows in `look` and `restyle`.
+    fn belongs(&mut self, of: vitral_core::sets::Belongs) -> bool {
+        let was = self.st.cfg.look.clone();
+        let other = self.st.cfg.look.enter(of);
+        if was != self.st.cfg.look {
+            self.st.cfg.repair();
+            self.unsaved.config = true;
+            self.after(Tick::Save, 400);
+        }
+        if was.font != self.st.cfg.look.font {
+            self.gfx.shared.set_family(&self.st.cfg.look.font);
+        }
+        other
     }
     /// The Task Manager is a program of its own: it finds the colours and the typeface in a file.
     pub fn dress_tasks(&self) {

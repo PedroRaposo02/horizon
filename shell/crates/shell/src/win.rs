@@ -53,6 +53,7 @@ pub enum Ev {
     /// Another instance was started with this request.
     Call(Call),
     /// The colour of the wallpaper that is about to come, 0xRRGGBB.
+    /// See `sets::pack`.
     Colour(u32),
     /// Files or text dragged over a window; `None` when it leaves.
     Drag(isize, Option<(i32, i32)>),
@@ -438,8 +439,8 @@ pub fn call(c: Call) -> Option<u32> {
     send(c as usize, 0)
 }
 const COLOUR: usize = 5;
-pub fn colour(c: vitral_core::color::Color) {
-    let _ = send(COLOUR, i64::from_str_radix(&c.hex()[1..], 16).unwrap_or(0) as isize);
+pub fn colour(c: vitral_core::color::Color, of: vitral_core::sets::Belongs) {
+    let _ = send(COLOUR, vitral_core::sets::pack(c, of) as isize);
 }
 fn send(what: usize, more: isize) -> Option<u32> {
     unsafe {

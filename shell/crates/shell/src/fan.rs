@@ -860,8 +860,10 @@ impl Chooser {
         self.told = true;
         let i = self.fan.middle();
         // Long before the picture is on the desktop, so that the bar comes back in its colour.
-        if let Some(c) = self.items[i].accent {
-            win::colour(c);
+        // One of Wallpaper Engine may say it exactly, and bring another look.
+        let (own, of) = if let From::Live(l) = &self.items[i].from { vitral_platform::theme::of(&l.project) } else { (None, None) };
+        if let Some(c) = own.or(self.items[i].accent) {
+            win::colour(c, of);
         }
         let (from, file) = (self.items[i].from.clone(), self.items[i].file.take());
         let (post, all) = (self.post.clone(), std::iter::once(&self.m).chain(&self.others).cloned().collect::<Vec<_>>());

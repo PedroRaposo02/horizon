@@ -23,6 +23,7 @@ pub mod release;
 pub mod removal;
 pub mod scenes;
 pub mod search;
+pub mod sets;
 pub mod skin;
 pub mod span;
 pub mod spotify;

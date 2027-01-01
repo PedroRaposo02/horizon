@@ -58,4 +58,6 @@ nebula: `flow`, `gas`, `sky`. aurora: `all 0 6`. For the galaxy and the seven ne
 
 Title and colours are taken from the picture. To choose them, write `wide\name.json`: `{ "title": "...", "accent": "#f0a24c", "second": "#7f9fd8", "surface": "#170e08" }`, any of them.
 
+**Sets.** A wallpaper says where it belongs in its `vitral.json`: `"set": "space"` or `"set": "seasons"`, and for the seasons `"mood": "spring"`, `"summer"`, `"autumn"` or `"winter"` (without one, the season of today). Horizon puts on the look of a set when its first wallpaper comes onto the desktop: Settings, Appearance. For the painted ones it is written in `src\list.json`, for a picture in `wide\name.json`: `{ "set": "seasons", "mood": "spring" }`. Any other project of Wallpaper Engine can have a `vitral.json` too; only `accent` is needed beside it if the colour is to be exact.
+
 It appears once from the left, over both displays, and then nothing runs. Both start on the same tick of the clock, so it can take up to three seconds to begin. Building needs Edge or Chrome, which reads the picture without a window.

@@ -306,6 +306,14 @@ pub struct Look {
     pub across: bool,
     /// What is between the pictures of two displays, in mm: their edges.
     pub across_gap: f32,
+    /// The look of each set of wallpapers, whether it follows them, and the one that is on the desktop. See `sets`.
+    pub follow: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set: Option<crate::sets::Set>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mood: Option<crate::sets::Mood>,
+    #[serde(default = "BTreeMap::new")]
+    pub sets: BTreeMap<crate::sets::Set, crate::sets::Worn>,
 }
 
 choice!(
@@ -655,6 +663,10 @@ impl Default for Look {
             shadow: true,
             across: false,
             across_gap: 20.0,
+            follow: true,
+            set: None,
+            mood: None,
+            sets: crate::sets::usual(),
         }
     }
 }
@@ -828,6 +840,7 @@ impl Config {
         self.look.across_gap = if self.look.across_gap.is_finite() { self.look.across_gap.clamp(0.0, 200.0) } else { 20.0 };
         let within = |v: f32, most: f32| if v.is_finite() { v.clamp(0.0, most) } else { 1.0 };
         (self.look.corners, self.look.bend) = (within(self.look.corners, 1.0), within(self.look.bend, crate::skin::BEND_MOST));
+        self.look.keep_sets();
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 28.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();

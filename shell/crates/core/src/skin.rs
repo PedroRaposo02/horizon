@@ -9,12 +9,17 @@ const INSTRUMENTS: &str = "Bahnschrift";
 pub const BEND_MOST: f32 = 1.6;
 
 impl Skin {
+    /// Corners, edge and tint.
+    pub fn values(self) -> (f32, Edge, f32) {
+        match self {
+            Skin::Orbit => (1.0, Edge::None, 0.5),
+            Skin::Cockpit => (0.1, Edge::Line, 0.55),
+            Skin::Eclipse => (0.4, Edge::Glow, 0.42),
+        }
+    }
     pub fn put_on(self, l: &mut Look) {
-        (l.skin, l.corners, l.edge, l.tint) = match self {
-            Skin::Orbit => (self, 1.0, Edge::None, 0.5),
-            Skin::Cockpit => (self, 0.1, Edge::Line, 0.55),
-            Skin::Eclipse => (self, 0.4, Edge::Glow, 0.42),
-        };
+        l.skin = self;
+        (l.corners, l.edge, l.tint) = self.values();
         // A typeface that the user chose stays.
         if self == Skin::Cockpit && l.font.is_empty() {
             l.font = INSTRUMENTS.into();

@@ -77,7 +77,8 @@ pub enum Msg {
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
-    Wallpaper(Pixels, Color, Vec<(isize, Pixels)>),
+    /// The last is the set it belongs to, if that is known by now.
+    Wallpaper(Pixels, Color, Vec<(isize, Pixels)>, Option<vitral_core::sets::Belongs>),
     /// It has come out of the dark, if it does that.
     Settled,
     /// About the windows that GlazeWM has put side by side.
@@ -584,7 +585,7 @@ pub fn wallpaper(link: &Link, main: (i32, i32, i32, i32), screens: Vec<(isize, i
             Err(_) if !told && os::wallpaper::engine_draws() => None,
             _ => Some(given(at, a, b)),
         };
-        let own = if told { None } else { os::theme::accent() };
+        let (own, of) = if told { (None, None) } else { let (own, of) = os::theme::accent(); (own, Some(of)) };
         let small = look(main, 320, 180);
         // Whoever waits for it asks again when it has settled.
         let Some(accent) = own.or_else(|| small.as_ref().map(accent)) else { return };
@@ -598,7 +599,7 @@ pub fn wallpaper(link: &Link, main: (i32, i32, i32, i32), screens: Vec<(isize, i
                 (id, p)
             })
             .collect();
-        link.send(Msg::Wallpaper(small, accent, blurred));
+        link.send(Msg::Wallpaper(small, accent, blurred, of));
     });
 }
 

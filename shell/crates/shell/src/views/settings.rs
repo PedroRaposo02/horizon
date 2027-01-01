@@ -1,5 +1,6 @@
 //! Settings. What a page is about stands there as it is, beside it or under it the list of what can be changed;
 //! every change applies at once and shows. The pages are along the bottom.
+mod sets;
 use super::bar::{limit, utc};
 use super::stage;
 use crate::state::*;
@@ -967,8 +968,8 @@ fn look_rows(l: &mut List) {
         open(l);
     }
     l.section(tr("Look"));
-    let skin = |name, s: Skin| (name, cfg.look.skin == s, Rc::new(move |c: &mut Config| s.put_on(&mut c.look)) as Change);
-    l.pick(tr("Look"), tr("Changes the corners, the edges, the tint and the letters together"), &[skin(tr("Orbit"), Skin::Orbit), skin(tr("Cockpit"), Skin::Cockpit), skin(tr("Eclipse"), Skin::Eclipse)]);
+    l.pick(tr("Look"), tr("Changes the corners, the edges, the tint and the letters together"), &sets::skins(cfg.look.skin, |c, s| s.put_on(&mut c.look)));
+    sets::rows(l);
     if let Some(q) = l.row(tr("Corners"), tr("From square to round"), 230.0) {
         let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
         l.ui.slider(r, cfg.look.corners, None, tr("Corners"), Slide::Corners);

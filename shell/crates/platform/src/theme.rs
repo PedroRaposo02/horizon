@@ -1,5 +1,6 @@
 //! The colour a wallpaper of Wallpaper Engine brings along, and hearing of another one at once.
 use vitral_core::color::Color;
+use vitral_core::sets::Belongs;
 use vitral_core::theme;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -9,7 +10,15 @@ use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Threading::*;
 
 /// What the wallpaper on the main display says it is, if Wallpaper Engine draws one that says it.
-pub fn accent() -> Option<Color> {
+pub fn accent() -> (Option<Color>, Belongs) {
+    file().map_or((None, None), |f| of(&f))
+}
+/// The same of a wallpaper that is not on the desktop yet, by one of its files.
+pub fn of(file: &str) -> (Option<Color>, Belongs) {
+    let shop = crate::wallpaper::workshop().map(|w| w.0);
+    (theme::of(Path::new(file), shop.as_deref()), theme::belongs(Path::new(file), shop.as_deref()))
+}
+fn file() -> Option<String> {
     if !crate::wallpaper::engine_draws() {
         return None;
     }
@@ -17,8 +26,7 @@ pub fn accent() -> Option<Color> {
     let all = crate::wallpaper::screens();
     let main = all.iter().position(|s| (s.1 .0, s.1 .1) == (0, 0))?;
     let names: Vec<String> = all.into_iter().map(|s| s.0).collect();
-    let file = theme::shown(&config, &user, &names, main)?;
-    theme::of(Path::new(&file), crate::wallpaper::workshop().map(|w| w.0).as_deref())
+    theme::shown(&config, &user, &names, main)
 }
 
 /// Whatever is written when the wallpaper changes, by whom it may be.
@@ -115,7 +123,7 @@ mod tests {
     fn what_this_desktop_says() {
         let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
         println!("draws {} screens {:?}", crate::wallpaper::engine_draws(), crate::wallpaper::screens());
-        println!("accent {:?}", accent().map(|c| c.hex()));
+        println!("accent {:?}", (accent().0.map(|c| c.hex()), accent().1));
         println!("{}", crate::wallpaper::why());
     }
 }

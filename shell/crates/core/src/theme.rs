@@ -1,6 +1,7 @@
-//! The colours a wallpaper of Wallpaper Engine brings along: `vitral.json` beside its project.json. Only the accent is
-//! used so far.
+//! What a wallpaper of Wallpaper Engine brings along: `vitral.json` beside its project.json. Of its colours only the
+//! accent is used so far; `set` and `mood` say where it belongs, see `sets`.
 use crate::color::Color;
+use crate::sets::{Belongs, Mood, Set};
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
 
@@ -49,10 +50,18 @@ fn origins(dir: &Path, workshop: Option<&Path>) -> Vec<PathBuf> {
 }
 /// The accent for this file of a wallpaper: its own, or else that of its origin. `workshop`: where the ones from there are.
 pub fn of(file: &Path, workshop: Option<&Path>) -> Option<Color> {
+    find(file, workshop, accent)
+}
+/// The set it belongs to, found in the same way.
+pub fn belongs(file: &Path, workshop: Option<&Path>) -> Belongs {
+    let set = find(file, workshop, |v| Set::named(v["set"].as_str()?))?;
+    Some((set, find(file, workshop, |v| Mood::named(v["mood"].as_str()?)).filter(|_| set == Set::Seasons)))
+}
+fn find<T>(file: &Path, workshop: Option<&Path>, said: impl Fn(&Value) -> Option<T>) -> Option<T> {
     let mut next = vec![file.parent()?.to_path_buf()];
     // Two that name each other lead nowhere.
     for _ in 0..4 {
-        if let Some(c) = next.iter().find_map(|d| accent(&json(&d.join("vitral.json"))?)) {
+        if let Some(c) = next.iter().find_map(|d| said(&json(&d.join("vitral.json"))?)) {
             return Some(c);
         }
         next = next.iter().flat_map(|d| origins(d, workshop)).collect();
@@ -87,10 +96,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("horizon-theme-{}", std::process::id()));
         let (mine, shop) = (dir.join("common/engine/projects/myprojects"), dir.join("workshop/content/431960"));
         put(&mine, &[
-            ("hole/vitral.json", "\u{feff}{\"accent\":\"#f0a24c\",\"second\":\"#7f9fd8\"}"),
+            ("hole/vitral.json", "\u{feff}{\"accent\":\"#f0a24c\",\"second\":\"#7f9fd8\",\"set\":\"space\",\"mood\":\"spring\"}"),
             ("hole/project.json", "{}"),
             ("hole-wide/project.json", "{}"),
-            ("own-wide/vitral.json", r##"{"accent":"#010203"}"##),
+            ("own-wide/vitral.json", r##"{"accent":"#010203","set":"forest"}"##),
             ("vitral-77-Monitor1/project.json", r#"{"dependency":"../../../../../workshop/content/431960/77"}"#),
             ("vitral-77/project.json", "not json"),
             ("a/project.json", r#"{"dependency":"../b"}"#),
@@ -98,7 +107,7 @@ mod tests {
             ("bad/vitral.json", r#"{"accent":"red"}"#),
             ("large/vitral.json", &format!(r##"{{"accent":"#f0a24c","x":"{}"}}"##, "x".repeat(MOST as usize))),
         ]);
-        put(&shop, &[("77/vitral.json", r##"{"accent":"#3fe0a0"}"##), ("78/project.json", r#"{"dependency":"77"}"#)]);
+        put(&shop, &[("77/vitral.json", r##"{"accent":"#3fe0a0","set":"seasons","mood":"autumn"}"##), ("78/project.json", r#"{"dependency":"77"}"#)]);
         let at = |d: &Path, n: &str| of(&d.join(n), Some(&shop)).map(|c| c.hex());
         assert_eq!(at(&mine, "hole/index.html"), Some("#f0a24c".into()));
         assert_eq!(at(&mine, "hole-wide/index.html"), Some("#f0a24c".into()));
@@ -110,6 +119,12 @@ mod tests {
         for p in ["a/x", "bad/x", "large/x", "nowhere/x"] {
             assert_eq!(at(&mine, p), None, "{p}");
         }
+        let set = |d: &Path, n: &str| belongs(&d.join(n), Some(&shop));
+        assert_eq!((set(&mine, "hole/index.html"), set(&mine, "hole-wide/index.html")), (Some((Set::Space, None)), Some((Set::Space, None))));
+        for (d, p) in [(&shop, "77/x"), (&mine, "vitral-77/project.json"), (&mine, "vitral-77-Monitor1/project.json"), (&shop, "78/scene.pkg")] {
+            assert_eq!(set(d, p), Some((Set::Seasons, Some(Mood::Autumn))), "{p}");
+        }
+        assert_eq!((set(&mine, "own-wide/x"), set(&mine, "a/x"), set(&mine, "nowhere/x")), (None, None, None));
         let _ = std::fs::remove_dir_all(dir);
     }
     #[test]
