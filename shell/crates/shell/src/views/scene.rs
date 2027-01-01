@@ -4,6 +4,7 @@ use vitral_compose::{Align, Painter, TextStyle};
 use vitral_core::carousel::{Card, Carousel};
 use vitral_core::color::{rgb, Color};
 use vitral_core::config::{EclipseScene, Skin};
+use vitral_core::seasons::season;
 use vitral_core::{rect, Rect};
 
 /// Between two windows, in degrees of the compass of Cockpit.
@@ -112,8 +113,13 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
         Skin::Orbit => rgb(0x060b1c),
         Skin::Cockpit => rgb(0x0a1014),
         Skin::Eclipse => Color::BLACK,
+        Skin::Seasons => season::paper(told.season / 2, told.season % 2 == 0)[0],
     };
-    let ink = if s.skin == Skin::Cockpit { rgb(0xdce5ea) } else { Color::WHITE };
+    let ink = match s.skin {
+        Skin::Cockpit => rgb(0xdce5ea),
+        Skin::Seasons => season::paper(told.season / 2, told.season % 2 == 0)[2],
+        _ => Color::WHITE,
+    };
     let o = Over { p, faces, lamp: rgb(told.lamp), ink, dark, k: h, mid: (w / 2.0, h / 2.0), there };
     let of = |key: isize| told.wins.iter().position(|w| w.key == key).map(|i| (i, &told.wins[i]));
     let mut last = None;
@@ -146,6 +152,8 @@ pub fn draw(p: &mut Painter, s: &Carousel, cards: &[Card], told: &Told, faces: &
                 let y = (low.1 + 12.0).min(h - 48.0);
                 o.name(w, digit, (low.0, y), (o.k * 0.95).min(o.p.size.0 - 24.0), 16.0, a * c.lit, true);
             }
+            // On a strip of the same paper, like what is written under a picture.
+            Skin::Seasons => o.name(w, digit, (low.0, low.1 + 9.0), (b.w * o.k * 1.25).max(110.0), 12.0, a * (1.0 - c.lit * 2.0).max(0.0), true),
             Skin::Orbit => {
                 // Whose name would lie on another window or before the hole has only its sign.
                 let far = b.cx().hypot(b.cy() + 0.17);

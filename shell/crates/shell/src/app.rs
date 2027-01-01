@@ -1581,6 +1581,7 @@ impl App {
         };
         self.gfx.shared.halo.set(dark && sys.transparency && cfg.look.glass == Glass::Liquid && !cfg.look.frosted());
         cfg.look.wear();
+        vitral_core::seasons::bring(cfg, vitral_core::date::Date::of(self.st.now).m as u32);
         let pal = cfg.look.skin.dye(cfg.look.palette(dark, accent));
         self.st.pal = pal;
         if vitral_tasks::is_open() {

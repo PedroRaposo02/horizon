@@ -63,7 +63,10 @@ pub fn usual() -> BTreeMap<Set, Worn> {
 }
 impl Set {
     fn usual(self) -> Skin {
-        Skin::Orbit
+        match self {
+            Set::Space => Skin::Orbit,
+            Set::Seasons => Skin::Seasons,
+        }
     }
 }
 
@@ -105,7 +108,7 @@ impl Look {
     pub(crate) fn keep_sets(&mut self) {
         let now = Worn::of(self);
         for s in Set::ALL {
-            self.sets.entry(*s).or_insert(if *s == Set::Space { now } else { Worn::new(s.usual()) });
+            self.sets.entry(*s).or_insert(if *s == Set::Space && self.skin != Skin::Seasons { now } else { Worn::new(s.usual()) });
         }
         if let (Some(s), true) = (self.set, self.follow) {
             self.sets.insert(s, now);

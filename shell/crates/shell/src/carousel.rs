@@ -45,6 +45,8 @@ pub struct Told {
     pub pace: Pace,
     /// The colour of light, 0xRRGGBB.
     pub lamp: u32,
+    /// Of Seasons: two for each mood, the second by day.
+    pub season: u8,
     pub font: String,
     pub chosen: usize,
     /// What was typed, and what is said if there is no window.
@@ -70,7 +72,8 @@ impl Told {
         });
         // Always light in the dark, also when the colours of the day are darker.
         let (l, c, h) = st.pal.accent.oklch();
-        let lamp = Color::from_oklch(l.max(0.78), c, h);
+        let day = st.cfg.look.skin == Skin::Seasons && !st.pal.dark;
+        let lamp = if day { st.pal.accent } else { Color::from_oklch(l.max(0.78), c, h) };
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
         Told {
             monitor,
@@ -78,6 +81,7 @@ impl Told {
             scene: st.cfg.general.alt_tab_eclipse,
             pace: if motion.reduced { Pace::Still } else if motion.style == Style::Calm { Pace::Calm } else { Pace::Lively },
             lamp: byte(lamp.r) << 16 | byte(lamp.g) << 8 | byte(lamp.b),
+            season: vitral_core::seasons::mood() * 2 + day as u8,
             font: st.cfg.look.font.clone(),
             chosen: st.selected,
             words: st.draft(Field::Filter).to_string(),
@@ -90,7 +94,7 @@ impl Told {
     }
     /// `what`: `show`, or `ready` if it only may be shown soon.
     pub fn line(&self, what: &str) -> String {
-        let mut s = format!("{what}\t{}\t{}\t{}\t{}\t{:06x}\t{}\t{}\t{}\t{}", self.monitor, self.skin as u8, self.scene as u8, self.pace as u8, self.lamp, clean(&self.font), self.chosen, clean(&self.words), clean(&self.empty));
+        let mut s = format!("{what}\t{}\t{}\t{}\t{}\t{:06x}\t{}\t{}\t{}\t{}\t{}", self.monitor, self.skin as u8, self.scene as u8, self.pace as u8, self.lamp, self.season, clean(&self.font), self.chosen, clean(&self.words), clean(&self.empty));
         for w in &self.wins {
             s += &format!("\t{}\t{}\t{}\t{}", w.key, clean(&w.icon), clean(&w.name), clean(&w.note));
         }
@@ -104,6 +108,7 @@ impl Told {
             scene: *EclipseScene::ALL.get(p.next()?.parse::<usize>().ok()?)?,
             pace: *[Pace::Lively, Pace::Calm, Pace::Still].get(p.next()?.parse::<usize>().ok()?)?,
             lamp: u32::from_str_radix(p.next()?, 16).ok()?,
+            season: p.next()?.parse().ok()?,
             font: p.next()?.into(),
             chosen: p.next()?.parse().ok()?,
             words: p.next()?.into(),
@@ -114,6 +119,10 @@ impl Told {
             t.wins.push(Shown { key: k.parse().ok()?, icon: icon.into(), name: name.into(), note: note.into() });
         }
         Some(t)
+    }
+    fn second(&self) -> [f32; 3] {
+        let c = vitral_core::seasons::second(self.season / 2, self.season % 2 == 0);
+        [c.r, c.g, c.b]
     }
     /// Letters and corners as the look has them.
     fn wear(&self, gfx: &Gfx) {
@@ -255,8 +264,8 @@ impl Open {
             speed: s.speed,
             focus: FOCUS,
             lamp: rgb(self.told.lamp),
-            hole: if aisle { HOLE } else { sky.disc },
-            world: if aisle { [STEP, WALL, RING, PITCH] } else { sky.more },
+            hole: if s.skin == Skin::Seasons { self.told.second() } else if aisle { HOLE } else { sky.disc },
+            world: if s.skin == Skin::Seasons { [(self.told.season / 2) as f32, (self.told.season % 2 == 0) as u8 as f32, 0.0, 0.0] } else if aisle { [STEP, WALL, RING, PITCH] } else { sky.more },
             large: large.unwrap_or_default(),
         }
     }
@@ -552,7 +561,7 @@ fn mouse(o: &mut Open, m: &Monitor, e: Ev) {
     }
 }
 
-/// `out.png [skin=orbit] [scene=walls] [accent=#f2a65a] [scale=1.25] [size=1920x1080] [n=7] [t=1.5]`: a moment of it, `t` seconds after it
+/// `out.png [skin=orbit] [scene=walls] [mood=winter] [light] [accent=#f2a65a] [scale=1.25] [size=1920x1080] [n=7] [t=1.5]`: a moment of it, `t` seconds after it
 /// opened, with pictures that came with the program. `turn=0.1`: so long after Tab was pressed once more; with `film=8` as
 /// many moments of that, in files with a number, and with `hold` Tab again at each, with `rest` never. `half`: as a slow card draws it. `take=0.05`: so long after it was let go. `find=ma`, `calm`, `still`,
 /// `near=3`: pointed at. `pics=folder`: pictures of windows, up to 12. `odd`: tall, wide and tiny windows, and one without a picture. `time`: how long the graphics card takes, and how long it is until the first picture.
@@ -594,6 +603,7 @@ pub fn sample(args: &[String]) -> Result<()> {
     let skin = match val("skin") {
         Some("cockpit") => Skin::Cockpit,
         Some("eclipse") => Skin::Eclipse,
+        Some("seasons") => Skin::Seasons,
         _ => Skin::Orbit,
     };
     let scene = match val("scene") {
@@ -603,10 +613,13 @@ pub fn sample(args: &[String]) -> Result<()> {
         _ => EclipseScene::Aisle,
     };
     let lamp = val("accent").and_then(Color::parse).unwrap_or(rgb(0xf2a65a));
+    let lamp = if has("light") && skin == Skin::Seasons { vitral_core::seasons::season::daylight(lamp, Color::WHITE, 4.6) } else { lamp };
     let byte = |v: f32| (v * 255.0).round() as u32;
+    let mood = val("mood").and_then(vitral_core::sets::Mood::named).map_or(0, |m| m as u8);
     let mut told = Told {
         skin,
         scene,
+        season: mood * 2 + has("light") as u8,
         pace: if has("still") { Pace::Still } else if has("calm") { Pace::Calm } else { Pace::Lively },
         lamp: byte(lamp.r) << 16 | byte(lamp.g) << 8 | byte(lamp.b),
         chosen: 1 % n,
@@ -728,6 +741,7 @@ mod tests {
             scene: EclipseScene::Wheel,
             pace: Pace::Calm,
             lamp: 0x00a65a,
+            season: 7,
             font: "Bahnschrift".into(),
             chosen: 1,
             words: "ó b".into(),

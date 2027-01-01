@@ -20,6 +20,7 @@ static KIND: AtomicU8 = AtomicU8::new(0);
 /// What `kind` can be, beside 0: Orbit.
 pub const COCKPIT: u8 = 1;
 pub const ECLIPSE: u8 = 2;
+pub const SEASONS: u8 = 3;
 
 pub fn wear(kind: u8, round: f32, edge: Edge) {
     KIND.store(kind, Relaxed);

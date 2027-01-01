@@ -15,7 +15,7 @@ struct Scene {
     pal: vitral_core::color::Palette,
 }
 
-/// `glass folder [wall=picture.jpg] [accent=#rrggbb] [skin=eclipse] [light] [with=home,only-sound,tray] [bend=1.0] [scale=1.0] [cost]`
+/// `glass folder [wall=picture.jpg] [accent=#rrggbb] [skin=eclipse] [mood=winter] [light] [with=home,only-sound,tray] [bend=1.0] [scale=1.0] [cost]`
 pub fn sample(args: &[String]) -> Result<()> {
     let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
     let num = |f: &str| val(f).and_then(|s| s.parse::<f32>().ok()).unwrap_or(1.0);
@@ -24,6 +24,7 @@ pub fn sample(args: &[String]) -> Result<()> {
     let scale = num("scale");
     let accent = val("accent").and_then(Color::parse).unwrap_or(rgb(0xf0a24c));
     let look = Skin::ALL.iter().copied().find(|s| Some(format!("{s:?}").to_lowercase().as_str()) == val("skin")).unwrap_or_default();
+    vitral_core::seasons::pose(val("mood"));
     let gfx = Gfx::new()?;
     let px = ((SIZE.0 * scale) as u32, (SIZE.1 * scale) as u32);
     let wall = val("wall").and_then(|w| os::image::load(w, 4096).ok()).map(|p| Bitmap::new(p.w, p.h, p.bgra));

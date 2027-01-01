@@ -25,7 +25,7 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::ContainerVisual;
 
 /// The form, the colour, and which graphics device it was painted with.
-type Look = (u8, Color, u64);
+type Look = (u8, Color, u64, u8);
 
 struct Display {
     m: Monitor,
@@ -148,11 +148,12 @@ impl App {
             return;
         }
         let (t, skin, accent) = (self.st.cfg.tiling, self.st.cfg.look.skin, self.st.pal.accent);
-        vitral_platform::flow::wear(skin, accent);
+        // The themes of Flow are dark: by day they need the accent as it was.
+        vitral_platform::flow::wear(skin, if skin == vitral_core::config::Skin::Seasons { self.st.pal.glass } else { accent });
         let link: Link = self.link.clone();
         let dress = Dress { look: t.dress.then(|| (glaze::corners(skin).to_string(), accent.hex())) };
         os::want(Wish { frames: t.frames, dress }, move || link.post(Msg::Tiles));
-        let look = t.frames.then(|| (skin as u8, accent, self.gfx.generation()));
+        let look = t.frames.then(|| (skin as u8, accent, self.gfx.generation(), vitral_core::seasons::mood()));
         self.frames.wear(&self.gfx, look, !self.motion.reduced);
     }
     pub fn side_by_side_now(&mut self, c: Change) {
@@ -172,8 +173,9 @@ pub fn sample(args: &[String]) -> Result<()> {
     use vitral_platform::image::{load, save_png, Pixels};
     let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
     let k: f32 = val("scale").and_then(|v| v.parse().ok()).unwrap_or(1.0);
-    let look = val("skin").map_or(0, |s| ["orbit", "cockpit", "eclipse"].iter().position(|n| *n == s).unwrap_or(0) as u8);
+    let look = val("skin").map_or(0, |s| ["orbit", "cockpit", "eclipse", "seasons"].iter().position(|n| *n == s).unwrap_or(0) as u8);
     let accent = val("accent").and_then(Color::parse).unwrap_or(vitral_core::color::rgb(0xf0a24c));
+    vitral_core::seasons::pose(val("mood"));
     let (w, h) = (1280usize, 760usize);
     let mut px: Vec<u8> = [16, 11, 10, 255].repeat(w * h);
     if let Some(p) = val("wall").and_then(|f| load(f, 4096).ok()) {
@@ -201,7 +203,7 @@ pub fn sample(args: &[String]) -> Result<()> {
         }
     }
     // The windows lie over all of it.
-    let round = [8.0, 0.0, 4.0][look as usize] * k;
+    let round = [8.0, 0.0, 4.0, 8.0][look as usize] * k;
     for (l, t, r, b, lit) in boxes {
         for (y, x) in (t..b).flat_map(|y| (l..r).map(move |x| (y, x))) {
             let side = |v: i32, a: i32, b: i32| (a as f32 + round - v as f32 - 0.5).max(v as f32 + 0.5 - b as f32 + round).max(0.0);

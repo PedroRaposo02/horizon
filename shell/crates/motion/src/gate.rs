@@ -11,9 +11,11 @@ pub enum Way {
     Cockpit,
     /// A line of light grows long, and it unrolls from there.
     Eclipse,
+    /// As Orbit, and softer: a sheet that is laid down, while petals or leaves fall over it.
+    Seasons,
 }
 impl Way {
-    pub const ALL: [Way; 3] = [Way::Orbit, Way::Cockpit, Way::Eclipse];
+    pub const ALL: [Way; 4] = [Way::Orbit, Way::Cockpit, Way::Eclipse, Way::Seasons];
     /// `kind`: as in `vitral_shapes::skin`.
     pub fn of(kind: u8) -> Way {
         Way::ALL.get(kind as usize).copied().unwrap_or(Way::Orbit)
@@ -30,6 +32,7 @@ impl Motion {
             Way::Orbit => (leg(42.0, 0.0)?, leg(25.0, 0.0)?, leg(27.0, 0.0)?, leg(27.0, 0.0)?),
             Way::Cockpit => (leg(52.0, 0.0)?, leg(52.0, 0.0)?, leg(52.0, 0.0)?, leg(37.0, 45.0)?),
             Way::Eclipse => (leg(56.0, 0.0)?, leg(60.0, 0.0)?, leg(52.0, 0.0)?, leg(36.0, 42.0)?),
+            Way::Seasons => (leg(40.0, 0.0)?, leg(30.0, 0.0)?, leg(36.0, 0.0)?, leg(26.0, 0.0)?),
         };
         Some([x, y, w, h, h])
     }
@@ -39,6 +42,7 @@ impl Motion {
             Way::Orbit => (leg(38.0, 0.0)?, leg(48.0, 0.0)?, leg(44.0, 0.0)?, leg(44.0, 0.0)?),
             Way::Cockpit => (leg(70.0, 45.0)?, leg(70.0, 45.0)?, leg(70.0, 45.0)?, leg(66.0, 0.0)?),
             Way::Eclipse => (leg(70.0, 40.0)?, leg(70.0, 40.0)?, leg(70.0, 40.0)?, leg(62.0, 0.0)?),
+            Way::Seasons => (leg(44.0, 0.0)?, leg(46.0, 0.0)?, leg(44.0, 0.0)?, leg(48.0, 0.0)?),
         };
         Some([x, y, w, h, h])
     }
@@ -52,6 +56,7 @@ impl Motion {
             Way::Orbit => 330.0,
             Way::Cockpit => 300.0,
             Way::Eclipse => 420.0,
+            Way::Seasons => 900.0,
         })
     }
     /// Its content is there early, so that it can be read while the last of the glass still comes.
@@ -60,6 +65,7 @@ impl Motion {
             Way::Orbit => (110.0, 25.0),
             Way::Cockpit => (90.0, 60.0),
             Way::Eclipse => (110.0, 60.0),
+            Way::Seasons => (120.0, 30.0),
         };
         (self.time(ms), self.time(after))
     }
@@ -78,6 +84,7 @@ impl Motion {
             Way::Orbit => self.spring(20.0, 0.82),
             Way::Cockpit => self.spring(34.0, 0.5),
             Way::Eclipse => self.spring(23.0, 1.0),
+            Way::Seasons => self.spring(19.0, 0.8),
         }
     }
 }

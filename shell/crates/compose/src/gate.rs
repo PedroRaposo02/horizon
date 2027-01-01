@@ -15,6 +15,9 @@ struct Halo {
     /// Light that runs round the edge.
     round: Vec<CompositionGeometry>,
     corners: Vec<ContainerVisual>,
+    /// What falls over it, and the picture of that.
+    falling: Vec<SpriteVisual>,
+    _leaf: Option<crate::gfx::Layer>,
 }
 #[derive(Default)]
 pub(super) struct Gate {
@@ -24,6 +27,9 @@ pub(super) struct Gate {
     /// The point it grows from otherwise.
     home: Option<(f32, f32)>,
 }
+
+/// So many petals or leaves come down.
+const FALL: usize = 7;
 
 fn keys(o: &impl Interface, name: &HSTRING, keys: &[(f32, f32)], time: Duration) -> Result<()> {
     let o: CompositionObject = o.cast()?;
@@ -87,7 +93,7 @@ impl Glass {
     /// glass painted there.
     fn seed(&self, way: Way, from: Rect, to: Rect, k: f32) -> Shape {
         let (w, h) = match way {
-            Way::Orbit => {
+            Way::Orbit | Way::Seasons => {
                 let d = from.w.min(from.h).clamp(10.0 * k, 26.0 * k);
                 (d, d)
             }
@@ -133,7 +139,7 @@ impl Glass {
         fade(&self.shadow, new(0.0), 1.0, time, if back { after } else { time.mul_f32(0.9) })?;
         for (v, after) in [(&self.content, after), (&self.above, wait)] {
             fade(v, new(0.0), 1.0, time, after)?;
-            if way == Way::Orbit {
+            if matches!(way, Way::Orbit | Way::Seasons) {
                 self.rest(&v.cast()?)?;
                 scale(v, new(0.55), 1.0, Some(legs[2].0), Duration::ZERO)?;
             }
@@ -158,7 +164,7 @@ impl Glass {
         fade(&self.shadow, None, 0.0, time.mul_f32(0.5), Duration::ZERO)?;
         for (v, part) in [(&self.content, 0.55), (&self.above, 0.25)] {
             fade(v, None, 0.0, time.mul_f32(part), Duration::ZERO)?;
-            if way == Way::Orbit {
+            if matches!(way, Way::Orbit | Way::Seasons) {
                 self.rest(&v.cast()?)?;
                 scale(v, None, 0.4, Some(legs[2].0), Duration::ZERO)?;
             }
@@ -177,7 +183,7 @@ impl Glass {
             kids.Remove(v)?;
         }
         let hot = light.mix(Color::WHITE, 0.55);
-        let mut h = Halo { way, light, lights: vec![], round: vec![], corners: vec![] };
+        let mut h = Halo { way, light, lights: vec![], round: vec![], corners: vec![], falling: vec![], _leaf: None };
         let solid = |col: Color| c.CreateColorBrushWithColor(ui_color(col));
         let fading = |stops: &[(f32, Color)]| -> Result<CompositionLinearGradientBrush> {
             let b = c.CreateLinearGradientBrush()?;
@@ -212,6 +218,21 @@ impl Glass {
                     h.round.push(geo.cast()?);
                 }
                 h.lights.push(v.cast()?);
+            }
+            Way::Seasons => {
+                let (all, leaf) = (c.CreateContainerVisual()?, self.gfx.layer()?);
+                let side = 16.0;
+                leaf.paint(side, side, k, |p| p.motif(vitral_shapes::season::mood(), (side / 2.0, side / 2.0), 13.0, 0.0, light.alpha(0.9)))?;
+                for _ in 0..FALL {
+                    let v = c.CreateSpriteVisual()?;
+                    v.SetSize(Vector2 { X: side * k, Y: side * k })?;
+                    v.SetCenterPoint(Vector3 { X: side * k / 2.0, Y: side * k / 2.0, Z: 0.0 })?;
+                    v.SetBrush(leaf.brush())?;
+                    all.Children()?.InsertAtTop(&v)?;
+                    h.falling.push(v);
+                }
+                h._leaf = Some(leaf);
+                h.lights.push(all.cast()?);
             }
             Way::Cockpit => {
                 let beam = line((2.0 * k).round().max(2.0), 1.0, "0.5")?;
@@ -263,6 +284,8 @@ impl Glass {
             let way: &[(f32, f32)] = match (h.way, i, open) {
                 (Way::Orbit, _, true) => &[(0.08, 1.0), (0.55, 1.0), (1.0, 0.0)],
                 (Way::Orbit, _, false) => &[(0.2, 0.9), (0.7, 0.9), (1.0, 0.0)],
+                (Way::Seasons, _, true) => &[(0.1, 0.0), (0.3, 1.0), (0.6, 1.0), (1.0, 0.0)],
+                (Way::Seasons, _, false) => &[(1.0, 0.0)],
                 // The beam of a tube that warms up.
                 (Way::Cockpit, 0, true) => &[(0.05, 1.0), (0.25, 1.0), (0.6, 0.0), (1.0, 0.0)],
                 (Way::Cockpit, 0, false) => &[(0.3, 0.7), (0.8, 1.0), (1.0, 0.0)],
@@ -280,6 +303,15 @@ impl Glass {
                 put(g, h!("TrimOffset"), 0.0)?;
             }
             keys(g, h!("TrimOffset"), &[(1.0, if open { 1.0 } else { 0.0 })], time)?;
+        }
+        for (i, v) in h.falling.iter().enumerate().filter(|_| open) {
+            // Each from a place of its own, swaying as it comes down.
+            let (t, n) = (i as f32, FALL as f32);
+            let (x, y) = (to.x + to.w * (0.10 + 0.80 * (t * 0.618 + 0.2).fract()), to.y + to.h.min(420.0) * (0.05 + 0.25 * (t * 0.37).fract()));
+            let sway = (10.0 + 14.0 * t / n) * if i % 2 == 0 { 1.0 } else { -1.0 };
+            keys(v, h!("Offset.Y"), &[(0.0, y), (1.0, y + to.h.min(420.0) * (0.30 + 0.25 * (t * 0.73).fract()))], time)?;
+            keys(v, h!("Offset.X"), &[(0.0, x), (0.35, x + sway), (0.7, x - sway * 0.4), (1.0, x + sway * 1.3)], time)?;
+            keys(v, h!("RotationAngleInDegrees"), &[(0.0, t * 70.0), (1.0, t * 70.0 + sway * 9.0)], time)?;
         }
         let (a, b) = if open { (from, to) } else { (to, from) };
         let at = |r: Rect, i: usize| (if i % 2 == 0 { r.x } else { r.right() }, if i < 2 { r.y } else { r.bottom() });

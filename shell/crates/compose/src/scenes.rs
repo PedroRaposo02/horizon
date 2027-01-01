@@ -1,4 +1,4 @@
-//! What each scene of `carousel` is drawn with. The first three are the looks, the others are more of Eclipse.
+//! What each scene of `carousel` is drawn with. The first three are looks, then there are more of Eclipse, and the last is Seasons.
 use windows::core::{s, PCSTR};
 
 pub struct Parts {
@@ -31,6 +31,7 @@ impl Parts {
             3 => other(other!("scenes/totality.hlsl"), s!("vs_face"), 0, 0, 1),
             4 => other(other!("scenes/wheel.hlsl"), s!("vs_window"), 6, 0, 0),
             5 => other(other!("scenes/walls.hlsl"), s!("vs_window"), 3, 32, 0),
+            6 => Parts { source: concat!(include_str!("carousel.hlsl"), include_str!("scenes/seasons.hlsl")), halves: true, ..look(s!("ps_seasons"), s!("ps_seasons_card")) },
             _ => look(s!("ps_orbit"), s!("ps_orbit_card")),
         }
     }

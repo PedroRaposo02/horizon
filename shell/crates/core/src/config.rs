@@ -102,7 +102,7 @@ choice!(
 choice!(Glass { Liquid, Live, Wallpaper, Solid });
 choice!(
     /// The looks of Horizon; see `skin`.
-    Skin { Orbit, Cockpit, Eclipse }
+    Skin { Orbit, Cockpit, Eclipse, Seasons }
 );
 choice!(Edge { None, Line, Glow });
 choice!(

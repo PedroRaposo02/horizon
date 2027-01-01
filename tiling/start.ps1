@@ -8,7 +8,7 @@ if (-not $wm) { throw 'GlazeWM was not found.' }
 $Animated = $wm.Animated
 $settings = Get-Content (Join-Path $HorizonHome 'config.toml') -Raw
 $skin = if ($settings -match '(?m)^skin = "(\w+)"') { $Matches[1] } else { 'orbit' }
-$corner = @{ orbit = 'rounded'; cockpit = 'square'; eclipse = 'small_rounded' }[$skin]
+$corner = @{ orbit = 'rounded'; cockpit = 'square'; eclipse = 'small_rounded'; seasons = 'rounded' }[$skin]
 $border = if ($settings -match '(?m)^accent = "(#[0-9a-fA-F]{6})"') { $Matches[1] } else { '#f2a65a' }
 
 $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'glazewm.yaml'))

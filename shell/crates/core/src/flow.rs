@@ -10,6 +10,7 @@ pub fn theme(skin: Skin) -> &'static str {
         Skin::Orbit => "Horizon Orbit",
         Skin::Cockpit => "Horizon Cockpit",
         Skin::Eclipse => "Horizon Eclipse",
+        Skin::Seasons => "Horizon Seasons",
     }
 }
 /// The theme in this colour. `None` if it is already, or is not one of ours.
@@ -39,6 +40,7 @@ mod tests {
             (Skin::Orbit, include_str!("../../../../flow/themes/Horizon Orbit.xaml")),
             (Skin::Cockpit, include_str!("../../../../flow/themes/Horizon Cockpit.xaml")),
             (Skin::Eclipse, include_str!("../../../../flow/themes/Horizon Eclipse.xaml")),
+            (Skin::Seasons, include_str!("../../../../flow/themes/Horizon Seasons.xaml")),
         ];
         for (skin, was) in all {
             assert!(was.contains(&format!("Name: {}\n", theme(skin))) || was.contains(&format!("Name: {}\r\n", theme(skin))));

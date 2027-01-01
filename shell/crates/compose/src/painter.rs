@@ -731,6 +731,8 @@ impl<'a> Painter<'a> {
     }
 }
 
+mod ink;
+
 impl Drop for Painter<'_> {
     fn drop(&mut self) {
         while !self.clips.is_empty() {

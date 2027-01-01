@@ -1376,7 +1376,7 @@ fn tools_rows(l: &mut List) {
     );
     l.pictured_parent("Alt+Tab", tr("Live window switcher; type to filter, the X or Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true, |l| {
         let sub = match cfg.general.alt_tab_style {
-            SwitchStyle::Scene => tr("Every look has its own: a ring round the black hole, targets of a ship, or rows of light"),
+            SwitchStyle::Scene => tr("Every look has its own: a ring round the black hole, targets of a ship, rows of light, or a painted season"),
             SwitchStyle::Grid => tr("All windows as pictures, the latest first"),
             SwitchStyle::Live => tr("The chosen one is seen where it is, the others wait below"),
             SwitchStyle::Groups => tr("Tab goes from group to group, up and down within one; a click on a name changes it, and windows can be dragged to another group"),

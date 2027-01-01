@@ -143,7 +143,7 @@ pub fn says_above(yaml: &str) -> bool {
 /// What it calls the corners that go with a look.
 pub fn corners(s: Skin) -> &'static str {
     match s {
-        Skin::Orbit => "rounded",
+        Skin::Orbit | Skin::Seasons => "rounded",
         Skin::Cockpit => "square",
         Skin::Eclipse => "small_rounded",
     }

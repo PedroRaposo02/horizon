@@ -6,7 +6,7 @@ use crate::painter::Painter;
 use vitral_motion::gate::Way;
 use vitral_motion::{Animated, Spring};
 use vitral_shapes::color::{Color, Palette};
-use vitral_shapes::{rect, Rect};
+use vitral_shapes::{rect, season, Rect};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Instant;
@@ -124,6 +124,21 @@ fn parts(way: Way) -> Vec<Part> {
             },
             Part { draw: |p, c, x, y, a| wedge(p, x, y, c.text.alpha(a)), y: STILL, turn: pose(0.0, 180.0), light: pose(1.0, 0.0) },
             Part { draw: |p, c, x, y, a| wedge(p, x, y, c.accent.alpha(a)), y: STILL, turn: pose(0.0, 180.0), light: pose(0.0, 1.0) },
+        ],
+        // The ring of a brush, and something falls from the twig to the ground while the arrow turns over.
+        Way::Seasons => vec![
+            Part { draw: |p, c, x, y, a| p.circle(x, y, 10.5, c.accent.alpha(0.16 * a)), y: STILL, turn: STILL, light: pose(0.35, 1.0) },
+            Part { draw: |p, c, x, y, a| p.sweep((x, y), 10.4, 2.4, (0.12, 1.02), c.text.alpha(0.5 * a)), y: STILL, turn: pose(0.0, 180.0), light: LIT },
+            Part {
+                draw: |p, c, x, y, a| {
+                    let far = 10.4 * std::f32::consts::FRAC_1_SQRT_2;
+                    p.motif(season::mood(), (x + far, y - far), 8.5, 0.6, c.accent.alpha(a));
+                },
+                y: STILL,
+                turn: pose(0.0, 180.0),
+                light: LIT,
+            },
+            Part { draw: |p, c, x, y, a| chevron(p, x, y, (4.0, 2.1), 1.9, c.text.alpha(a)), y: STILL, turn: pose(0.0, -180.0), light: LIT },
         ],
         // The sun stands still, and the moon goes over it: the light is on the upper edge, all around, on the lower edge.
         Way::Eclipse => vec![

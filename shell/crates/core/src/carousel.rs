@@ -2,7 +2,7 @@
 //! Orbit: on a ring round a black hole. Cockpit: targets that the ship turns to. Eclipse: shelves round a black sun.
 //! Lengths on the screen are in its heights, from its middle. The camera is at 0 and looks along z; y goes down.
 use crate::config::{EclipseScene, Skin};
-use crate::scenes::{totality, walls, wheel, Sky, Way};
+use crate::scenes::{seasons, totality, walls, wheel, Sky, Way};
 use crate::stained::ease;
 use crate::{rect, Rect};
 use std::f32::consts::{PI, TAU};
@@ -243,7 +243,11 @@ impl Carousel {
     }
     /// The number of what is drawn: the look, and after the last one the other scenes of Eclipse.
     pub fn kind(skin: Skin, scene: EclipseScene) -> usize {
-        skin as usize + if skin == Skin::Eclipse { scene as usize } else { 0 }
+        match skin {
+            Skin::Seasons => 6,
+            Skin::Eclipse => skin as usize + scene as usize,
+            _ => skin as usize,
+        }
     }
     /// How low the window in front reaches, in Eclipse.
     pub fn foot(&self) -> f32 {
@@ -371,7 +375,7 @@ impl Carousel {
     }
     /// The light of Eclipse runs as long as it is open.
     pub fn alive(&self) -> bool {
-        self.skin == Skin::Eclipse && self.pace == Pace::Lively
+        matches!(self.skin, Skin::Eclipse | Skin::Seasons) && self.pace == Pace::Lively
     }
     pub fn step(&mut self, time: f32, near: Option<isize>) {
         // Large steps would throw the spring off.
@@ -388,7 +392,7 @@ impl Carousel {
         // How stiff, and how much it swings past.
         let (w, z) = if self.pace == Pace::Calm { (13.0, 1.0) } else { (14.5, 0.74) };
         // Whoever holds Tab is not left behind.
-        let w = if self.skin == Skin::Eclipse { w * (1.0 + 2.0 * ((self.to - self.at).abs() - 1.0).max(0.0)) } else { w };
+        let w = if matches!(self.skin, Skin::Eclipse | Skin::Seasons) { w * (1.0 + 2.0 * ((self.to - self.at).abs() - 1.0).max(0.0)) } else { w };
         self.speed += ((self.to - self.at) * w * w - self.speed * 2.0 * z * w) * d;
         self.at += self.speed * d;
         let come = 1.0 - (self.age / 0.9).min(1.0);
@@ -454,7 +458,7 @@ impl Carousel {
             Skin::Orbit => self.orbit(d, n),
             Skin::Cockpit => self.cockpit(d, n),
             Skin::Eclipse if self.scene == EclipseScene::Aisle => self.eclipse(d, n, item.place),
-            Skin::Eclipse => self.other(d, n, item),
+            Skin::Eclipse | Skin::Seasons => self.other(d, n, item),
         };
         item.from.filter(|_| item.way < 1.0).map_or(to, |from| from.mix(to, ease(item.way)))
     }
@@ -507,6 +511,7 @@ impl Carousel {
         let s = if n == 2 && item.place > 0.5 { -s } else { s };
         let w = Way { s, n, seen, open: self.open() };
         match self.scene {
+            _ if self.skin == Skin::Seasons => seasons::pose(w),
             EclipseScene::Wheel => wheel::pose(w),
             EclipseScene::Walls => walls::pose(w),
             _ => totality::pose(w, item.key == self.moon.shown),

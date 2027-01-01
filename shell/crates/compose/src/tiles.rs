@@ -3,7 +3,8 @@
 use crate::gfx::Gfx;
 use crate::glass::{fade, put};
 use vitral_shapes::color::Color;
-use vitral_shapes::skin::{COCKPIT, ECLIPSE};
+use vitral_shapes::season;
+use vitral_shapes::skin::{COCKPIT, ECLIPSE, SEASONS};
 use std::time::Duration;
 use windows::core::*;
 use windows::UI::Composition::*;
@@ -44,6 +45,19 @@ fn smooth(from: f32, to: f32, v: f32) -> f32 {
 /// A little more and less light along the way, the same each time.
 fn rays(t: f32) -> f32 {
     (t * 0.31).sin() * 0.5 + (t * 0.13 + 1.3).sin() * 0.3 + (t * 0.57 + 0.4).sin() * 0.2
+}
+
+/// How much of a petal, a leaf or a flake there is at this place from its middle, `r` large.
+fn grown(mood: u8, x: f32, y: f32, r: f32, scale: f32) -> f32 {
+    let (d, a) = (x.hypot(y), x.atan2(-y));
+    let edge = match mood {
+        season::SPRING => r * (0.42 + 0.58 * (2.5 * a).cos().abs().powf(0.55)),
+        season::SUMMER => return ((r * 0.52 * (1.0 - ((x + y) / (1.42 * r)).powi(2)) - (x - y).abs() * 0.71) * scale + 0.5).clamp(0.0, 1.0),
+        season::AUTUMN if a.abs() > 2.8 => return ((0.6 - x.abs()) * scale + 0.5).clamp(0.0, 1.0) * ((r - d) * scale + 0.5).clamp(0.0, 1.0),
+        season::AUTUMN => r * (0.40 + 0.72 * (1.0 - ((a * 1.1 + 0.5).rem_euclid(1.0) * 2.0 - 1.0).abs()).powf(1.3)) * (0.76 + 0.24 * a.cos()),
+        _ => return ((0.75 - (d * (3.0 * a).sin().abs() / 3.0).min((d - r * 0.62).abs() + 0.45)) * scale + 0.5).clamp(0.0, 1.0) * ((r - d) * scale + 0.5).clamp(0.0, 1.0),
+    };
+    ((edge - d) * scale + 0.5).clamp(0.0, 1.0)
 }
 
 /// `lit`: the window that has the keyboard.
@@ -120,6 +134,19 @@ pub fn sheet(look: u8, lit: bool, accent: Color, scale: f32) -> Sheet {
                     let r = (cx + 0.5).hypot(cy + 0.5);
                     add(pale, 0.7 * (-(r / 10.0).powi(2)).exp());
                     add(white, (-(r / 4.2).powi(2)).exp());
+                }
+                (SEASONS, false) => add(pale, 0.40 * line(LINE, 1.0)),
+                (SEASONS, true) => {
+                    // A strip of paper with the line of a brush on it, washed in the second colour towards the sign.
+                    let near = smooth(far, 0.0, own);
+                    let two = season::second(season::mood(), true);
+                    add(pale, 0.16 * glass(LINE));
+                    add(accent, 0.20 * soft(LINE, 5.0));
+                    add(two, 0.34 * near * soft(LINE + 1.0, 4.5));
+                    add(accent.mix(two, 0.75 * near), 0.95 * line(LINE, 2.0 + 1.3 * near * near));
+                    let (mx, my) = (cx - turn, cy - turn);
+                    add(Color::BLACK, 0.5 * (-((mx.hypot(my)) / 7.0).powi(4)).exp());
+                    add(pale, grown(season::mood(), mx, -my, 6.6, scale));
                 }
                 (_, false) => add(accent, 0.42 * line(LINE, 1.0)),
                 (_, true) => {
@@ -217,7 +244,7 @@ mod tests {
     /// Whatever is drawn out must be the same all along, or it would be seen as stripes.
     #[test]
     fn what_is_drawn_out_is_even() {
-        for (look, lit, scale) in [0, COCKPIT, ECLIPSE].into_iter().flat_map(|l| [(l, true, 1.0), (l, false, 1.25), (l, true, 1.25)]) {
+        for (look, lit, scale) in [0, COCKPIT, ECLIPSE, SEASONS].into_iter().flat_map(|l| [(l, true, 1.0), (l, false, 1.25), (l, true, 1.25)]) {
             let s = sheet(look, lit, rgb(0xf0a24c), scale);
             let n = s.side as usize;
             let at = |x: usize, y: usize| &s.px[(y * n + x) * 4..][..4];
@@ -236,7 +263,7 @@ mod tests {
     }
     #[test]
     fn the_one_in_front_is_clearly_lit() {
-        for look in [0, COCKPIT, ECLIPSE] {
+        for look in [0, COCKPIT, ECLIPSE, SEASONS] {
             let most = |lit| {
                 let s = sheet(look, lit, rgb(0x6aa0ff), 1.0);
                 let n = s.side as usize;

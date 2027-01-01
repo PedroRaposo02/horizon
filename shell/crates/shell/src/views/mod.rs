@@ -4,6 +4,7 @@ pub mod caps;
 pub mod clips;
 pub mod home;
 pub mod look;
+mod seasons;
 pub mod menu;
 pub mod music;
 pub mod nook;

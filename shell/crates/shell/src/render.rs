@@ -68,15 +68,17 @@ pub fn run(args: &[String]) -> Result<()> {
         if let (Some(v), Some(t)) = (val("title"), st.track.as_mut()) {
             t.title = v.replace('_', " ");
         }
-        // `skin=cockpit`
+        // `skin=cockpit`, and `mood=winter` for `seasons`
         if let Some(s) = val("skin") {
             let s = match s {
                 "cockpit" => vitral_core::config::Skin::Cockpit,
                 "eclipse" => vitral_core::config::Skin::Eclipse,
+                "seasons" => vitral_core::config::Skin::Seasons,
                 _ => vitral_core::config::Skin::Orbit,
             };
             s.put_on(&mut st.cfg.look);
             st.cfg.look.wear();
+            vitral_core::seasons::pose(val("mood"));
             gfx.shared.set_family(&st.cfg.look.font);
             st.pal = s.dye(st.cfg.look.palette(st.pal.dark, st.pal.accent));
         }

@@ -1,13 +1,13 @@
-//! What only one look has: Orbit, Cockpit and Eclipse draw the same things in their own way.
+//! What only one look has: each draws the same things in its own way, Seasons in `seasons`.
 //! Orbit: everything is a body in space. Cockpit: the instruments of a ship. Eclipse: black, and made of light.
-use super::bar::DOCK;
+use super::{bar::DOCK, seasons};
 use crate::state::*;
 use crate::ui::*;
 use vitral_compose::{Align, Painter};
 use vitral_core::color::{Color, Palette};
 use vitral_core::config::{Island, Skin};
 use vitral_core::date::minutes;
-use vitral_core::skin::{kind, COCKPIT, ECLIPSE};
+use vitral_core::skin::{kind, COCKPIT, ECLIPSE, SEASONS};
 use vitral_core::{rect, Rect};
 use std::f32::consts::TAU;
 
@@ -16,7 +16,7 @@ pub const SKY: f32 = 16.0;
 const CELL: f32 = 7.0;
 
 /// The same number for the same place every time, 0–1: a sky that is painted again must not jump.
-fn chance(n: usize, salt: u32) -> f32 {
+pub(super) fn chance(n: usize, salt: u32) -> f32 {
     let mut x = (n as u32).wrapping_mul(0x9E37_79B9) ^ salt.wrapping_mul(0x85EB_CA6B);
     x = (x ^ (x >> 15)).wrapping_mul(0x2C1B_3C6D);
     x = (x ^ (x >> 12)).wrapping_mul(0x297A_2D39);
@@ -46,6 +46,7 @@ pub fn under(ui: &mut Ui, w: &What) {
             }
         }
         Skin::Eclipse => ui.p.within(shape, q, |p| light(p, &c, a, small)),
+        Skin::Seasons => ui.p.within(shape, q, |p| if small { seasons::small(p, &c, a, a.w * 0.013, a.h == DOCK) } else { seasons::panel(p, &c, a) }),
     }
     if *w == What::Island(Island::Apps) && ui.st.cfg.look.skin == Skin::Orbit {
         ui.p.fill(rect(a.x + 12.0, 27.5, a.w - 24.0, 1.0), 0.0, ui.c.accent.alpha(0.3));
@@ -64,7 +65,7 @@ fn lamp(c: &Palette) -> Color {
 
 /// After everything else: the stars, only where nothing is written or shown.
 pub fn over(ui: &mut Ui, w: &What) {
-    if ui.st.cfg.look.skin != Skin::Orbit || matches!(w, What::Tip(_) | What::Nook(_) | What::Carried(_)) {
+    if !matches!(ui.st.cfg.look.skin, Skin::Orbit | Skin::Seasons) || matches!(w, What::Tip(_) | What::Nook(_) | What::Carried(_)) {
         return;
     }
     let a = ui.p.area();
@@ -77,6 +78,10 @@ pub fn over(ui: &mut Ui, w: &What) {
     taken.extend(o.sprites.iter().map(|s| s.r).chain(o.inks.iter().map(|i| i.0.r)).chain(o.edits.iter().map(|e| e.1)));
     taken.extend(o.body.iter().map(|b| b.0).chain(o.marquee.iter().map(|m| m.0)).chain(o.film.iter().map(|f| f.0)).chain(o.wave.iter().map(|w| w.0)));
     taken.extend(o.spots.iter().map(|s| s.r).filter(|r| r.w < a.w * 0.5));
+    if kind() == SEASONS {
+        let (c, q) = (ui.c, super::radius(w, a));
+        return ui.p.within(a, q, |p| seasons::fallen(p, &c, a, |r| !taken.iter().any(|t| t.x - 10.0 < r.right() && t.right() + 10.0 > r.x && t.y - 3.0 < r.bottom() && t.bottom() + 3.0 > r.y)));
+    }
     // A line of text in the middle of its row leaves nothing above and below it for a star.
     let free = |x: f32, y: f32| !taken.iter().any(|t| t.inset(-12.0, -4.0).contains(x, y));
     let q = a.inset(9.0, 6.0);
@@ -235,6 +240,7 @@ pub fn thin(ui: &mut Ui, r: Rect, v: f32) {
 pub fn chosen(ui: &mut Ui, r: Rect) {
     let c = ui.c;
     match kind() {
+        SEASONS => seasons::chosen(ui, r),
         COCKPIT => {
             ui.p.fill(r, 0.0, c.accent.alpha(0.2));
             ui.p.fill(rect(r.x, r.y, 3.0, r.h), 0.0, c.accent);
@@ -259,6 +265,7 @@ pub fn full(ui: &mut Ui, r: Rect, q: f32, v: f32) {
     let to = r.h + (r.w - r.h) * v;
     let lit = c.accent.mix(if c.dark { Color::WHITE } else { c.accent }, 0.45);
     match kind() {
+        SEASONS => seasons::full(ui, r, q, v),
         COCKPIT => {
             ui.p.fill(rect(r.x, r.y, to, r.h), 0.0, c.accent.alpha(0.16));
             cells(ui, rect(r.x + 16.0, r.bottom() - 9.0, r.w - 32.0, 4.0), v);
@@ -279,6 +286,10 @@ pub fn full(ui: &mut Ui, r: Rect, q: f32, v: f32) {
 pub fn play(ui: &mut Ui, r: Rect) -> Color {
     let c = ui.c;
     match kind() {
+        SEASONS => {
+            seasons::disc(&ui.p, &c, (r.cx(), r.cy()), r.h * 0.48);
+            c.on_accent
+        }
         COCKPIT => {
             ui.p.fill(r, 0.0, c.accent);
             c.on_accent
@@ -298,6 +309,14 @@ pub fn play(ui: &mut Ui, r: Rect) -> Color {
 pub fn key(ui: &mut Ui, r: Rect, on: bool) -> Color {
     let (c, x, y, h) = (ui.c, r.cx(), r.cy(), r.h);
     match (kind(), on) {
+        (SEASONS, true) => {
+            seasons::disc(&ui.p, &c, (x, y), h * 0.46);
+            c.on_accent
+        }
+        (SEASONS, false) => {
+            seasons::key(&ui.p, &c, (x, y), h);
+            c.text
+        }
         (COCKPIT, true) => {
             ui.p.fill(r, 0.0, c.accent);
             c.on_accent
@@ -334,6 +353,7 @@ pub fn key(ui: &mut Ui, r: Rect, on: bool) -> Color {
 pub fn row(ui: &mut Ui, r: Rect, q: f32) {
     let (c, l) = (ui.c, lamp(&ui.c));
     match kind() {
+        SEASONS => seasons::row(ui, r, q),
         COCKPIT => {
             ui.p.fill(r, 0.0, c.accent.alpha(0.2));
             ui.p.fill(rect(r.x, r.y, 4.0, r.h), 0.0, c.accent);
@@ -368,6 +388,9 @@ pub fn primary(ui: &mut Ui, r: Rect, q: f32) -> Color {
     c.accent.mix(if c.dark { Color::WHITE } else { Color::BLACK }, 0.45)
 }
 fn path(ui: &mut Ui, r: Rect, v: f32, knob: f32) {
+    if kind() == SEASONS {
+        return seasons::path(ui, r, v, knob);
+    }
     let (c, y) = (ui.c, r.cy());
     let x = r.x + knob + (r.w - 2.0 * knob) * v;
     ui.p.fill(rect(r.x, y - 0.5, r.w, 1.0), 0.0, c.text.alpha(0.32));
@@ -384,6 +407,9 @@ fn path(ui: &mut Ui, r: Rect, v: f32, knob: f32) {
 }
 pub fn switch(ui: &Ui, t: Rect, on: bool) {
     let (c, p, r) = (ui.c, &ui.p, t.h / 2.0);
+    if kind() == SEASONS {
+        return seasons::switch(p, &c, t, on);
+    }
     if kind() == COCKPIT {
         p.stroke(t, 0.0, 1.0, if on { c.accent } else { c.text.alpha(0.4) });
         let half = rect(if on { t.cx() } else { t.x } + 3.0, t.y + 3.0, t.w / 2.0 - 6.0, t.h - 6.0);
@@ -407,6 +433,7 @@ pub fn switch(ui: &Ui, t: Rect, on: bool) {
 pub fn gauge(ui: &mut Ui, (x, y): (f32, f32), r: f32, width: f32, v: f32, (col, track): (Color, Color), bare: bool) {
     let (v, p) = (v.clamp(0.0, 1.0), &ui.p);
     match kind() {
+        SEASONS => seasons::gauge(p, (x, y), r, width, v, (col, track), bare),
         COCKPIT if bare => {
             for i in 0..5 {
                 let (h, on) = (r * (0.5 + 0.36 * i as f32), v * 5.0 > i as f32 + 0.25);
@@ -448,6 +475,9 @@ pub fn sky(ui: &mut Ui, r: Rect) {
     let (x, y, c) = (r.cx(), r.cy(), ui.c);
     if kind() == ECLIPSE {
         return eclipse(&ui.p, x, y, 5.6, lamp(&c));
+    }
+    if kind() == SEASONS {
+        return seasons::sky(&ui.p, &c, (x, y), minutes(ui.st.now) % 60);
     }
     // The moon goes round once an hour.
     let m = (minutes(ui.st.now) % 60) as f32 / 60.0;
@@ -497,6 +527,7 @@ pub fn around(p: &Painter, c: &Palette, r: Rect, windows: usize, front: bool, al
             }
         }
         COCKPIT => {}
+        SEASONS => seasons::around(p, c, (x, y), windows, front, alert),
         ECLIPSE => {
             let hot = if alert { c.warn } else { lamp(c).mix(Color::WHITE, 0.55) };
             if front {
@@ -537,6 +568,7 @@ pub fn growth() -> f32 {
 pub fn mark(p: &Painter, c: &Palette, t: Rect) {
     let (x, y, hot) = (t.cx(), t.cy(), c.accent.mix(Color::WHITE, 0.4));
     match kind() {
+        SEASONS => seasons::mark(p, c, (x, y)),
         COCKPIT => {
             p.arc(x, y, 12.5, 1.4, 0.0, 1.0, c.text.alpha(0.8));
             for i in 0..4 {

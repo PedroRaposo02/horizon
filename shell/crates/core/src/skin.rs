@@ -2,7 +2,7 @@
 use crate::config::{Edge, Look, Skin};
 use vitral_shapes::color::{rgb, Color, Palette};
 use vitral_shapes::skin;
-pub use vitral_shapes::skin::{kind, round, COCKPIT, ECLIPSE};
+pub use vitral_shapes::skin::{kind, round, COCKPIT, ECLIPSE, SEASONS};
 
 /// Every Windows 11 has it. Its letters are those of road signs and instruments.
 const INSTRUMENTS: &str = "Bahnschrift";
@@ -15,6 +15,7 @@ impl Skin {
             Skin::Orbit => (1.0, Edge::None, 0.5),
             Skin::Cockpit => (0.1, Edge::Line, 0.55),
             Skin::Eclipse => (0.4, Edge::Glow, 0.42),
+            Skin::Seasons => (1.0, Edge::None, crate::seasons::TINT),
         }
     }
     pub fn put_on(self, l: &mut Look) {
@@ -29,6 +30,9 @@ impl Skin {
     }
     /// Its own colours, where it has any.
     pub fn dye(self, mut p: Palette) -> Palette {
+        if self == Skin::Seasons {
+            return crate::seasons::dye(p);
+        }
         // The sky at night, with the wallpaper only shining through.
         if self == Skin::Orbit && p.dark {
             let deep = |c: Color| c.mix(rgb(0x061a4a).alpha(c.a), 0.92);
@@ -65,6 +69,7 @@ impl Skin {
             Skin::Cockpit => (0xd3dade, 0xd3dade, 0x10181d, 0.24, 0.9),
             // Overexposed.
             Skin::Eclipse => (0xffffff, 0xfffdf8, 0x14110c, 0.10, 0.94),
+            Skin::Seasons => return,
         };
         let of = |c: Color, to: u32| c.mix(rgb(to).alpha(c.a), much);
         let ink = rgb(ink);
@@ -114,7 +119,7 @@ mod tests {
         }
         let o = Skin::Orbit.dye(p).tint.0;
         assert!(o.b > 2.0 * o.r, "the night of Orbit is blue");
-        assert_eq!([Skin::Orbit as u8, Skin::Cockpit as u8, Skin::Eclipse as u8], [0, COCKPIT, ECLIPSE]);
+        assert_eq!([Skin::Orbit as u8, Skin::Cockpit as u8, Skin::Eclipse as u8, Skin::Seasons as u8], [0, COCKPIT, ECLIPSE, SEASONS]);
         let e = Skin::Eclipse.dye(p);
         assert!(e.tint.0.luminance() < p.tint.0.luminance() && e.tint.0.a == p.tint.0.a && e.text == p.text);
     }

@@ -3,6 +3,7 @@
 use crate::carousel::{mix, Pose, FOCUS};
 use crate::stained::ease;
 
+pub mod seasons;
 pub mod totality;
 pub mod walls;
 pub mod wheel;

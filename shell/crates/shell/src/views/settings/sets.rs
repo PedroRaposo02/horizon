@@ -7,6 +7,7 @@ pub(super) fn skins(on: Skin, put: impl Fn(&mut Config, Skin) + Clone + 'static)
         Skin::Orbit => tr("Orbit"),
         Skin::Cockpit => tr("Cockpit"),
         Skin::Eclipse => tr("Eclipse"),
+        Skin::Seasons => tr("Seasons"),
     };
     let one = |s: &Skin| {
         let (s, put) = (*s, put.clone());
