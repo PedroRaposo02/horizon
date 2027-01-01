@@ -131,9 +131,9 @@ async function data(m) {
   for (const k of (m === 'left' && S.left?.share) || []) { if (!window.DATA) await script('data.js'); d[k] = window.DATA[k]; }
   return d;
 }
-let turn = 0;
+let turn = 0, asked = ''; // asked: what is shown or being read
 async function setup(m) {
-  const mine = ++turn, d = await data(m); if (mine !== turn) return false;
+  asked = m; const mine = ++turn, d = await data(m); if (mine !== turn) return false;
   ready = false; for (const t of Object.values(tex)) gl.deleteTexture(t); if (P) gl.deleteProgram(P);
   mode = m; V = m === 'left' ? { ...S, series: null, ...S.left } : S; D = d; at = {}; unit_ = {};
   P = program(); gl.useProgram(P); gl.bindVertexArray(gl.createVertexArray());
@@ -187,13 +187,14 @@ function loop(now) {
 // Where is this page? Windows counts from the main display, so anything left of it is below 0. If the browser says
 // nothing of use, it is the main one of two.
 function guess() {
-  const x = Number.isFinite(screen.availLeft) ? screen.availLeft : 0;
-  if (x < 0 || window.screenX < -100) return 'left';
+  // Wallpaper Engine opens the page of the main display at the left edge of all of them, so screenX is wrong there.
+  const x = Number.isFinite(screen.availLeft) ? screen.availLeft : window.screenX;
+  if (x < 0) return 'left';
   // Pages opened from a file are not told whether there is another display.
   return screen.isExtended === false ? 'single' : 'main';
 }
 let wanted = q.get('display') || 'auto';
-const open_ = () => { clearTimeout(waiting); const m = wanted === 'auto' ? guess() : wanted; if (m !== mode || !P) return setup(m).catch(e => giveUp(e.message)); };
+const open_ = () => { clearTimeout(waiting); const m = wanted === 'auto' ? guess() : wanted; if (m !== asked) return setup(m).catch(e => giveUp(e.message)); };
 // Wallpaper Engine tells the page about the user's settings through this object.
 window.wallpaperPropertyListener = {
   applyUserProperties(p) {
@@ -206,7 +207,7 @@ window.wallpaperPropertyListener = {
 };
 addEventListener('resize', () => { dirty = true; });
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; });
-canvas.addEventListener('webglcontextrestored', () => { P = null; tex = {}; open_(); });
+canvas.addEventListener('webglcontextrestored', () => { P = null; tex = {}; asked = ''; open_(); });
 // The settings come a moment after the page. Without them (in a browser) it begins by itself.
 const waiting = setTimeout(async () => {
   await open_();

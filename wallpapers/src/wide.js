@@ -27,7 +27,7 @@ if (user.display === 'all') return whole();
 function mine() {
   const set = desk.displays.findIndex(d => d.id === user.display);
   if (set >= 0) return set;
-  const far = desk.displays.map(d => Math.abs(screenX - d.x / d.scale));
+  const far = desk.displays.map(d => Math.abs((screen.availLeft ?? screenX) - d.x / d.scale));
   return far.indexOf(Math.min(...far));
 }
 
