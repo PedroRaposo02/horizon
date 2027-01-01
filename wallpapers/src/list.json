@@ -11,5 +11,6 @@
   "ringed":    { "title": "Horizon - Ringed Giant", "theme": { "accent": "#6fdcf0", "second": "#b9c8ff", "surface": "#07131a" } },
   "starbirth": { "title": "Horizon - Star Birth", "theme": { "accent": "#e8894a", "second": "#35d0c4", "surface": "#0c1413" } },
   "comet":     { "title": "Horizon - Comet", "theme": { "accent": "#7cc4ee", "second": "#e0a060", "surface": "#0a1118" } },
-  "shatter":   { "title": "Horizon - Broken Moon", "theme": { "accent": "#ff5560", "second": "#b9aea6", "surface": "#140709" } }
+  "shatter":   { "title": "Horizon - Broken Moon", "theme": { "accent": "#ff5560", "second": "#b9aea6", "surface": "#140709" } },
+  "silver":    { "title": "Horizon - Silver Rings", "theme": { "accent": "#cfdcec", "second": "#d8b48a", "surface": "#0d1117" } }
 }
