@@ -77,7 +77,8 @@ jobs:
           [IO.File]::WriteAllText("$pwd/horizon.patch", $patch)
           git apply --whitespace=nowarn horizon.patch
           rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
-          cargo build --release --locked
+          # The watcher is not one of those that are built without being named.
+          cargo build --release --locked -p wm -p wm-cli -p wm-watcher
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tiling

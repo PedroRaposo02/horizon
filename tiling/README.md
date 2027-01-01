@@ -10,5 +10,5 @@ git clone https://github.com/glzr-io/glazewm glazewm-horizon
 cd glazewm-horizon
 git fetch origin pull/1480/head; git checkout 4ebcd740
 git apply ..\Horizon\tiling\glazewm-horizon.patch
-cargo build --release --locked
+cargo build --release --locked -p wm -p wm-cli -p wm-watcher
 ```
