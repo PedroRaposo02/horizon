@@ -59,7 +59,14 @@ vec3 starsAt(vec3 d,float n,float keep,float px){
   return c*(.055+.16*pow(fract(h.x*31.7),3.)+4.6*m)*tw*(exp(-dd*dd/(size*size))+.03*m*exp(-dd/(size*4.))*smoothstep(.5,.2,max(abs(f.x),abs(f.y))))*smoothstep(.40,.12,w);
 }
 `;
-const SCENE = COMMON + S.glsl + `
+const NIGHT = `
+// A night sky: few bright stars and many faint ones, more of them where more is high.
+vec3 night(vec3 d,float w,float more){ return starsAt(d,18.,.12,w)*.9+starsAt(d.zxy,44.,.20,w)*.55+starsAt(d.yzx,110.,.30,w)*(.25+.8*more)+starsAt(d,230.,.42,w)*(.10+.9*more); }
+vec3 ramp4(vec3 a,vec3 b,vec3 c,vec3 d,float t){ vec3 r=mix(a,b,smoothstep(0.,.33,t)); r=mix(r,c,smoothstep(.28,.68,t)); return mix(r,d,smoothstep(.62,1.05,t)); }
+// Boiling cells: x how near the middle of one, y how near the wall between two.
+vec2 boil(vec3 x){ vec3 i=floor(x); float a=9.,b=9.; for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++)for(int l=-1;l<=1;l++){ vec3 g=i+vec3(j,k,l), o=hash3(g+3.)*.9+.05; float d=length(x-g-o); if(d<a){ b=a; a=d; } else b=min(b,d); } return vec2(a,b-a); }
+`;
+const SCENE = COMMON + NIGHT + S.glsl + `
 out vec4 o; void main(){ seed_=uint(gl_FragCoord.x)*1973u+uint(gl_FragCoord.y)*9277u+uint(frameNo)*26699u; rnd();
   vec2 at=floor(gl_FragCoord.xy)*cells+cell+.5;
   vec2 s=((at+jitter)/res*2.-1.)*winH+winC;

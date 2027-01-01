@@ -1,13 +1,13 @@
 # Horizon wallpapers
 
-Black Hole, Violet Nebula, Blue Galaxy, Aurora, Crimson Pillars, Pulsar, Red Quasar, Dying Red Star, Supernova Remnant, Ringed Giant and Star Birth, for Wallpaper Engine and Horizon's picker. Open any `ready\horizon-*\index.html` in a browser to look at one.
+Eleven moving wallpapers for Wallpaper Engine and Horizon's picker: Black Hole, Violet Nebula, Blue Galaxy, Aurora, Crimson Pillars, Dying Red Star, Red Quasar, Star Birth, Pulsar, Supernova Remnant and Ringed Giant. Open any `ready\horizon-*\index.html` in a browser to look at one.
 
 ## How it works, and why it is light
 
 The heavy work is done once, beforehand, and not on your PC all the time:
 
 - `bake/` has the real scenes: light bent by the hole, gas and clouds as volumes. `bake/bake.py` paints pictures and maps from them (slow, minutes for each), `bake/pack.py` puts those into `src/data/<name>.js`.
-- `src/engine.js` and `src/scenes/<name>.js` are what runs: one pass over the screen that reads those pictures a few times. In the black hole a map says how the gas moves, so it really streams between two pictures and does not just fade. The galaxy is one flat picture that is turned in space. The nebula has a map of depth.
+- `src/engine.js` and `src/scenes/<name>.js` are what runs: one pass over the screen that reads those pictures a few times. In the black hole a map says how the gas moves, so it really streams between two pictures and does not just fade. The galaxy is eight pictures of a thick disk, each turned on in its own plane until the next one takes over. The nebula and the pillars have a map of depth. The ringed giant is worked out on the spot: a ball, a map of its clouds and one line of numbers for the rings.
 
 Everything comes from this code. There are no pictures from anywhere else.
 
@@ -19,11 +19,11 @@ Each display runs its own copy of the page. In the settings of the wallpaper, se
 - Both copies take the time from the clock, so they show the same moment. Speed has to be the same on both.
 - With two displays nothing follows the pointer, because only one copy would know where it is.
 - `?display=main` and `?display=left` in the address choose one in a browser. `&grid=1` draws millimetres and one straight line that must run on across the gap.
-- `data.js` is for Main and Single, `data-left.js` for the laptop, `data-two.js` for what joins them. Each copy loads only its own.
+- `data.js` is for Main and Single, `data-left.js` for the laptop, `data-two.js` for what joins them (empty in the seven newer ones: there one scene simply goes on over both displays). Each copy loads only its own.
 
 ## What moves
 
-`src/engine.js`: `flicker` (stars), `sliding` (the starfield drifts), `motes` (dust close by), `meteor` (`T` is the time between two), `stream` (what joins the displays). The rest is in each scene: heat in the black hole, light from the newborn star, curtains that sway, stars that explode in the galaxy.
+`src/engine.js`: `flicker` (stars), `sliding` (the starfield drifts), `motes` (dust close by), `meteor` (`T` is the time between two), `stream` (what joins the displays). The rest is in each scene: heat in the black hole, light from the newborn star, curtains that sway, stars that explode in the galaxy, flares on the red star, the pulsar's two beams, planets that run in the gaps of the disk, moons and lightning at the ringed giant.
 
 ## Changing things
 
@@ -37,7 +37,7 @@ python bake/bake.py blackhole gas 0 8
 python bake/pack.py blackhole
 ```
 
-nebula: `flow`, `gas`, `sky`. galaxy: `gas` with `SIZE=3072x3072`, `sky`. aurora: `all 0 6`. `SAMPLES` sets how clean the pictures get (24 to 40).
+nebula: `flow`, `gas`, `sky`. aurora: `all 0 6`. For the galaxy and the seven newer ones `bash bake/all.sh <name>` does every step, the laptop's part included. `SAMPLES` sets how clean the pictures get (56 for the newer ones). For a quick look: `DRAFT=1 SIZE=1280x720 SAMPLES=10`.
 
 - Titles and the colours for the UI: `src/list.json`. `ready/` is built, never edit it by hand.
 - For the laptop's parts set `LEFT=1` first. The small worlds and the streams: `extras 10` to `13` (`SIZE=512x512`) and `20` to `23` (`SIZE=2048x512`).

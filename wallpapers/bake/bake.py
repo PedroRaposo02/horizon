@@ -9,10 +9,10 @@ def page(p, name, w, h, args):
     b = p.chromium.launch(args=['--use-gl=angle', '--ignore-gpu-blocklist', '--disable-gpu-watchdog'] + (['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] if os.name != 'nt' else []))
     html = os.path.join(RAW, f'_{name}.html')
     read = lambda f: open(os.path.join(HERE, f), encoding='utf8').read()
-    open(html, 'w', encoding='utf8').write("<body style='margin:0;background:#000'><canvas id=c style='width:100vw;height:100vh;display:block'></canvas><script>" + read(f'scenes/{name}.js') + "</script><script>" + read('engine.js') + "</script>")
+    open(html, 'w', encoding='utf8').write("<body style='margin:0;background:#000'><canvas id=c style='width:100vw;height:100vh;display:block'></canvas><script>" + (read('scenes/blackhole.js') + "</script><script>" if name == 'quasar' else '') + read(f'scenes/{name}.js') + "</script><script>" + read('engine.js') + "</script>")
     pg = b.new_page(viewport={'width': w, 'height': h}); pg.set_default_timeout(3600000)
     pg.on('console', lambda m: print(m.text[:600]) if 'Driver' not in m.text else None)
-    pg.goto('file:///' + html.replace(os.sep, '/').lstrip('/') + '?still=1&' + args); pg.wait_for_function('window.READY'); return pg
+    pg.goto('file:///' + html.replace(os.sep, '/').lstrip('/') + '?still=1&' + args); pg.wait_for_function('window.READY||document.body.className', timeout=240000); assert pg.evaluate('!!window.READY'), 'the scene does not compile'; return pg
 def picture(pg, n, out):
     for _ in range(n): pg.evaluate('more(1)&&1')
     pg.screenshot(path=os.path.join(RAW, out + '.png')); print(out, flush=True)
@@ -24,11 +24,12 @@ if __name__ == '__main__':
     W, H = (int(x) for x in os.environ.get('SIZE', '2560x1440').split('x')); N = int(os.environ.get('SAMPLES', '24'))
     # The laptop's part of the scene (see DESK in src/engine.js), with a small margin for the sway.
     LEFT = os.environ.get('LEFT') == '1'; end = '_left' if LEFT else ''; where = '&win=1.0240,0.5906,-2.8346,-0.4103' if LEFT else ''
-    if LEFT: W, H = 1640, 946
-    STEP = {'blackhole': 3.0, 'aurora': 8.0}.get(name, 0)
+    if LEFT: W, H = (820, 473) if os.environ.get('DRAFT') else (1640, 946)
+    if part == '4' and name in ('quasar', 'ringed'): where = '&win=1.777778,1,0,0' # a map, and not a view
+    STEP = {'blackhole': 3.0, 'quasar': 3.0, 'aurora': 8.0, 'redstar': 10.0, 'galaxy': 28.125}.get(name, 0)
     with sync_playwright() as p:
         if part == 'flow': numbers(page(p, name, 640, 360, 't=30&layer=3&cells=1' + where), 12, 640, 360, f'{name}_flow{end}')
-        elif part.isdigit(): picture(page(p, name, W, H, f't=30&cap=2e7&layer={part}'), N, f'{name}_{part}')
+        elif part.isdigit(): picture(page(p, name, W, H, f't=30&cap=2e7&layer={part}' + where), N, f'{name}_{part}{end}')
         else:
             pg = page(p, name, W, H, f"layer={ {'gas':1,'sky':2,'all':0}[part] }&t=30&cap=2e7" + where)
             for k in range(a, b):
