@@ -33,7 +33,7 @@ const VS = `#version 300 es
 out vec2 v; void main(){ v=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(v*2.-1.,0.,1.); }`;
 const source = () => `#version 300 es
 precision highp float; in vec2 v; out vec4 o; uniform float time,bright,frame,mixAt; uniform vec2 halfs,centre,sway,sky_,glide;
-${Object.keys(D).filter(k => !/\d$/.test(k)).map(k => `uniform sampler2D ${k};`).join('')}${V.series ? 'uniform sampler2D now,next;' : ''}
+${Object.keys(D).filter(k => !/\d$/.test(k)).map(k => `uniform sampler2D ${k};\n#define HAS_${k} 1\n`).join('')}${V.series ? 'uniform sampler2D now,next;' : ''}
 #define ASPECT ${ASPECT.toFixed(6)}
 #define W(a) (floor((a)*${(LOOP / 2 / Math.PI).toFixed(4)}+.5)/${(LOOP / 2 / Math.PI).toFixed(4)}) // the nearest speed of a swing that fits the loop
 // TWO: one scene on two displays. LEFT: this is the laptop.
