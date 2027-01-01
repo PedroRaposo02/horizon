@@ -465,3 +465,9 @@ https://wallhaven.cc
 
 How the packages of Wallpaper Engine are laid out, for `shell/crates/platform/src/scene.rs`; no code of it is included.
 https://github.com/notscuffed/repkg (MIT)
+
+## GlazeWM
+
+The tiling, which the releases of Horizon bring along. https://github.com/glzr-io/glazewm
+
+GNU General Public License, version 3, as in `LICENSE`. It is commit `4ebcd740` with the changes in `tiling/glazewm-horizon.patch`; `tiling/README.md` says how to build it.

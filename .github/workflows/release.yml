@@ -1,0 +1,131 @@
+# A release of Horizon. Pushing a tag like 1.0.0 tests and builds everything and leaves a draft on the releases page; it is
+# public once somebody presses Publish there. Started by hand, it only builds. No "v" before the number: those are
+# upstream's tags.
+name: Release
+
+on:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: shell
+    env:
+      VITRAL_TEST: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: shell
+      - run: cargo test --locked --workspace --profile fast
+
+  horizon:
+    name: Build Horizon
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag is the version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = (Get-Content shell/horizon.version -Raw).Trim().Trim('"')
+          if ($env:GITHUB_REF_NAME -ne $version) { throw "The tag is $env:GITHUB_REF_NAME and shell/horizon.version says $version" }
+          if (-not (Test-Path "docs/releases/$version.md")) { throw "docs/releases/$version.md is missing" }
+      - run: cargo build --locked --profile fast
+        working-directory: shell
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: horizon
+          path: shell/target/fast/vitral-shell.exe
+          if-no-files-found: error
+
+  tiling:
+    name: Build the tiling
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # As in tiling/README.md, with the compiler it was tried with.
+      - name: GlazeWM with our changes
+        shell: pwsh
+        env:
+          RUSTUP_TOOLCHAIN: nightly-2026-12-30
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          git init -q glazewm
+          cd glazewm
+          git config core.autocrlf false
+          git fetch -q --depth 1 https://github.com/glzr-io/glazewm 4ebcd7403024e6b10d836c777c9c6e4fa4dcd0ab
+          git checkout -q FETCH_HEAD
+          $patch = [IO.File]::ReadAllText("$env:GITHUB_WORKSPACE/tiling/glazewm-horizon.patch").Replace("`r`n", "`n")
+          [IO.File]::WriteAllText("$pwd/horizon.patch", $patch)
+          git apply --whitespace=nowarn horizon.patch
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+          cargo build --release --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tiling
+          if-no-files-found: error
+          path: |
+            glazewm/LICENSE.md
+            glazewm/target/release/glazewm.exe
+            glazewm/target/release/glazewm-cli.exe
+            glazewm/target/release/glazewm-watcher.exe
+
+  package:
+    name: Put it together
+    needs: [test, horizon, tiling]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 9.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: parts
+      - name: The plugin for Flow Launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          gh release download v2.1.4 -R Flow-Launcher/Flow.Launcher -p Flow-Launcher-Portable.zip
+          Expand-Archive Flow-Launcher-Portable.zip parts/flow
+          $dir = (Get-ChildItem parts/flow -Recurse -Filter Flow.Launcher.Plugin.dll | Select-Object -First 1).DirectoryName
+          if (-not $dir) { throw 'Flow.Launcher.Plugin.dll is not in the download' }
+          dotnet build flow/plugin/Horizon.Flow.csproj -c Release -nologo -v q -o parts/plugin "-p:FlowDir=$dir"
+      # In the PowerShell that every Windows has, as the setup itself.
+      - name: Package
+        shell: powershell
+        run: setup\package.ps1 -Exe parts\horizon\vitral-shell.exe -Tiling parts\tiling -Flow parts\plugin -Out out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: out/*
+          if-no-files-found: error
+      - name: Draft of the release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem out -File).FullName --draft --verify-tag --title "Horizon $env:GITHUB_REF_NAME" --notes-file "docs/releases/$env:GITHUB_REF_NAME.md" -R $env:GITHUB_REPOSITORY
