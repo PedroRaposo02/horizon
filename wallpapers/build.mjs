@@ -91,7 +91,7 @@ canvas{display:block;width:100vw;height:100vh}
   if (existsSync(pic)) copyFileSync(pic, join(out, 'preview.jpg'));
   else console.warn(`${name}: previews/${name}.jpg is missing, and Vitral hides wallpapers without one`);
   if (browser) try {
-    const main = cover(out, 'main', null), left = cover(out, 'left', main.t);
+    const main = cover(out, 'main', null), left = cover(out, 'left', main.t); cover(out, 'single', main.t);
     // How much of the light changes, of 255, when it begins to move.
     console.log(`  covers at ${main.t.toFixed(1)} s: ${[main, left].map(c => `usually ${c.usual.toFixed(1)}, at most ${c.most.toFixed(1)}`).join('; left ')}`);
   } catch (e) { console.warn(`${name}: no covers: ${e.message}`); }

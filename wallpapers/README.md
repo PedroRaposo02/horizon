@@ -43,7 +43,7 @@ nebula: `flow`, `gas`, `sky`. aurora: `all 0 6`. For the galaxy and the seven ne
 - For the laptop's parts set `LEFT=1` first. The small worlds and the streams: `extras 10` to `13` (`SIZE=512x512`) and `20` to `23` (`SIZE=2048x512`).
 - In the address: `?fps=60`, `?scale=0.5`.
 
-- `build.mjs` also paints `cover-main.jpg` and `cover-left.jpg` with the page itself, in Chrome or Edge without a window: the picker shows them until Wallpaper Engine has read the page. Without a browser it builds without covers.
+- `build.mjs` also paints `cover-main.jpg`, `cover-left.jpg` and `cover-single.jpg` (for one display) with the page itself, in Chrome or Edge without a window: the picker shows them until Wallpaper Engine has read the page. Without a browser it builds without covers.
 
 **Horizon does not list a wallpaper without `previews/<name>.jpg`.**
 

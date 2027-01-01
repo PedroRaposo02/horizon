@@ -1,4 +1,4 @@
-# Copies the wallpapers in ready\ to Wallpaper Engine's own projects, where it and Vitral both look for them.
+# Copies the wallpapers in ready\ to Wallpaper Engine's own projects, where it and Horizon both look for them.
 #   powershell -ExecutionPolicy Bypass -File install.ps1            install or update
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Remove    take them away again
 # It only ever touches folders whose name starts with "horizon-".
@@ -22,4 +22,4 @@ foreach ($n in $names) {
     Copy-Item (Join-Path $ready $n) $target -Recurse
     Write-Host "installed $n"
 }
-if (-not $Remove) { Write-Host "`nDone: $to`nIn Vitral: Win + Shift + F, switch to Wallpaper Engine, type 'horizon'." }
+if (-not $Remove) { Write-Host "`nDone: $to`nIn Horizon: Win + Shift + F, switch to Wallpaper Engine, type 'horizon'." }
