@@ -1,12 +1,12 @@
 # Horizon
 
-A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled windows, wallpapers that run over two displays, and three looks that everything wears.
+A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled windows, eleven moving wallpapers that run over two displays, and three looks that everything wears.
 
 ![The desktop in Eclipse: islands above, the dock below, the black hole behind](docs/horizon/desk.jpg)
 
 Horizon is my personal fork of [**Vitral**](https://github.com/1iFabi/vitral), a liquid glass desktop shell written in Rust. It is made for my own PC and is not a product: some paths and the sizes of my displays are written into it. What Vitral itself can do is in [its README](https://github.com/1iFabi/vitral#readme).
 
-**[Looks](#three-looks)** · **[Alt+Tab](#alttab)** · **[Task Manager](#task-manager)** · **[Tiling](#tiling)** · **[Wallpapers](#wallpapers)** · **[Flow Launcher](#flow-launcher)** · **[Keys](#keys)** · **[Set it up](#set-it-up)** · **[Where things are](#where-things-are)**
+**[Two displays](#two-displays)** · **[Wallpapers](#wallpapers)** · **[Looks](#three-looks)** · **[Alt+Tab](#alttab)** · **[Task Manager](#task-manager)** · **[Tiling](#tiling)** · **[Flow Launcher](#flow-launcher)** · **[Keys](#keys)** · **[Set it up](#set-it-up)** · **[Where things are](#where-things-are)**
 
 ## How it fits together
 
@@ -18,6 +18,62 @@ Horizon is my personal fork of [**Vitral**](https://github.com/1iFabi/vitral), a
 | **Flow Launcher** | The search, in the look of Horizon | [`flow/`](flow) |
 
 Choose a look in Horizon and the window frames, the Task Manager and Flow Launcher follow. Choose a wallpaper and its colour goes to all of them. One shortcut, *Horizon on-off*, turns Horizon and the tiling on and off and brings the Windows taskbar back.
+
+## Two displays
+
+![Red Quasar over both displays: the jet leaves the black hole on the large one, crosses the gap and ends in a cloud on the laptop](docs/horizon/displays.jpg)
+
+Horizon is made for a laptop with a larger display on its right. Together they are one desk:
+
+- **One scene, in real sizes.** The wallpapers know how large each display is in millimetres and how wide the gap between them is. What crosses the gap goes on at the right height and in the same size, and both show the same moment.
+- **Islands on both.** *Settings > Bar > On every screen* puts them on each display, with all open apps or only those that are there.
+- **Windows go across.** <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>←</kbd> <kbd>→</kbd> sends what you work on to the other display, and it glides there.
+
+**My desk, which the wallpapers are painted for:**
+
+| | Laptop, left | Main display, right |
+|---|---|---|
+| Picture | 344 × 194 mm | 597 × 336 mm |
+| Pixels | 1920 × 1080 at 125 % | 1920 × 1080 at 100 % |
+| Place | Left of the main one in Windows | The main display |
+
+The lower edges are level, with 20 mm between the two pictures. Each display finds its part by itself: what lies left of the main display is the laptop. With one display, the same scenes fill it alone.
+
+**Is yours different?**
+
+| You have | What to do |
+|---|---|
+| One display | Nothing. |
+| A laptop on the left, other sizes or another gap | Change `DESK` in [`wallpapers/src/engine.js`](wallpapers/src/engine.js) and build. If the laptop's part moves by more than about 4 mm, paint it again. |
+| The second display on the right, or three of them | The eleven scenes do not know this yet. Each display shows the whole scene. |
+| A wide picture of your own | Describe your displays in [`wallpapers/desk.json`](wallpapers/desk.json), then `node wide.mjs <name>`. |
+| A wide scene from the Wallpaper Engine workshop | Turn on *One wallpaper across all displays* in Settings. Horizon reads the sizes from the displays. |
+
+The details are in [`wallpapers/README.md`](wallpapers/README.md).
+
+## Wallpapers
+
+![Ten of the wallpapers, each over the laptop and the main display](docs/horizon/wallpapers.jpg)
+
+From the top left, and Red Quasar above:
+
+| | |
+|---|---|
+| **Black Hole** | Glowing gas streams around the hole, and a thread of it reaches a small planet |
+| **Blue Galaxy** | A thick disk of stars and dark dust that turns; now and then a star explodes |
+| **Violet Nebula** | Clouds with depth, lit by newborn stars |
+| **Aurora** | Curtains of light over the edge of a planet |
+| **Crimson Pillars** | Towers of dust in front of a red cloud |
+| **Dying Red Star** | A boiling surface with arches and flares |
+| **Star Birth** | A young star in its disk, with planets in the gaps |
+| **Pulsar** | Two beams that sweep through rings of wind |
+| **Supernova Remnant** | What is left of a star, still flying apart |
+| **Ringed Giant** | A blue planet with storms, moons and wide rings |
+| **Red Quasar** | A black hole that fires a jet across to the other display |
+
+They run in Wallpaper Engine. <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker, and the whole desktop takes the colour of the one you choose.
+
+All of it is painted by the code in this repository. The heavy work is done once, beforehand, so little runs while you use the PC.
 
 ## Three looks
 
@@ -73,14 +129,6 @@ It moves only for a moment when a new reading arrives, and only while it is in f
 Windows share the free space between the islands and the dock and glide to their places, also from one display to the other. Horizon draws the frames, in the colour of the wallpaper. A maximised window is one big tile in front of the others; full screen covers everything. Games in full screen are left alone, and the mouse is never moved.
 
 It is [GlazeWM](https://github.com/glzr-io/glazewm) with my changes, kept here as a patch. [`tiling/README.md`](tiling/README.md) says how to build it. The normal GlazeWM works too, without the gliding and the big tile.
-
-## Wallpapers
-
-![Black Hole, Blue Galaxy, Violet Nebula and Aurora, each over two displays](docs/horizon/wallpapers.jpg)
-
-**Black Hole**, **Blue Galaxy**, **Violet Nebula** and **Aurora**: four moving scenes over two displays of different size, with something that crosses the gap between them. All of it is painted by the code in this repository. The heavy work is done once, beforehand, so little runs while you use the PC.
-
-<kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker. How to change the scenes, or put one wide picture over both displays, is in [`wallpapers/README.md`](wallpapers/README.md).
 
 ## Flow Launcher
 
@@ -157,7 +205,7 @@ Then start *Horizon on-off* from the Start menu. For windows that glide, build G
 
 - My settings are in [`setup/config.toml`](setup/config.toml) and go to `home/`, beside the program that runs. Git ignores that folder. Settings that are already there are not replaced.
 - The repository can be anywhere. Only the path of my build of GlazeWM is written into `tiling/toggle.ps1` and `tiling/start.ps1`.
-- Other displays: their sizes are in `wallpapers/desk.json` and at the top of `wallpapers/src/engine.js`.
+- Other displays than mine: see [Two displays](#two-displays).
 
 **If something goes wrong,** this brings the Windows taskbar back:
 
@@ -182,6 +230,6 @@ To take in news from Vitral: `git fetch upstream`, then `git merge upstream/main
 
 Everything here stands on [**Vitral**](https://github.com/1iFabi/vitral) by 1iFabi and its contributors, which is itself built on [Smooth](https://github.com/fursonek/smooth), [Lucid](https://github.com/Sn3akyy1/lucid), [puw_notch](https://github.com/erikpuw/puw_notch), [liquid-glass-react](https://github.com/rdev/liquid-glass-react), [WinRust](https://github.com/HuhDept/WinRust) and [Mandara](https://github.com/theHamdiz/mandara). The tiling is [GlazeWM](https://github.com/glzr-io/glazewm). Full texts are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
-The pictures are drawn by the programs themselves with made-up contents; those of Flow Launcher show its themes outside of it.
+The pictures are drawn by the programs and wallpapers themselves, with made-up contents; those of Flow Launcher show its themes outside of it.
 
 [GPL 3.0](LICENSE), like Vitral. Not connected with Microsoft or any of the apps shown.

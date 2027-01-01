@@ -13,7 +13,7 @@ Everything comes from this code. There are no pictures from anywhere else.
 
 ## Two displays
 
-Each display runs its own copy of the page. In the settings of the wallpaper, set **Display** to Main on one and to Left laptop on the other. Single is one display on its own. Automatic asks the browser where it is; if that says nothing of use it is Single.
+Each display runs its own copy of the page. **Display** in the settings of the wallpaper is Automatic: what lies left of the main display is the laptop, anything else is the main one, and with no other display it is Single. Main, Left laptop and Single set it by hand.
 
 - The sizes of the displays and the gap are in `DESK`, at the top of `src/engine.js`, in millimetres. The laptop's pictures were painted for the place it has now, with a small margin. If it moves by more than about 4 mm, change `LEFT` in `bake/bake.py` and `PAINTED` in `src/engine.js`, and bake its parts again (`LEFT=1`).
 - Both copies take the time from the clock, so they show the same moment. Speed has to be the same on both.
