@@ -1,4 +1,5 @@
-// The pulsar without its beams and jets: the star shines evenly, and only its rings and the threads around it move.
+// The rings of the wind leave the star for ever: they lie so that each one, grown by one step, falls on the next, and
+// two copies one step apart take turns. The star shines evenly.
 // Its picture of the wind is painted with `jets=0` (bake/scenes/pulsar.js).
 const RINGS = `
 const vec2 C=vec2(.40,.06); const float STEP=.330694; // from one ring to the next: 2 pi / 19, as a power of e

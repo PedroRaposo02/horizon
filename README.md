@@ -1,6 +1,6 @@
 # Horizon
 
-A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled windows, fourteen moving wallpapers that run over two displays, and three looks that everything wears.
+A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled windows, thirteen moving wallpapers that run over two displays, and three looks that everything wears.
 
 ![The desktop in Eclipse: islands above, the dock below, the black hole behind](docs/horizon/desk.jpg)
 
@@ -45,7 +45,7 @@ The lower edges are level, with 20 mm between the two pictures. Each display fin
 |---|---|
 | One display | Nothing. |
 | A laptop on the left, other sizes or another gap | Change `DESK` in [`wallpapers/src/engine.js`](wallpapers/src/engine.js) and build. If the laptop's part moves by more than about 4 mm, paint it again. |
-| The second display on the right, or three of them | The fourteen scenes do not know this yet. Each display shows the whole scene. |
+| The second display on the right, or three of them | The thirteen scenes do not know this yet. Each display shows the whole scene. |
 | A wide picture of your own | Describe your displays in [`wallpapers/desk.json`](wallpapers/desk.json), then `node wide.mjs <name>`. |
 | A wide scene from the Wallpaper Engine workshop | Turn on *One wallpaper across all displays* in Settings. Horizon reads the sizes from the displays. |
 
@@ -55,7 +55,7 @@ The details are in [`wallpapers/README.md`](wallpapers/README.md).
 
 ![Ten of the wallpapers, each over the laptop and the main display](docs/horizon/wallpapers.jpg)
 
-From the top left, and Red Quasar above. The last three are not in the picture yet:
+From the top left, and Red Quasar above. Silver Rings is there as it was before, with two beams, and the last two are not in the picture yet:
 
 | | |
 |---|---|
@@ -66,13 +66,12 @@ From the top left, and Red Quasar above. The last three are not in the picture y
 | **Crimson Pillars** | Towers of dust in front of a red cloud |
 | **Dying Red Star** | A boiling surface with arches and flares |
 | **Star Birth** | A young star in its disk, with planets in the gaps |
-| **Pulsar** | Two beams that sweep through rings of wind |
+| **Silver Rings** | Rings of wind that leave a dead star |
 | **Supernova Remnant** | What is left of a star, still flying apart |
 | **Ringed Giant** | A blue planet with storms, moons and wide rings |
 | **Red Quasar** | A black hole that fires a jet across to the other display |
 | **Comet** | A blue and a golden tail that stream over both displays |
 | **Broken Moon** | A moon torn open, its core beating, and its stones adrift |
-| **Silver Rings** | The pulsar without its beams: only the rings move out |
 
 They run in Wallpaper Engine. <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker, and the whole desktop takes the colour of the one you choose.
 

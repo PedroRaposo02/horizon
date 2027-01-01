@@ -90,7 +90,7 @@ function Add-Choice([int]$y, [string]$text, [string]$why, [bool]$on, [bool]$can 
     $b
 }
 $tile = Add-Choice 138 'Tiling' 'Windows share the screen side by side and glide to their places. GlazeWM comes with it.' $true
-$walls = Add-Choice 188 'Moving wallpapers' $(if ($engine) { 'Fourteen scenes for Wallpaper Engine, over one or two displays.' } else { 'Needs Wallpaper Engine, which was not found.' }) $true $engine
+$walls = Add-Choice 188 'Moving wallpapers' $(if ($engine) { 'Thirteen scenes for Wallpaper Engine, over one or two displays.' } else { 'Needs Wallpaper Engine, which was not found.' }) $true $engine
 $flow = Add-Choice 238 'Flow Launcher in the look of Horizon' $(if ($launcher) { 'Three themes, and a plugin that follows the look you choose.' } else { 'Needs Flow Launcher, which was not found.' }) $true $launcher
 $logon = Add-Choice 288 'Start with Windows' 'You can always turn it on and off with "Horizon on-off" in the Start menu.' $false
 $state = Add-Part Label 30 342 500 36 @{ ForeColor = $warm }
