@@ -238,7 +238,7 @@ impl App {
             }
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
-                self.place_caret(n, slot, f, x, true);
+                self.place_caret(n, slot, f, (x, y), true);
             }
             Grab::App(..) => self.drag_app(n, x),
             Grab::Icon(..) => self.drag_icon(),
@@ -615,9 +615,10 @@ impl App {
                 Grab::Slide(s.clone(), r, thick)
             }
             (Act::Field(f), Button::Left) => {
+                let had = self.st.drafts.get(f).filter(|_| self.st.field == Some(*f)).map_or((0, 0), |t| t.selection());
                 self.set_field(Some(*f));
-                self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
-                Grab::Text(*f, slot)
+                self.place_caret(n, slot, *f, (x, y), win::held(VK_SHIFT));
+                if self.twice(*f, (x, y), had) { Grab::None } else { Grab::Text(*f, slot) }
             }
             _ => {
                 if button == Button::Left && matches!(slot, Slot::Bar(_)) {
@@ -1308,12 +1309,25 @@ impl App {
         }
         self.dirty |= topic::EDIT;
     }
-    fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, select: bool) {
-        let Some((left, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.x + s.rect.x, q))) else { return };
+    /// Whether this press in a field is the second of two: then it takes the word, or all. `had`: selected before it.
+    fn twice(&mut self, f: Field, (x, y): (f32, f32), had: (usize, usize)) -> bool {
+        let now = Instant::now();
+        let last = self.field_tap.replace((now, f, (x, y), had));
+        let Some((_, _, _, before)) = last.filter(|l| l.1 == f && now - l.0 < win::double_click() && (l.2 .0 - x).hypot(l.2 .1 - y) < APP_DRAG) else { return false };
+        let Some(t) = self.st.drafts.get_mut(&f).filter(|_| !win::held(VK_SHIFT)) else { return false };
+        // The first press has dropped what was selected; a third one finds the word.
+        t.double(t.caret, if had.0 != had.1 { had } else { before });
+        self.dirty |= topic::EDIT;
+        true
+    }
+    fn place_caret(&mut self, n: usize, slot: Slot, f: Field, (x, y): (f32, f32), select: bool) {
+        let Some((r, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.offset(s.rect.x, s.rect.y), q))) else { return };
+        let left = r.x;
         let sh = self.gfx.shared.clone();
         let Some(t) = self.st.drafts.get_mut(&f) else { return };
         let shown = if f == Field::WifiPassword { "•".repeat(t.len()) } else { t.text.clone() };
-        t.place(sh.char_at(&shown, size, 400, x - left), select);
+        let at = if f == Field::Todo { sh.char_in(&shown, size, r.w, (x - left, y - r.y)) } else { sh.char_at(&shown, size, 400, x - left) };
+        t.place(at, select);
         self.dirty |= topic::EDIT;
     }
     /// Typing into a field; `true` when it changed the text.

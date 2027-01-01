@@ -277,6 +277,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.tab = Tab::Todo;
             What::Home
         }
+        // `todo-full`: longer than there is room for.
+        "todo" | "todo-long" | "todo-full" => {
+            let long = "Whenever the text does not fit in here, the field grows upwards and the list makes room for it, so that all of it can be read";
+            let mut t = TextBox::new(&if name == "todo" { "Water the plants".into() } else { long.repeat(if name == "todo-full" { 4 } else { 1 }) });
+            if name == "todo-long" {
+                t.double(40, (0, 0));
+            }
+            st.drafts.insert(Field::Todo, t);
+            st.field = Some(Field::Todo);
+            st.tab = Tab::Todo;
+            What::Home
+        }
         "notes" => {
             st.tab = Tab::Notes;
             What::Home

@@ -418,6 +418,45 @@ impl<'a, 'p> Ui<'a, 'p> {
         s.glow = None;
         self.edit(a, f, placeholder, size);
     }
+    /// A field that grows upwards with its text, as far as `top`. Its left side is where `field` has it.
+    pub fn tall_field(&mut self, r: Rect, top: f32, f: Field, placeholder: &str, glyph: char, size: f32) -> Rect {
+        let sh = self.p.shared();
+        let text = self.st.draft(f).to_string();
+        let w = r.w - 54.0;
+        let line = sh.measure("x", size, 400, Some(w)).1;
+        let high = if text.is_empty() { line } else { sh.measure(&text, size, 400, Some(w)).1.max(line) };
+        let h = (high + r.h - line).min(r.bottom() - top).max(r.h).round();
+        let r = rect(r.x, r.bottom() - h, r.w, h);
+        let on = self.st.field == Some(f);
+        self.p.fill(r, 14.0, if on { self.c.raised } else { self.c.well });
+        self.p.icon(glyph, rect(r.x + 14.0, r.y, 18.0, 36.0), 15.0, self.c.dim);
+        let s = self.spot(r, placeholder, 14.0, Act::Field(f));
+        s.role = Role::Field;
+        s.glow = None;
+        let room = rect(r.x + 40.0, r.y + 6.0, w, r.h - 12.0);
+        let t = self.st.drafts.get(&f).cloned().unwrap_or_default();
+        let caret = sh.place_in(&text, size, w, t.caret);
+        // Once it cannot grow any more, the caret is kept in view.
+        let up = if high > room.h { (caret.bottom() - room.h).max(0.0) } else { (high - room.h) / 2.0 };
+        let a = rect(room.x, room.y - up, w, high);
+        self.out.edits.push((f, a, size));
+        self.p.clip(room.inset(-2.0, 0.0));
+        if text.is_empty() {
+            self.text(placeholder, rect(room.x, r.y, w, r.h), size, 400, self.c.faint);
+        } else {
+            if on {
+                for m in sh.marked_in(&text, size, w, t.selection()) {
+                    self.p.fill(m.offset(a.x, a.y), 4.0, self.c.accent.alpha(0.35));
+                }
+            }
+            self.p.text(&text, rect(a.x, a.y, w, high + 1.0), TextStyle { size, weight: 400, align: Align::Left, color: self.c.text, wrap: true });
+        }
+        self.p.unclip();
+        if on {
+            self.out.caret = Some(rect(a.x + caret.x, a.y + caret.cy() - size * 0.7, 1.6, size * 1.4));
+        }
+        r
+    }
     /// The text of a field, its selection and caret.
     pub fn edit(&mut self, a: Rect, f: Field, placeholder: &str, size: f32) {
         let empty = Default::default();

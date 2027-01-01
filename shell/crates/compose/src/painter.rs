@@ -124,7 +124,7 @@ impl Shared {
             Ok(f)
         }
     }
-    fn layout(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> Result<IDWriteTextLayout> {
+    pub(crate) fn layout(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> Result<IDWriteTextLayout> {
         unsafe {
             let f = self.format(size, weight, Align::Left, wrap.is_some(), false)?;
             let l = self.dwrite.CreateTextLayout(&text.encode_utf16().collect::<Vec<_>>(), &f, wrap.unwrap_or(1e5), 1e5)?;

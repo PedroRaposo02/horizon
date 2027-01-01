@@ -10,6 +10,7 @@ pub mod glass;
 pub mod ink;
 mod kept;
 pub mod latch;
+mod lines;
 pub mod liquid;
 pub mod painter;
 pub mod parts;

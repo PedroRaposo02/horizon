@@ -103,8 +103,9 @@ pub fn draw(ui: &mut Ui) {
         let mut list = a.cut_top(LIST);
         a.cut_top(10.0);
         if on == Tab::Todo {
-            ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
-            list.cut_bottom(6.0);
+            // The list makes room for a long one, and keeps a row in view.
+            let r = ui.tall_field(rect(list.x, list.bottom() - 36.0, list.w, 36.0), list.y + 42.0, Field::Todo, tr("Add a to-do"), g::ADD, 13.0);
+            list.cut_bottom(r.h + 6.0);
         }
         let rows = rows(st, on);
         if rows == 0 {

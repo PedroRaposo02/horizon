@@ -104,6 +104,25 @@ impl TextBox {
             self.anchor = self.caret;
         }
     }
+    /// The word at `at`, or the space between two.
+    pub fn word_at(&self, at: usize) -> (usize, usize) {
+        let c: Vec<char> = self.text.chars().collect();
+        let Some(last) = c.len().checked_sub(1) else { return (0, 0) };
+        let kind = |c: char| (c.is_whitespace(), c.is_alphanumeric() || c == '_');
+        // Right after a word still belongs to it.
+        let at = at.min(last);
+        let at = if at > 0 && !kind(c[at]).1 && kind(c[at - 1]).1 { at - 1 } else { at };
+        let same = |i: &usize| kind(c[*i]) == kind(c[at]);
+        ((0..=at).rev().take_while(same).last().unwrap_or(at), (at..c.len()).take_while(same).last().unwrap_or(at) + 1)
+    }
+    /// A double click at `at`, when `had` was selected before it: the word, and all of it if it was that word already.
+    pub fn double(&mut self, at: usize, had: (usize, usize)) {
+        let word = self.word_at(at);
+        if had == word || had == (0, self.len()) {
+            return self.select_all();
+        }
+        (self.anchor, self.caret) = word;
+    }
     pub fn select_all(&mut self) {
         (self.anchor, self.caret) = (0, self.len());
     }
@@ -132,6 +151,20 @@ mod tests {
         t.go(Move::Start, false);
         t.delete(Move::Right);
         assert_eq!((t.text.as_str(), t.caret), ("ół", 0));
+    }
+    #[test]
+    fn a_double_click_takes_the_word_and_then_all() {
+        let mut t = TextBox::new("regar as plantas, já");
+        t.double(7, (0, 0));
+        assert_eq!(t.selected(), "as");
+        t.double(7, t.selection());
+        assert_eq!(t.selected(), t.text);
+        // At the end of a word and at the end of the text.
+        t.double(16, (3, 3));
+        assert_eq!(t.selected(), "plantas");
+        t.double(20, (3, 3));
+        assert_eq!(t.selected(), "já");
+        TextBox::default().double(0, (0, 0));
     }
     #[test]
     fn selections() {

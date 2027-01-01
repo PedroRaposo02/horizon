@@ -263,6 +263,8 @@ pub struct App {
     pub tray_click: Option<(usize, Instant)>,
     /// The last click on what lies on the desktop.
     pub tapped: Option<Instant>,
+    /// The last press in a field: when, in which, where, and what was selected before it.
+    pub field_tap: Option<(Instant, Field, (f32, f32), (usize, usize))>,
     /// The song whose words are shown or asked for, and the words of those before.
     song: String,
     songs: HashMap<String, Vec<vitral_core::lyrics::Line>>,
@@ -411,6 +413,7 @@ impl App {
             failed: 0,
             tray_click: None,
             tapped: None,
+            field_tap: None,
             song: String::new(),
             songs: HashMap::new(),
             sung: None,
