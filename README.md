@@ -4,7 +4,7 @@ A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled
 
 ![The desktop in Eclipse: islands above, the dock below, the black hole behind](docs/horizon/desk.jpg)
 
-Horizon is my personal fork of [**Vitral**](https://github.com/1iFabi/vitral), a liquid glass desktop shell written in Rust. It is made for my own PC and is not a product: some paths and the sizes of my displays are written into it. What Vitral itself can do is in [its README](https://github.com/1iFabi/vitral#readme).
+Horizon is my personal fork of [**Vitral**](https://github.com/1iFabi/vitral), a liquid glass desktop shell written in Rust. I make it for my own PC and share it as it is; the two-display wallpapers are made for my desk, and everything works on one display too. What Vitral itself can do is in [its README](https://github.com/1iFabi/vitral#readme).
 
 **[Two displays](#two-displays)** · **[Wallpapers](#wallpapers)** · **[Looks](#three-looks)** · **[Alt+Tab](#alttab)** · **[Task Manager](#task-manager)** · **[Tiling](#tiling)** · **[Flow Launcher](#flow-launcher)** · **[Keys](#keys)** · **[Set it up](#set-it-up)** · **[Where things are](#where-things-are)**
 
@@ -177,43 +177,55 @@ They are in [`tiling/glazewm.yaml`](tiling/glazewm.yaml).
 
 ## Set it up
 
-You need Windows 11, Git, [Rust](https://rustup.rs) with the MSVC build tools, and [GlazeWM](https://github.com/glzr-io/glazewm) 3.10. Wallpaper Engine and Flow Launcher are optional.
+You need Windows 11. Wallpaper Engine and Flow Launcher are optional.
+
+1. Download `Horizon-<version>.zip` from the [releases](https://github.com/PedroRaposo02/horizon/releases) and extract it.
+2. Open `Install Horizon.cmd`, choose a folder and what you want: tiling, wallpapers, Flow Launcher.
+3. *Horizon on-off* in the Start menu turns everything on and off.
+
+Everything stays in the folder you chose, with your settings in `home/`. Horizon can tell you about new versions and fetch them itself (*Settings > Horizon and you*). The tiling and the wallpapers are updated by opening a newer zip; your settings stay. `Remove Horizon.cmd` takes the shortcuts and wallpapers away again.
+
+### From the source
+
+You also need Git and [Rust](https://rustup.rs) with the MSVC build tools. The repository can be anywhere.
 
 ```powershell
-git clone -b horizon https://github.com/PedroRaposo02/horizon D:\Apps\Horizon
-cd D:\Apps\Horizon\shell
+git clone -b horizon https://github.com/PedroRaposo02/horizon
+cd horizon\shell
 cargo build --locked --profile fast
 ```
 
 **Only look at it first.** This runs beside the Windows taskbar, hides nothing and takes no keys:
 
 ```powershell
-.\target\fast\vitral-shell.exe --home D:\Apps\Horizon\home-try --try
-.\target\fast\vitral-shell.exe --quit
+.\target\fast\vitral-shell.exe --home "$PWD\..\home-try" --try
+.\target\fast\vitral-shell.exe --home "$PWD\..\home-try" --quit
 ```
 
-**The whole setup, as I use it:**
+**The whole setup,** from the folder of the repository:
 
 ```powershell
-cd D:\Apps\Horizon
-powershell -ExecutionPolicy Bypass -File setup\install.ps1            # program, my settings, shortcut
+powershell -ExecutionPolicy Bypass -File setup\install.ps1            # program, settings, shortcut
 powershell -ExecutionPolicy Bypass -File wallpapers\install.ps1       # into Wallpaper Engine
 powershell -ExecutionPolicy Bypass -File flow\install.ps1 -Follow     # themes and plugin, needs the .NET 9 SDK
 ```
 
-Then start *Horizon on-off* from the Start menu. For windows that glide, build GlazeWM as in [`tiling/README.md`](tiling/README.md) first.
+For windows that glide, build GlazeWM beside the repository as in [`tiling/README.md`](tiling/README.md). The normal [GlazeWM](https://github.com/glzr-io/glazewm) 3.10 works too.
 
-- My settings are in [`setup/config.toml`](setup/config.toml) and go to `home/`, beside the program that runs. Git ignores that folder. Settings that are already there are not replaced.
-- The repository can be anywhere. Only the path of my build of GlazeWM is written into `tiling/toggle.ps1` and `tiling/start.ps1`.
+- The first settings are in [`setup/config.toml`](setup/config.toml) and go to `home/`, which Git ignores. Settings that are already there are not replaced.
 - Other displays than mine: see [Two displays](#two-displays).
+
+### A new release
+
+Write the number into [`shell/horizon.version`](shell/horizon.version) and what is new into `docs/releases/<version>.md`, then push a tag with that number, without a `v`. GitHub tests and builds everything and leaves a draft on the releases page. It is public once you press *Publish*.
 
 **If something goes wrong,** this brings the Windows taskbar back:
 
 ```powershell
-D:\Apps\Horizon\home\app\vitral-shell.exe --restore
+& "<the folder you chose>\home\app\vitral-shell.exe" --restore
 ```
 
-Microsoft Defender has flagged builds of Vitral before. Leave it on, and only allow a file that you built yourself.
+Microsoft Defender has flagged builds of Vitral before. Leave it on, and only allow a file that you built yourself or that comes from the releases here.
 
 ## Where things are
 
