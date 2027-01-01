@@ -1,6 +1,6 @@
 # Horizon
 
-A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled windows, thirteen moving wallpapers that run over two displays, and three looks that everything wears.
+A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled windows, thirteen moving wallpapers that run over two displays, and four looks that everything wears.
 
 ![The desktop in Eclipse: islands above, the dock below, the black hole behind](docs/horizon/desk.jpg)
 
@@ -77,13 +77,16 @@ They run in Wallpaper Engine. <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> o
 
 All of it is painted by the code in this repository. The heavy work is done once, beforehand, so little runs while you use the PC.
 
-## Three looks
+## Four looks
 
 ![The main panel in Orbit, Cockpit and Eclipse](docs/horizon/looks.jpg)
 
 - **Orbit:** deep blue glass, round corners, and small planets as switches and sliders.
 - **Cockpit:** painted metal with cut corners, scales and lamps, and the letters of instruments.
 - **Eclipse:** black and warm light, thin strands, and a covered sun wherever something is chosen.
+- **Seasons:** paper and watercolour, thin lines of ink, and hills at the foot of every panel. It has four moods, by the wallpaper or else by the date: cherry petals in spring, sun and leaves in summer, maple in autumn, snow and lamp light in winter.
+
+Wallpapers belong to sets, and every set has its look: a wallpaper of another set brings the look of that set with it. *The look follows the wallpapers*, on the same page, turns this off, and below it each set can have another look. How a wallpaper joins a set is in [`wallpapers/README.md`](wallpapers/README.md).
 
 They are under *Settings > Appearance* and change at once. Corners, edges, tint and how much the glass bends can then be set one by one.
 
@@ -91,7 +94,7 @@ The glass has a body of its own. **Drop** is curved from edge to edge, **Slab** 
 
 ![The sound and tray panels in Drop, Slab and Cast](docs/horizon/glass.jpg)
 
-The dock shows what is open in the way of the look: rings with a moon for every window, lamps on a panel, or small eclipses.
+The dock shows what is open in the way of the look: rings with a moon for every window, lamps on a panel, small eclipses, or petals, leaves and flakes.
 
 ![The dock in Orbit, Cockpit and Eclipse](docs/horizon/dock.jpg)
 
@@ -113,6 +116,8 @@ Eclipse starts with *Fourth wall* and has three more, under *Settings > Tools > 
 
 Type to filter, point and click, or close a window from there. Vitral's other kinds of Alt+Tab are still under *Settings > Tools*.
 
+In Seasons the windows are pictures taped to a painted country, with petals, leaves or snow falling.
+
 ## Task Manager
 
 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd>.
@@ -121,6 +126,8 @@ Type to filter, point and click, or close a window from there. Vitral's other ki
 |---|---|---|
 | ![Task Manager in Orbit](docs/horizon/tasks-orbit.jpg) | ![Task Manager in Cockpit](docs/horizon/tasks-cockpit.jpg) | ![Task Manager in Eclipse](docs/horizon/tasks-eclipse.jpg) |
 | Each load is an orbit, lit as far as it goes. The busiest programs circle outside. | Five gauges with a red zone. Lamps turn red from 90 %. | The last minute runs as strands of light into the black disc. |
+
+In Seasons every load is a stroke of the brush around a petal, a leaf or a flake, and the wind carries the busiest programs over the hills.
 
 It moves only for a moment when a new reading arrives, and only while it is in front. A click, a turn of the wheel or a letter in the search paints only what changed, within a few milliseconds.
 
@@ -134,9 +141,9 @@ It is [GlazeWM](https://github.com/glzr-io/glazewm) with my changes, kept here a
 
 ## Flow Launcher
 
-![Flow Launcher in the three looks](docs/horizon/flow.jpg)
+![Flow Launcher in Orbit, Cockpit and Eclipse](docs/horizon/flow.jpg)
 
-Three themes and a small plugin that changes them along with Horizon. It also opens folders written like `D:/Apps`. While Flow Launcher is open, its keys go to it and not to the tiling. More in [`flow/README.md`](flow/README.md).
+Four themes and a small plugin that changes them along with Horizon. It also opens folders written like `D:/Apps`. While Flow Launcher is open, its keys go to it and not to the tiling. More in [`flow/README.md`](flow/README.md).
 
 ## Keys
 
