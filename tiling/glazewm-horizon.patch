@@ -47,6 +47,39 @@ index 37cde651..8b4c686d 100644
    #[must_use]
    pub fn is_same_state(&self, other: &Self) -> bool {
      std::mem::discriminant(self) == std::mem::discriminant(other)
+diff --git a/packages/wm-common/tests/horizon_config.rs b/packages/wm-common/tests/horizon_config.rs
+new file mode 100644
+index 00000000..3266fdd3
+--- /dev/null
++++ b/packages/wm-common/tests/horizon_config.rs
+@@ -0,0 +1,27 @@
++use wm_common::{AnimationEasing, ParsedConfig};
++
++#[test]
++fn horizon_config_parses() {
++  let config: ParsedConfig =
++    serde_yaml::from_str(include_str!("../../../horizon.yaml")).unwrap();
++
++  assert!(config.animations.window_move.enabled);
++  assert_eq!(config.animations.window_move.duration_ms, 170);
++  assert_eq!(
++    config.animations.window_move.easing,
++    AnimationEasing::EaseOutCubic
++  );
++  assert!(config.animations.workspace_switch.enabled);
++  assert_eq!(config.animations.workspace_switch.duration_ms, 180);
++  assert!(config.animations.fullscreen.enabled);
++  assert!(!config.animations.window_focus.enabled);
++  assert!(
++    config
++      .window_behavior
++      .state_defaults
++      .fullscreen
++      .maximize_as_tile
++  );
++  assert_eq!(config.workspaces.len(), 9);
++  assert!(config.keybindings.len() > 30);
++}
 diff --git a/packages/wm-platform/src/lib.rs b/packages/wm-platform/src/lib.rs
 index 5b0fa88b..558f00e9 100644
 --- a/packages/wm-platform/src/lib.rs
@@ -59,10 +92,27 @@ index 5b0fa88b..558f00e9 100644
 +  WS_MAXIMIZEBOX, WS_THICKFRAME,
  };
 diff --git a/packages/wm-platform/src/native_window.rs b/packages/wm-platform/src/native_window.rs
-index 03372b3e..a37600bf 100644
+index 03372b3e..d163f8a9 100644
 --- a/packages/wm-platform/src/native_window.rs
 +++ b/packages/wm-platform/src/native_window.rs
-@@ -238,6 +238,29 @@ pub trait NativeWindowWindowsExt {
+@@ -185,6 +185,16 @@ pub trait NativeWindowWindowsExt {
+   /// This method is only available on Windows.
+   fn has_owner_window(&self) -> bool;
+ 
++  /// Whether the window belongs to a game, going by where its program is.
++  fn is_game(&self) -> bool;
++
++  /// Takes the title bar and sizing frame off, and returns the styles that
++  /// were removed.
++  fn take_frame(&self) -> u32;
++
++  /// Gives back what `take_frame` removed.
++  fn give_frame(&self, styles: u32);
++
+   /// Whether the window has the given window style flag(s) set.
+   ///
+   /// # Platform-specific
+@@ -238,6 +248,29 @@ pub trait NativeWindowWindowsExt {
    /// This method is only available on Windows.
    fn restore(&self, outer_frame: Option<&Rect>) -> crate::Result<()>;
  
@@ -92,7 +142,26 @@ index 03372b3e..a37600bf 100644
    /// Cloaks or uncloaks the window.
    ///
    /// # Platform-specific
-@@ -391,6 +414,18 @@ impl NativeWindowWindowsExt for NativeWindow {
+@@ -362,6 +395,18 @@ impl NativeWindowWindowsExt for NativeWindow {
+     self.inner.has_owner_window()
+   }
+ 
++  fn is_game(&self) -> bool {
++    self.inner.is_game()
++  }
++
++  fn take_frame(&self) -> u32 {
++    self.inner.take_frame()
++  }
++
++  fn give_frame(&self, styles: u32) {
++    self.inner.give_frame(styles);
++  }
++
+   fn has_window_style(&self, style: WINDOW_STYLE) -> bool {
+     self.inner.has_window_style(style)
+   }
+@@ -391,6 +436,18 @@ impl NativeWindowWindowsExt for NativeWindow {
      self.inner.restore(outer_frame)
    }
  
@@ -203,7 +272,7 @@ index 1c76ab1a..4703ab88 100644
 +  }
 +}
 diff --git a/packages/wm-platform/src/platform_impl/windows/native_window.rs b/packages/wm-platform/src/platform_impl/windows/native_window.rs
-index 07fdb98b..5cb4ee32 100644
+index 07fdb98b..a61ebb97 100644
 --- a/packages/wm-platform/src/platform_impl/windows/native_window.rs
 +++ b/packages/wm-platform/src/platform_impl/windows/native_window.rs
 @@ -10,7 +10,8 @@ use windows::{
@@ -226,7 +295,110 @@ index 07fdb98b..5cb4ee32 100644
          GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
          IsZoomed, SendNotifyMessageW, SetForegroundWindow,
          SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPlacement,
-@@ -468,6 +470,43 @@ impl NativeWindow {
+@@ -41,7 +43,7 @@ use windows::{
+         SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER,
+         SWP_SHOWWINDOW, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
+         SW_SHOWNA, WINDOWPLACEMENT, WINDOW_EX_STYLE, WINDOW_STYLE,
+-        WM_CLOSE, WPF_ASYNCWINDOWPLACEMENT, WS_DLGFRAME, WS_EX_LAYERED,
++        WM_CLOSE, WPF_ASYNCWINDOWPLACEMENT, WS_CAPTION, WS_DLGFRAME, WS_EX_LAYERED,
+         WS_THICKFRAME,
+       },
+     },
+@@ -89,6 +91,19 @@ impl NativeWindow {
+ 
+   /// Implements [`NativeWindow::process_name`].
+   pub(crate) fn process_name(&self) -> crate::Result<String> {
++    self
++      .process_path()?
++      .split('\\')
++      .next_back()
++      .map(|file_name| {
++        file_name.split('.').next().unwrap_or(file_name).to_string()
++      })
++      .ok_or_else(|| {
++        crate::Error::Platform("Failed to parse process name.".to_string())
++      })
++  }
++
++  fn process_path(&self) -> crate::Result<String> {
+     let mut process_id = 0u32;
+     unsafe {
+       GetWindowThreadProcessId(self.hwnd(), Some(&raw mut process_id));
+@@ -98,7 +113,7 @@ impl NativeWindow {
+       OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)
+     }?;
+ 
+-    let mut buffer = [0u16; 256];
++    let mut buffer = [0u16; 1024];
+     let mut length = u32::try_from(buffer.len())?;
+ 
+     unsafe {
+@@ -115,17 +130,54 @@ impl NativeWindow {
+       query_res
+     }?;
+ 
+-    let exe_path = String::from_utf16_lossy(&buffer[..length as usize]);
++    Ok(String::from_utf16_lossy(&buffer[..length as usize]))
++  }
+ 
+-    exe_path
+-      .split('\\')
+-      .next_back()
+-      .map(|file_name| {
+-        file_name.split('.').next().unwrap_or(file_name).to_string()
+-      })
+-      .ok_or_else(|| {
+-        crate::Error::Platform("Failed to parse process name.".to_string())
+-      })
++  /// Implements [`NativeWindowWindowsExt::is_game`].
++  pub(crate) fn is_game(&self) -> bool {
++    self.process_path().is_ok_and(|path| is_game_path(&path))
++  }
++
++  /// Implements [`NativeWindowWindowsExt::take_frame`].
++  pub(crate) fn take_frame(&self) -> u32 {
++    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
++    let style =
++      unsafe { GetWindowLongPtrW(self.hwnd(), GWL_STYLE) } as u32;
++    let frame = style & (WS_CAPTION.0 | WS_THICKFRAME.0);
++
++    self.set_style(style & !frame);
++    frame
++  }
++
++  /// Implements [`NativeWindowWindowsExt::give_frame`].
++  pub(crate) fn give_frame(&self, styles: u32) {
++    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
++    let style =
++      unsafe { GetWindowLongPtrW(self.hwnd(), GWL_STYLE) } as u32;
++
++    self.set_style(style | styles);
++  }
++
++  fn set_style(&self, style: u32) {
++    unsafe {
++      SetWindowLongPtrW(self.hwnd(), GWL_STYLE, style as isize);
++
++      let _ = SetWindowPos(
++        self.hwnd(),
++        HWND_NOTOPMOST,
++        0,
++        0,
++        0,
++        0,
++        SWP_FRAMECHANGED
++          | SWP_NOMOVE
++          | SWP_NOSIZE
++          | SWP_NOZORDER
++          | SWP_NOOWNERZORDER
++          | SWP_NOACTIVATE
++          | SWP_ASYNCWINDOWPOS,
++      );
++    }
+   }
+ 
+   /// Implements [`NativeWindow::frame`].
+@@ -468,6 +520,43 @@ impl NativeWindow {
      }
    }
  
@@ -270,7 +442,7 @@ index 07fdb98b..5cb4ee32 100644
    /// Implements [`NativeWindowWindowsExt::set_cloaked`].
    pub(crate) fn set_cloaked(&self, cloaked: bool) -> crate::Result<()> {
      COM_INIT.with(|com_init| -> crate::Result<()> {
-@@ -643,6 +682,26 @@ impl NativeWindow {
+@@ -643,6 +732,26 @@ impl NativeWindow {
      Ok(())
    }
  
@@ -297,6 +469,32 @@ index 07fdb98b..5cb4ee32 100644
    /// Implements [`NativeWindowWindowsExt::set_corner_style`].
    pub(crate) fn set_corner_style(
      &self,
+@@ -874,3 +983,25 @@ fn desktop_window() -> NativeWindow {
+ 
+   NativeWindow::new(handle.0)
+ }
++
++/// Steam keeps every game in `steamapps\common`, and Wallpaper Engine too.
++fn is_game_path(path: &str) -> bool {
++  let path = path.to_lowercase();
++
++  path.contains(r"\steamapps\common\")
++    && !path.contains(r"\common\wallpaper_engine\")
++}
++
++#[cfg(test)]
++mod tests {
++  use super::is_game_path;
++
++  #[test]
++  fn games_are_known_by_their_folder() {
++    let common = r"D:\Steam Games\SteamApps\common";
++
++    assert!(is_game_path(&format!(r"{common}\AoE2DE\AoE2DE_s.exe")));
++    assert!(!is_game_path(&format!(r"{common}\wallpaper_engine\ui32.exe")));
++    assert!(!is_game_path(r"C:\Program Files (x86)\Steam\steam.exe"));
++  }
++}
 diff --git a/packages/wm/src/animations/focus_animation.rs b/packages/wm/src/animations/focus_animation.rs
 index c7dc6b60..918ff338 100644
 --- a/packages/wm/src/animations/focus_animation.rs
@@ -310,6 +508,208 @@ index c7dc6b60..918ff338 100644
    };
  
    Some(FocusAnimation {
+diff --git a/packages/wm/src/animations/glide.rs b/packages/wm/src/animations/glide.rs
+new file mode 100644
+index 00000000..5f3cf988
+--- /dev/null
++++ b/packages/wm/src/animations/glide.rs
+@@ -0,0 +1,196 @@
++//! Geometry and pacing of moving a real window frame by frame.
++#![cfg_attr(not(target_os = "windows"), allow(dead_code))]
++
++use std::time::{Duration, Instant};
++
++use wm_platform::Rect;
++
++/// Longest time to wait for a window to react to a frame before the next
++/// one is sent anyway.
++const MAX_FRAME_WAIT: Duration = Duration::from_millis(50);
++
++/// The displays that a window glides between, when their scaling differs.
++#[derive(Clone, Debug, PartialEq)]
++pub struct DisplayCrossing {
++  pub source: Rect,
++  pub target: Rect,
++}
++
++impl DisplayCrossing {
++  /// Whether most of the window is on the target display, which is when
++  /// Windows switches it to that display's scaling.
++  fn is_across(&self, window: &Rect) -> bool {
++    window.intersection_area(&self.target)
++      > window.intersection_area(&self.source)
++  }
++
++  /// Whether the step between two frames makes Windows switch scaling.
++  pub fn is_crossed(&self, previous: &Rect, next: &Rect) -> bool {
++    self.is_across(previous) != self.is_across(next)
++  }
++}
++
++/// Gets the index of the display that holds most of the window, or `None`
++/// if the window is outside of all of them.
++pub fn display_of(window: &Rect, displays: &[Rect]) -> Option<usize> {
++  displays
++    .iter()
++    .enumerate()
++    .map(|(index, display)| (index, window.intersection_area(display)))
++    .filter(|(_, area)| *area > 0)
++    .max_by_key(|(_, area)| *area)
++    .map(|(index, _)| index)
++}
++
++#[derive(Debug)]
++struct SentFrame {
++  rect: Rect,
++  seen_before: Rect,
++  at: Instant,
++}
++
++/// Decides which frames are sent to a window.
++///
++/// Frames are applied by the window's own thread. Without waiting for it,
++/// a slow app would collect a queue of outdated frames and trail behind.
++#[derive(Debug, Default)]
++pub struct FramePacer {
++  last: Option<SentFrame>,
++}
++
++impl FramePacer {
++  /// Whether to send `next`, given where the window is seen now. Counts
++  /// the frame as sent if so.
++  pub fn should_send(
++    &mut self,
++    seen: &Rect,
++    next: &Rect,
++    now: Instant,
++  ) -> bool {
++    let should_send = match &self.last {
++      None => next != seen,
++      Some(last) => {
++        *next != last.rect
++          && (*seen != last.seen_before
++            || last.rect == last.seen_before
++            || now.duration_since(last.at) >= MAX_FRAME_WAIT)
++      }
++    };
++
++    if should_send {
++      self.last = Some(SentFrame {
++        rect: next.clone(),
++        seen_before: seen.clone(),
++        at: now,
++      });
++    }
++
++    should_send
++  }
++}
++
++#[cfg(test)]
++mod tests {
++  use std::time::{Duration, Instant};
++
++  use wm_platform::Rect;
++
++  use super::{display_of, DisplayCrossing, FramePacer, MAX_FRAME_WAIT};
++  use crate::animations::interpolate_rect;
++
++  fn left_display() -> Rect {
++    Rect::from_xy(-1920, 0, 1920, 1080)
++  }
++
++  fn main_display() -> Rect {
++    Rect::from_xy(0, 0, 1920, 1080)
++  }
++
++  #[test]
++  fn finds_display_with_most_of_the_window() {
++    let displays = [main_display(), left_display()];
++    let find = |x| display_of(&Rect::from_xy(x, 50, 800, 600), &displays);
++
++    assert_eq!(find(100), Some(0));
++    assert_eq!(find(-300), Some(0));
++    assert_eq!(find(-500), Some(1));
++    assert_eq!(find(5000), None);
++  }
++
++  #[test]
++  fn scaling_switches_exactly_once_in_both_directions() {
++    let on_main = Rect::from_xy(5, 58, 950, 1010);
++    let on_left = Rect::from_xy(-1908, 12, 1896, 500);
++
++    for (from, to, source, target) in [
++      (&on_main, &on_left, main_display(), left_display()),
++      (&on_left, &on_main, left_display(), main_display()),
++    ] {
++      let crossing = DisplayCrossing { source, target };
++      let frames = (0..=20u8)
++        .map(|step| interpolate_rect(from, to, f32::from(step) / 20.0))
++        .collect::<Vec<_>>();
++
++      let switches = frames
++        .windows(2)
++        .filter(|pair| crossing.is_crossed(&pair[0], &pair[1]))
++        .count();
++
++      assert_eq!(switches, 1);
++      assert_eq!(frames.last(), Some(to));
++    }
++  }
++
++  #[test]
++  fn neighbours_keep_their_gap_while_resizing() {
++    let gap = 12;
++    let frame = |eased| {
++      (
++        interpolate_rect(
++          &Rect::from_ltrb(0, 0, 954, 1000),
++          &Rect::from_ltrb(0, 0, 1200, 1000),
++          eased,
++        ),
++        interpolate_rect(
++          &Rect::from_ltrb(966, 0, 1920, 1000),
++          &Rect::from_ltrb(1212, 0, 1920, 1000),
++          eased,
++        ),
++      )
++    };
++
++    for step in 0..=20u8 {
++      let (left, right) = frame(f32::from(step) / 20.0);
++      assert!((right.left - left.right - gap).abs() <= 1);
++      assert_eq!(right.right, 1920);
++    }
++  }
++
++  #[test]
++  fn waits_for_the_window_to_follow() {
++    let mut pacer = FramePacer::default();
++    let now = Instant::now();
++    let at = |x| Rect::from_xy(x, 0, 100, 100);
++
++    assert!(!pacer.should_send(&at(0), &at(0), now), "already there");
++    assert!(pacer.should_send(&at(0), &at(10), now));
++    assert!(!pacer.should_send(&at(0), &at(20), now), "not followed yet");
++    assert!(pacer.should_send(&at(10), &at(20), now));
++    assert!(!pacer.should_send(&at(20), &at(20), now), "same frame");
++  }
++
++  #[test]
++  fn does_not_wait_forever() {
++    let mut pacer = FramePacer::default();
++    let now = Instant::now();
++    let at = |x| Rect::from_xy(x, 0, 100, 100);
++
++    assert!(pacer.should_send(&at(0), &at(10), now));
++    assert!(!pacer.should_send(
++      &at(0),
++      &at(20),
++      now + Duration::from_millis(10)
++    ));
++    assert!(pacer.should_send(&at(0), &at(20), now + MAX_FRAME_WAIT));
++  }
++}
 diff --git a/packages/wm/src/animations/mod.rs b/packages/wm/src/animations/mod.rs
 index 9906ce76..fcea275f 100644
 --- a/packages/wm/src/animations/mod.rs
@@ -1744,18 +2144,28 @@ index 131e7df8..0e581527 100644
    } else {
      &CornerStyle::Default
 diff --git a/packages/wm/src/commands/window/manage_window.rs b/packages/wm/src/commands/window/manage_window.rs
-index 2eb5e474..1059c78a 100644
+index 2eb5e474..8e3bcb02 100644
 --- a/packages/wm/src/commands/window/manage_window.rs
 +++ b/packages/wm/src/commands/window/manage_window.rs
-@@ -1,6 +1,6 @@
+@@ -1,6 +1,11 @@
  use anyhow::Context;
  use tracing::info;
 -use wm_common::{try_warn, WindowRuleEvent, WindowState, WmEvent};
-+use wm_common::{FullscreenStateConfig, try_warn, WindowRuleEvent, WindowState, WmEvent};
++use wm_common::{
++  try_warn, FloatingStateConfig, FullscreenStateConfig, WindowRuleEvent,
++  WindowState, WmEvent,
++};
++#[cfg(target_os = "windows")]
++use wm_platform::NativeWindowWindowsExt;
  use wm_platform::{NativeWindow, RectDelta};
  
  use crate::{
-@@ -14,6 +14,7 @@ use crate::{
+@@ -10,10 +15,11 @@ use crate::{
+   },
+   models::{
+     Container, Monitor, NativeWindowProperties, NonTilingWindow,
+-    TilingWindow, WindowContainer,
++    TilingWindow, WindowContainer, Workspace,
    },
    traits::{CommonGetters, PositionGetters, WindowGetters},
    user_config::UserConfig,
@@ -1763,7 +2173,91 @@ index 2eb5e474..1059c78a 100644
    wm_state::WmState,
  };
  
-@@ -271,31 +272,22 @@ fn window_state_to_create(
+@@ -54,6 +60,10 @@ pub fn manage_window(
+   if let Some(window) = updated_window {
+     info!("New window managed: {window}");
+ 
++    state
++      .mode_checks
++      .arrived(window.native().id(), std::time::Instant::now());
++
+     state.emit_event(WmEvent::WindowManaged {
+       managed_window: window.to_dto()?,
+     });
+@@ -71,6 +81,13 @@ pub fn manage_window(
+       window.workspace().context("No workspace.")?,
+     );
+ 
++    // Games are about to choose their own place and size.
++    if matches!(window.state(), WindowState::Floating(_))
++      && is_game(&window.native())
++    {
++      return Ok(());
++    }
++
+     // Sibling containers need to be redrawn if the window is tiling.
+     state.pending_sync.queue_container_to_redraw(
+       if window.state() == WindowState::Tiling {
+@@ -166,14 +183,26 @@ fn create_window(
+     .context("No nearest workspace.")?;
+ 
+   let gaps_config = config.value.gaps.clone();
+-  let window_state =
+-    window_state_to_create(&native_properties, &nearest_monitor, config)?;
++  let is_game = is_game(&native_window);
++  let window_state = window_state_to_create(
++    &native_properties,
++    &nearest_monitor,
++    is_game,
++    config,
++  )?;
+ 
+   // Attach the new window as the first child of the target parent (if
+   // provided), otherwise, add as a sibling of the focused container.
+   let (target_parent, target_index) = match target_parent {
+     Some(parent) => (parent, 0),
+-    None => insertion_target(&window_state, state)?,
++    None => insertion_target(
++      &window_state,
++      &if is_game {
++        nearest_workspace.clone()
++      } else {
++        workspace_to_open_in(&native_window, state)?
++      },
++    )?,
+   };
+ 
+   let target_workspace =
+@@ -190,7 +219,11 @@ fn create_window(
+   // the original width/height of the window and optionally position it in
+   // the center of the workspace.
+   let is_same_workspace = nearest_workspace.id() == target_workspace.id();
+-  let floating_placement = {
++  let floating_placement = if is_game
++    && matches!(window_state, WindowState::Floating(_))
++  {
++    native_properties.frame.clone()
++  } else {
+     let placement = if !is_same_workspace || prefers_centered {
+       native_properties
+         .frame
+@@ -235,7 +268,7 @@ fn create_window(
+       border_delta,
+       None,
+       floating_placement,
+-      !prefers_centered,
++      is_game || !prefers_centered,
+       Vec::new(),
+       None,
+     )
+@@ -265,37 +298,36 @@ fn create_window(
+ fn window_state_to_create(
+   native_properties: &NativeWindowProperties,
+   nearest_monitor: &Monitor,
++  is_game: bool,
+   config: &UserConfig,
+ ) -> anyhow::Result<WindowState> {
+   if native_properties.is_minimized {
      return Ok(WindowState::Minimized);
    }
  
@@ -1802,9 +2296,111 @@ index 2eb5e474..1059c78a 100644
 -    ));
 +        .clone()
 +    }));
++  }
++
++  if is_game {
++    return Ok(WindowState::Floating(FloatingStateConfig {
++      centered: false,
++      ..config.value.window_behavior.state_defaults.floating
++    }));
    }
  
    // Initialize windows that can't be resized as floating.
+@@ -308,36 +340,67 @@ fn window_state_to_create(
+   Ok(WindowState::default_from_config(&config.value))
+ }
+ 
++fn is_game(native_window: &NativeWindow) -> bool {
++  #[cfg(target_os = "windows")]
++  return native_window.is_game();
++
++  #[cfg(not(target_os = "windows"))]
++  false
++}
++
++/// Gets the workspace for a new window: the one on the display that the
++/// mouse is on, or the focused one for dialogs and the like.
++fn workspace_to_open_in(
++  native_window: &NativeWindow,
++  state: &WmState,
++) -> anyhow::Result<Workspace> {
++  let focused_workspace = state
++    .focused_container()
++    .and_then(|container| container.workspace())
++    .context("No focused workspace.")?;
++
++  #[cfg(target_os = "windows")]
++  if native_window.has_owner_window() {
++    return Ok(focused_workspace);
++  }
++
++  let Ok(cursor) = state.dispatcher.cursor_position() else {
++    return Ok(focused_workspace);
++  };
++
++  Ok(
++    state
++      .monitors()
++      .into_iter()
++      .find(|monitor| {
++        let bounds = monitor.native_properties().bounds;
++        (bounds.left..bounds.right).contains(&cursor.x)
++          && (bounds.top..bounds.bottom).contains(&cursor.y)
++      })
++      .and_then(|monitor| monitor.displayed_workspace())
++      .unwrap_or(focused_workspace),
++  )
++}
++
+ /// Gets where to insert a new window in the container tree.
+ ///
+ /// Rules:
+ /// - For non-tiling windows: Always append to the workspace.
+ /// - For tiling windows:
+-///   1. Try to insert after the focused tiling window if one exists.
+-///   2. If a non-tiling window is focused, try to insert after the first
+-///      tiling window found.
+-///   3. If no tiling windows exist, append to the workspace.
++///   1. Try to insert after the tiling window that had the focus last.
++///   2. If no tiling windows exist, append to the workspace.
+ ///
+ /// Returns tuple of (parent container, insertion index).
+ fn insertion_target(
+   window_state: &WindowState,
+-  state: &WmState,
++  workspace: &Workspace,
+ ) -> anyhow::Result<(Container, usize)> {
+-  let focused_container =
+-    state.focused_container().context("No focused container.")?;
+-
+-  let focused_workspace =
+-    focused_container.workspace().context("No workspace.")?;
+-
+   // For tiling windows, try to find a suitable tiling window to insert
+   // next to.
+   if *window_state == WindowState::Tiling {
+-    let sibling = match focused_container {
+-      Container::TilingWindow(_) => Some(focused_container),
+-      _ => focused_workspace
+-        .descendant_focus_order()
+-        .find(Container::is_tiling_window),
+-    };
++    let sibling = workspace
++      .descendant_focus_order()
++      .find(Container::is_tiling_window);
+ 
+     if let Some(sibling) = sibling {
+       return Ok((
+@@ -349,7 +412,7 @@ fn insertion_target(
+ 
+   // Default to appending to workspace.
+   Ok((
+-    focused_workspace.clone().into(),
+-    focused_workspace.child_count(),
++    workspace.clone().into(),
++    workspace.child_count(),
+   ))
+ }
 diff --git a/packages/wm/src/commands/window/move_window_to_workspace.rs b/packages/wm/src/commands/window/move_window_to_workspace.rs
 index fdcda8b2..6aadee7c 100644
 --- a/packages/wm/src/commands/window/move_window_to_workspace.rs
@@ -1822,18 +2418,20 @@ index fdcda8b2..6aadee7c 100644
        WindowContainer::TilingWindow(_) => {
          state
 diff --git a/packages/wm/src/commands/window/unmanage_window.rs b/packages/wm/src/commands/window/unmanage_window.rs
-index 557d9735..eee84cdc 100644
+index 557d9735..e81dc279 100644
 --- a/packages/wm/src/commands/window/unmanage_window.rs
 +++ b/packages/wm/src/commands/window/unmanage_window.rs
-@@ -22,6 +22,7 @@ pub fn unmanage_window(
+@@ -22,6 +22,9 @@ pub fn unmanage_window(
    // Get container to switch focus to after the window has been removed.
    let focus_target = state.focus_target_after_removal(&window.clone());
  
 +  state.mode_checks.forget(window.native().id());
++  #[cfg(target_os = "windows")]
++  state.taken_frames.remove(&window.native().id());
    detach_container(window.clone().into())?;
  
    // After detaching the container, flatten any redundant split containers.
-@@ -46,7 +47,11 @@ pub fn unmanage_window(
+@@ -46,7 +49,11 @@ pub fn unmanage_window(
    }
  
    // Sibling containers need to be redrawn if the window was tiling.
@@ -2043,6 +2641,373 @@ index 80d9f92c..82a1ed0f 100644
 +    assert!(redrawn.contains_key(&window.id()));
 +  }
 +}
+diff --git a/packages/wm/src/display_recheck.rs b/packages/wm/src/display_recheck.rs
+new file mode 100644
+index 00000000..bb925aa8
+--- /dev/null
++++ b/packages/wm/src/display_recheck.rs
+@@ -0,0 +1,83 @@
++use std::time::{Duration, Instant};
++
++/// When the displays are read again after the WM started.
++const AFTER_START: [Duration; 3] = [
++  Duration::ZERO,
++  Duration::from_millis(500),
++  Duration::from_secs(2),
++];
++
++/// When the displays are read again after a display event.
++const AFTER_EVENT: [Duration; 2] =
++  [Duration::from_millis(250), Duration::from_secs(1)];
++
++/// A few extra looks at the displays after the WM starts and after display
++/// events.
++///
++/// Another app can reserve room on a display while the WM isn't listening
++/// yet, or change it again right after an event. Nothing is due at rest.
++#[derive(Debug)]
++pub struct DisplayRecheck {
++  due: Vec<Instant>,
++}
++
++impl DisplayRecheck {
++  /// Creates the rechecks of a WM that has just started listening.
++  pub fn after_start(now: Instant) -> Self {
++    Self {
++      due: AFTER_START.iter().map(|delay| now + *delay).collect(),
++    }
++  }
++
++  /// Schedules the rechecks after a display event, in place of the ones
++  /// still due.
++  pub fn after_event(&mut self, now: Instant) {
++    self.due = AFTER_EVENT.iter().map(|delay| now + *delay).collect();
++  }
++
++  /// Returns when the next recheck is due. Never returns if there is none.
++  pub async fn wait(&self) {
++    match self.due.first() {
++      Some(due) => tokio::time::sleep_until((*due).into()).await,
++      None => std::future::pending().await,
++    }
++  }
++
++  /// Takes out the recheck that `wait` returned for.
++  pub fn complete(&mut self) {
++    if !self.due.is_empty() {
++      self.due.remove(0);
++    }
++  }
++}
++
++#[cfg(test)]
++mod tests {
++  use std::time::{Duration, Instant};
++
++  use super::{DisplayRecheck, AFTER_EVENT, AFTER_START};
++
++  #[tokio::test]
++  async fn is_silent_once_done() {
++    let mut recheck = DisplayRecheck::after_start(Instant::now());
++
++    recheck.wait().await;
++    for _ in AFTER_START {
++      recheck.complete();
++    }
++
++    let wait =
++      tokio::time::timeout(Duration::from_millis(50), recheck.wait());
++    assert!(wait.await.is_err());
++  }
++
++  #[test]
++  fn event_replaces_pending_rechecks() {
++    let now = Instant::now();
++    let mut recheck = DisplayRecheck::after_start(now);
++
++    recheck.after_event(now);
++    recheck.after_event(now);
++    assert_eq!(recheck.due, AFTER_EVENT.map(|delay| now + delay));
++  }
++}
+diff --git a/packages/wm/src/events/check_window_modes.rs b/packages/wm/src/events/check_window_modes.rs
+new file mode 100644
+index 00000000..7c7edd56
+--- /dev/null
++++ b/packages/wm/src/events/check_window_modes.rs
+@@ -0,0 +1,272 @@
++use std::time::{Duration, Instant};
++
++use anyhow::Context;
++use wm_common::{DisplayState, FullscreenStateConfig, WindowState};
++use wm_platform::{NativeWindowWindowsExt, Rect, WS_MAXIMIZEBOX, WS_THICKFRAME};
++
++use crate::{
++  animations::AnimationKind,
++  commands::window::update_window_state,
++  models::WindowContainer,
++  traits::{CommonGetters, PositionGetters, WindowGetters},
++  user_config::UserConfig,
++  window_mode::{
++    covers, restore_rect, Decision, ObservedWindow, WindowMode,
++  },
++  wm_state::WmState,
++};
++
++/// Reads how a window really looks, on the display that it's on.
++pub fn observe_window(
++  window: &WindowContainer,
++  state: &WmState,
++) -> anyhow::Result<Option<ObservedWindow>> {
++  let native = window.native().clone();
++
++  let Some(monitor) = state.nearest_monitor(&native) else {
++    return Ok(None);
++  };
++
++  let properties = monitor.native_properties();
++  let frame = native
++    .frame()?
++    .apply_delta(&window.border_delta().inverse(), None);
++
++  // With no gaps and nothing reserved, a lone tile is as large as the
++  // display.
++  let is_large_tile = (window.state() == WindowState::Tiling
++    || window.state().is_maximized_tile())
++    && covers(&window.to_rect()?, &properties.bounds);
++
++  Ok(Some(ObservedWindow {
++    is_zoomed: native.is_maximized()?,
++    covers_display: covers(&frame, &properties.bounds) && !is_large_tile,
++    fills_free_area: covers(&frame, &properties.working_area),
++    has_frame: native.has_window_style(WS_THICKFRAME),
++    can_zoom: native.has_window_style(WS_MAXIMIZEBOX),
++  }))
++}
++
++/// Compares the windows that are due with how they really look, and follows
++/// the ones that were maximized, restored or made fullscreen by the user or
++/// by themselves.
++pub fn check_window_modes(
++  state: &mut WmState,
++  config: &UserConfig,
++) -> anyhow::Result<()> {
++  let now = Instant::now();
++
++  for id in state.mode_checks.take_due(now) {
++    let window = state
++      .windows()
++      .into_iter()
++      .find(|window| window.native().id() == id);
++
++    let Some(window) = window else {
++      continue;
++    };
++
++    if state.animations.is_running(id, AnimationKind::Move) {
++      state.mode_checks.observe(id, now);
++      continue;
++    }
++
++    // A window can close or hang at any time, which isn't an error.
++    if let Err(err) = check_window_mode(&window, state, config) {
++      tracing::warn!("Failed to check window mode: {err}");
++    }
++  }
++
++  Ok(())
++}
++
++fn check_window_mode(
++  window: &WindowContainer,
++  state: &mut WmState,
++  config: &UserConfig,
++) -> anyhow::Result<()> {
++  let native = window.native().clone();
++
++  let Some(mode) = WindowMode::of(&window.state()) else {
++    return Ok(());
++  };
++
++  if window.active_drag().is_some()
++    || !matches!(
++      window.display_state(),
++      DisplayState::Showing | DisplayState::Shown
++    )
++    || native.is_minimized()?
++  {
++    return Ok(());
++  }
++
++  let Some(observed) = observe_window(window, state)? else {
++    return Ok(());
++  };
++
++  let frame = native.frame()?;
++  let shadow_borders = native.shadow_borders()?;
++
++  window.update_native_properties(|properties| {
++    properties.is_maximized = observed.is_zoomed;
++    properties.frame = frame.clone();
++
++    if !observed.is_zoomed {
++      properties.shadow_borders = shadow_borders;
++    }
++  });
++
++  let fullscreen_defaults = config
++    .value
++    .window_behavior
++    .state_defaults
++    .fullscreen
++    .clone();
++
++  let now = Instant::now();
++  let decision = state.mode_checks.decide(
++    native.id(),
++    mode,
++    &observed,
++    fullscreen_defaults.maximize_as_tile,
++    now,
++  );
++
++  let new_mode = match decision {
++    Decision::Unzoom => {
++      state.mode_checks.observe(native.id(), now);
++      return unzoom(window);
++    }
++    Decision::Place => {
++      state.mode_checks.observe(native.id(), now);
++      state.pending_sync.queue_container_to_redraw(window.clone());
++      return Ok(());
++    }
++    Decision::Wait => {
++      state.mode_checks.observe(native.id(), now);
++      return Ok(());
++    }
++    Decision::Follow(new_mode) => new_mode,
++  };
++
++  if new_mode == mode {
++    // Shadow borders have another size on a display with other scaling, so
++    // a window that just moved there can miss the edges by a bit.
++    if mode == WindowMode::Fullscreen
++      && observed.has_frame
++      && frame != window.to_rect()?
++    {
++      native.set_frame(
++        &window
++          .to_rect()?
++          .apply_delta(&window.total_border_delta()?, None),
++      )?;
++    }
++
++    return Ok(());
++  }
++
++  tracing::info!("Window went from {mode:?} to {new_mode:?}: {window}");
++
++  if new_mode == WindowMode::Normal {
++    if mode != WindowMode::MaximizedTile {
++      state.self_fullscreen_windows.push(native.id());
++    }
++
++    let window = update_window_state(
++      window.clone(),
++      window.toggled_state(window.state(), config),
++      state,
++      config,
++    )?;
++
++    // A game that goes to a window by itself chooses its place, too.
++    if let WindowContainer::NonTilingWindow(game) = &window {
++      if native.is_game() {
++        state.taken_frames.remove(&native.id());
++        game.set_floating_placement(frame);
++        game.set_has_custom_floating_placement(true);
++        state.pending_sync.dequeue_container_from_redraw(window);
++      }
++    }
++
++    return Ok(());
++  }
++
++  let window = update_window_state(
++    window.clone(),
++    WindowState::Fullscreen(FullscreenStateConfig {
++      maximized: new_mode != WindowMode::Fullscreen,
++      maximize_as_tile: new_mode != WindowMode::Maximized
++        && fullscreen_defaults.maximize_as_tile,
++      ..fullscreen_defaults
++    }),
++    state,
++    config,
++  )?;
++
++  if new_mode == WindowMode::MaximizedTile {
++    state.self_fullscreen_windows.push(native.id());
++    return Ok(());
++  }
++
++  // The window is in place already. Games are better left alone.
++  state
++    .pending_sync
++    .dequeue_container_from_redraw(window.clone());
++
++  // If the window was fullscreen by a key, Windows would restore it to the
++  // size of the display.
++  if new_mode == WindowMode::Maximized {
++    if let Some(monitor) = state.nearest_monitor(&native) {
++      let properties = monitor.native_properties();
++
++      if native
++        .normal_frame()
++        .is_ok_and(|normal| covers(&normal, &properties.working_area))
++      {
++        native.maximize_from(&restore_rect(
++          &window.floating_placement(),
++          &properties.working_area,
++        ))?;
++      }
++    }
++  }
++
++  Ok(())
++}
++
++/// Brings a window that was maximized by the OS to the place of a maximized
++/// tile. The two differ by little more than the gaps, so without the
++/// animation of the OS, the step between them is hardly seen.
++fn unzoom(window: &WindowContainer) -> anyhow::Result<()> {
++  let native = window.native().clone();
++  let monitor = window.monitor().context("No monitor.")?;
++  let properties = monitor.native_properties();
++
++  let rect = window
++    .workspace()
++    .context("No workspace.")?
++    .max_workspace_rect()?
++    .apply_delta(&window.total_border_delta()?, None);
++
++  // The OS counts the place of a restored window from the free area.
++  let restored_rect = Rect::from_xy(
++    rect.x() - (properties.working_area.x() - properties.bounds.x()),
++    rect.y() - (properties.working_area.y() - properties.bounds.y()),
++    rect.width(),
++    rect.height(),
++  );
++
++  let _ = native.set_os_transitions(false);
++  let result = native.restore(Some(&restored_rect));
++
++  // The window restores itself a moment later.
++  tokio::task::spawn(async move {
++    tokio::time::sleep(Duration::from_millis(200)).await;
++    let _ = native.set_os_transitions(true);
++  });
++
++  Ok(result?)
++}
 diff --git a/packages/wm/src/events/handle_display_settings_changed.rs b/packages/wm/src/events/handle_display_settings_changed.rs
 index 59b05721..4d5a1242 100644
 --- a/packages/wm/src/events/handle_display_settings_changed.rs
@@ -2144,6 +3109,25 @@ index 59b05721..4d5a1242 100644
 +    assert!(!is_different(&known, &[display(0, 46), display(-1920, 0)]));
 +  }
 +}
+diff --git a/packages/wm/src/events/handle_window_minimize_ended.rs b/packages/wm/src/events/handle_window_minimize_ended.rs
+index 3315f757..29477692 100644
+--- a/packages/wm/src/events/handle_window_minimize_ended.rs
++++ b/packages/wm/src/events/handle_window_minimize_ended.rs
+@@ -27,7 +27,13 @@ pub fn handle_window_minimize_ended(
+ 
+       let target_state = window
+         .prev_state()
+-        .unwrap_or(WindowState::default_from_config(&config.value));
++        // Opened again, a window goes to its tile, also if it was maximized.
++        .filter(|state| !state.is_maximized_tile())
++        .unwrap_or_else(|| window.default_state(config));
++
++      state
++        .mode_checks
++        .arrived(window.native().id(), std::time::Instant::now());
+ 
+       update_window_state(window.clone(), target_state, state, config)?;
+     }
 diff --git a/packages/wm/src/events/handle_window_minimized.rs b/packages/wm/src/events/handle_window_minimized.rs
 index 4f0303c4..55eefc15 100644
 --- a/packages/wm/src/events/handle_window_minimized.rs
@@ -2667,18 +3651,20 @@ index 4cde5e9d..3b1dcc50 100644
          {
            monitor.to_rect()
 diff --git a/packages/wm/src/traits/window_getters.rs b/packages/wm/src/traits/window_getters.rs
-index dc7db886..f417d439 100644
+index dc7db886..4f066d1e 100644
 --- a/packages/wm/src/traits/window_getters.rs
 +++ b/packages/wm/src/traits/window_getters.rs
-@@ -1,6 +1,7 @@
+@@ -1,13 +1,17 @@
  use std::cell::Ref;
  
  use ambassador::delegatable_trait;
 +use anyhow::Context;
  use wm_common::{ActiveDrag, DisplayState, WindowRuleConfig, WindowState};
++#[cfg(target_os = "windows")]
++use wm_platform::NativeWindowWindowsExt;
  use wm_platform::{LengthValue, NativeWindow, Rect, RectDelta};
  
-@@ -8,6 +9,7 @@ use crate::{
+ use crate::{
    models::{NativeWindowProperties, Workspace},
    traits::CommonGetters,
    user_config::UserConfig,
@@ -2686,7 +3672,35 @@ index dc7db886..f417d439 100644
  };
  
  #[delegatable_trait]
-@@ -93,35 +95,20 @@ pub trait WindowGetters: CommonGetters {
+@@ -39,7 +43,7 @@ pub trait WindowGetters: CommonGetters {
+       self
+         .prev_state()
+         .filter(|state| *state != WindowState::Minimized),
+-      Some(WindowState::default_from_config(&config.value)),
++      Some(self.default_state(config)),
+     ];
+ 
+     // Return the first possible state with a different discriminant.
+@@ -58,6 +62,18 @@ pub trait WindowGetters: CommonGetters {
+       })
+   }
+ 
++  /// Gets the state of a window that has no other yet. Games aren't tiled.
++  fn default_state(&self, config: &UserConfig) -> WindowState {
++    #[cfg(target_os = "windows")]
++    if self.native().is_game() {
++      return WindowState::Floating(
++        config.value.window_behavior.state_defaults.floating.clone(),
++      );
++    }
++
++    WindowState::default_from_config(&config.value)
++  }
++
+   fn native(&self) -> Ref<'_, NativeWindow>;
+ 
+   fn border_delta(&self) -> RectDelta;
+@@ -93,35 +109,20 @@ pub trait WindowGetters: CommonGetters {
      })
    }
  
@@ -2727,933 +3741,12 @@ index dc7db886..f417d439 100644
    }
  
    fn display_state(&self) -> DisplayState;
-diff --git a/packages/wm/src/wm.rs b/packages/wm/src/wm.rs
-index 10abcb10..4544a71c 100644
---- a/packages/wm/src/wm.rs
-+++ b/packages/wm/src/wm.rs
-@@ -46,6 +46,7 @@ use crate::{
-   models::{Container, WorkspaceTarget},
-   traits::{CommonGetters, WindowGetters},
-   user_config::UserConfig,
-+  window_mode::WindowMode,
-   wm_state::WmState,
- };
- 
-@@ -150,6 +151,22 @@ impl WindowManager {
-     Ok(())
-   }
- 
-+  /// Follows windows that were maximized, restored or made fullscreen by
-+  /// the user or by themselves.
-+  pub fn check_window_modes(
-+    &mut self,
-+    config: &UserConfig,
-+  ) -> anyhow::Result<()> {
-+    #[cfg(target_os = "windows")]
-+    crate::events::check_window_modes(&mut self.state, config)?;
-+
-+    if !self.state.is_paused && self.state.pending_sync.has_changes() {
-+      platform_sync(&mut self.state, config)?;
-+    }
-+
-+    Ok(())
-+  }
-+
-   pub fn process_commands(
-     &mut self,
-     commands: &Vec<InvokeCommand>,
-@@ -546,12 +563,15 @@ impl WindowManager {
-         Ok(window) => {
-           let fullscreen_defaults =
-             &config.value.window_behavior.state_defaults.fullscreen;
-+          state.commanded_fullscreen_window = Some(window.native().id());
-+          state.mode_checks.forget(window.native().id());
- 
-           update_window_state(
-             window.clone(),
-             WindowState::Fullscreen(FullscreenStateConfig {
-               maximized: maximized
-                 .unwrap_or(fullscreen_defaults.maximized),
-+              maximize_as_tile: fullscreen_defaults.maximize_as_tile,
-               shown_on_top: shown_on_top
-                 .unwrap_or(fullscreen_defaults.shown_on_top),
-             }),
-@@ -682,18 +702,35 @@ impl WindowManager {
-         Ok(window) => {
-           let fullscreen_defaults =
-             &config.value.window_behavior.state_defaults.fullscreen;
-+          state.commanded_fullscreen_window = Some(window.native().id());
-+          state.mode_checks.forget(window.native().id());
- 
-           let target_state =
-             WindowState::Fullscreen(FullscreenStateConfig {
-               maximized: maximized
-                 .unwrap_or(fullscreen_defaults.maximized),
-+              maximize_as_tile: fullscreen_defaults.maximize_as_tile,
-               shown_on_top: shown_on_top
-                 .unwrap_or(fullscreen_defaults.shown_on_top),
-             });
- 
-+          // Between fullscreen and maximized, a key goes to the other one
-+          // rather than back to the tile.
-+          let target_state = match (
-+            WindowMode::of(&window.state()),
-+            WindowMode::of(&target_state),
-+          ) {
-+            (Some(mode), Some(requested))
-+              if mode.toggle(requested) == requested =>
-+            {
-+              target_state
-+            }
-+            _ => window.toggled_state(target_state, config),
-+          };
-+
-           update_window_state(
-             window.clone(),
--            window.toggled_state(target_state, config),
-+            target_state,
-             state,
-             config,
-           )?;
-diff --git a/packages/wm/src/wm_state.rs b/packages/wm/src/wm_state.rs
-index 882c45f6..8ebd0dff 100644
---- a/packages/wm/src/wm_state.rs
-+++ b/packages/wm/src/wm_state.rs
-@@ -6,7 +6,7 @@ use tracing::warn;
- use uuid::Uuid;
- use wm_common::{BindingModeConfig, HideCorner, WindowState, WmEvent};
- use wm_platform::{
--  Direction, Dispatcher, Display, NativeWindow, Point, Rect,
-+  Direction, Dispatcher, Display, NativeWindow, Point, Rect, WindowId,
- };
- #[cfg(target_os = "windows")]
- use wm_platform::{NativeWindowWindowsExt, OpacityValue};
-@@ -26,6 +26,7 @@ use crate::{
-   pending_sync::PendingSync,
-   traits::{CommonGetters, PositionGetters, WindowGetters},
-   user_config::UserConfig,
-+  window_mode::ModeChecks,
- };
- 
- pub struct WmState {
-@@ -56,6 +57,25 @@ pub struct WmState {
-   /// Workspace switch to animate on the next platform sync.
-   pub pending_workspace_slide: Option<WorkspaceSlide>,
- 
-+  /// Whether the next platform sync positions all windows right away,
-+  /// without move animations.
-+  pub is_next_sync_instant: bool,
-+
-+  /// Windows that entered or left fullscreen by themselves (e.g. games),
-+  /// which the next platform sync positions right away.
-+  pub self_fullscreen_windows: Vec<WindowId>,
-+
-+  /// Window whose fullscreen state was changed by a command, to animate on
-+  /// the next platform sync.
-+  pub commanded_fullscreen_window: Option<WindowId>,
-+
-+  /// Whether a window was just minimized, in which case the other windows
-+  /// wait a moment before they take its place.
-+  pub has_just_minimized: bool,
-+
-+  /// Windows to compare with how they really look.
-+  pub mode_checks: ModeChecks,
-+
-   /// Time since a previously focused window was unmanaged or minimized.
-   ///
-   /// Used to decide whether to override incoming focus events.
-@@ -97,6 +117,11 @@ impl WmState {
-       prev_effects_window: None,
-       animations: WindowAnimations::default(),
-       pending_workspace_slide: None,
-+      is_next_sync_instant: false,
-+      self_fullscreen_windows: Vec::new(),
-+      commanded_fullscreen_window: None,
-+      has_just_minimized: false,
-+      mode_checks: ModeChecks::default(),
-       recent_workspace_name: None,
-       unmanaged_or_minimized_timestamp: None,
-       binding_modes: Vec::new(),
-diff --git a/horizon.yaml b/horizon.yaml
-new file mode 100644
-index 00000000..9d934bff
---- /dev/null
-+++ b/horizon.yaml
-@@ -0,0 +1,181 @@
-+# GlazeWM 3.10 for Horizon. Start it with tiling\start.ps1, which makes corners and border follow the look.
-+general:
-+  startup_commands: []
-+  shutdown_commands: []
-+  config_reload_commands: []
-+  focus_follows_cursor: false
-+  toggle_workspace_on_refocus: false
-+  # The mouse is never moved: that went wrong in games before.
-+  cursor_jump:
-+    enabled: false
-+    trigger: 'monitor_focus'
-+  hide_method: 'cloak'
-+  show_all_in_taskbar: false
-+
-+gaps:
-+  scale_with_dpi: true
-+  inner_gap: '12px'
-+  outer_gap:
-+    # Room for the islands of Horizon at the top. The dock keeps its own strip free.
-+    top: '58px'
-+    right: '12px'
-+    bottom: '12px'
-+    left: '12px'
-+
-+# These two are for Orbit; start.ps1 changes them for the other looks.
-+window_effects:
-+  focused_window:
-+    border:
-+      enabled: true
-+      color: '#f2a65a'
-+    corner_style:
-+      enabled: true
-+      style: 'rounded'
-+  other_windows:
-+    border:
-+      enabled: false
-+      color: '#f2a65a'
-+    corner_style:
-+      enabled: true
-+      style: 'rounded'
-+
-+# Only understood by the GlazeWM built in this folder.
-+animations:
-+  # Tiles glide to their new place and size, also between displays.
-+  window_move:
-+    enabled: true
-+    duration_ms: 170
-+    easing: 'ease_out_cubic'
-+  # Windows of the new workspace slide in over a tenth of the display.
-+  workspace_switch:
-+    enabled: true
-+    duration_ms: 180
-+    easing: 'ease_out_cubic'
-+  # Only when a key asks for it. Games and apps that do it themselves are left alone.
-+  fullscreen:
-+    enabled: true
-+    duration_ms: 170
-+    easing: 'ease_out_cubic'
-+  # Off: its fade makes fullscreen windows, so games too, transparent for a moment.
-+  window_focus:
-+    enabled: false
-+  accordion_focus:
-+    enabled: false
-+
-+window_behavior:
-+  initial_state: 'tiling'
-+  state_defaults:
-+    floating:
-+      centered: true
-+      shown_on_top: false
-+    fullscreen:
-+      maximized: false
-+      maximize_as_tile: true
-+      shown_on_top: false
-+
-+workspaces:
-+  - name: '1'
-+  - name: '2'
-+  - name: '3'
-+  - name: '4'
-+  - name: '5'
-+  - name: '6'
-+  - name: '7'
-+  - name: '8'
-+  - name: '9'
-+
-+window_rules:
-+  # Never touched. Add games that run in a window here.
-+  - commands: ['ignore']
-+    match:
-+      - window_process: { regex: '^(vitral-shell|wallpaper32|wallpaper64|webwallpaper32|ui32)$' }
-+      - window_title: { regex: '[Pp]icture.in.[Pp]icture' }
-+        window_class: { regex: 'Chrome_WidgetWin_1|MozillaDialogClass' }
-+
-+binding_modes: []
-+
-+keybindings:
-+  - commands: ['focus --direction left']
-+    bindings: ['alt+h']
-+  - commands: ['focus --direction down']
-+    bindings: ['alt+j']
-+  - commands: ['focus --direction up']
-+    bindings: ['alt+k']
-+  - commands: ['focus --direction right']
-+    bindings: ['alt+l']
-+  - commands: ['move --direction left']
-+    bindings: ['alt+shift+h', 'alt+shift+left']
-+  - commands: ['move --direction down']
-+    bindings: ['alt+shift+j', 'alt+shift+down']
-+  - commands: ['move --direction up']
-+    bindings: ['alt+shift+k', 'alt+shift+up']
-+  - commands: ['move --direction right']
-+    bindings: ['alt+shift+l', 'alt+shift+right']
-+  # Straight to the other display, and stay with the window.
-+  - commands: ['move --workspace-in-direction left', 'focus --workspace-in-direction left']
-+    bindings: ['ctrl+alt+left']
-+  - commands: ['move --workspace-in-direction right', 'focus --workspace-in-direction right']
-+    bindings: ['ctrl+alt+right']
-+  - commands: ['resize --width -2%']
-+    bindings: ['alt+u']
-+  - commands: ['resize --width +2%']
-+    bindings: ['alt+p']
-+  - commands: ['resize --height +2%']
-+    bindings: ['alt+o']
-+  - commands: ['resize --height -2%']
-+    bindings: ['alt+i']
-+  - commands: ['toggle-tiling-direction']
-+    bindings: ['alt+v']
-+  - commands: ['toggle-floating --centered']
-+    bindings: ['alt+t']
-+  # The whole display; again: back to its tile.
-+  - commands: ['toggle-fullscreen --maximized=false']
-+    bindings: ['alt+f']
-+  # The free area, over the tiles; again: back to its tile.
-+  - commands: ['toggle-fullscreen --maximized=true']
-+    bindings: ['alt+m']
-+  - commands: ['close']
-+    bindings: ['alt+shift+q']
-+  # Everything off until it is pressed again, for games.
-+  - commands: ['wm-toggle-pause']
-+    bindings: ['alt+shift+p']
-+  - commands: ['wm-reload-config']
-+    bindings: ['alt+shift+r']
-+  - commands: ['wm-exit']
-+    bindings: ['alt+shift+e']
-+  - commands: ['focus --workspace 1']
-+    bindings: ['alt+1']
-+  - commands: ['move --workspace 1', 'focus --workspace 1']
-+    bindings: ['alt+shift+1']
-+  - commands: ['focus --workspace 2']
-+    bindings: ['alt+2']
-+  - commands: ['move --workspace 2', 'focus --workspace 2']
-+    bindings: ['alt+shift+2']
-+  - commands: ['focus --workspace 3']
-+    bindings: ['alt+3']
-+  - commands: ['move --workspace 3', 'focus --workspace 3']
-+    bindings: ['alt+shift+3']
-+  - commands: ['focus --workspace 4']
-+    bindings: ['alt+4']
-+  - commands: ['move --workspace 4', 'focus --workspace 4']
-+    bindings: ['alt+shift+4']
-+  - commands: ['focus --workspace 5']
-+    bindings: ['alt+5']
-+  - commands: ['move --workspace 5', 'focus --workspace 5']
-+    bindings: ['alt+shift+5']
-+  - commands: ['focus --workspace 6']
-+    bindings: ['alt+6']
-+  - commands: ['move --workspace 6', 'focus --workspace 6']
-+    bindings: ['alt+shift+6']
-+  - commands: ['focus --workspace 7']
-+    bindings: ['alt+7']
-+  - commands: ['move --workspace 7', 'focus --workspace 7']
-+    bindings: ['alt+shift+7']
-+  - commands: ['focus --workspace 8']
-+    bindings: ['alt+8']
-+  - commands: ['move --workspace 8', 'focus --workspace 8']
-+    bindings: ['alt+shift+8']
-+  - commands: ['focus --workspace 9']
-+    bindings: ['alt+9']
-+  - commands: ['move --workspace 9', 'focus --workspace 9']
-+    bindings: ['alt+shift+9']
-diff --git a/packages/wm-common/tests/horizon_config.rs b/packages/wm-common/tests/horizon_config.rs
-new file mode 100644
-index 00000000..3266fdd3
---- /dev/null
-+++ b/packages/wm-common/tests/horizon_config.rs
-@@ -0,0 +1,27 @@
-+use wm_common::{AnimationEasing, ParsedConfig};
-+
-+#[test]
-+fn horizon_config_parses() {
-+  let config: ParsedConfig =
-+    serde_yaml::from_str(include_str!("../../../horizon.yaml")).unwrap();
-+
-+  assert!(config.animations.window_move.enabled);
-+  assert_eq!(config.animations.window_move.duration_ms, 170);
-+  assert_eq!(
-+    config.animations.window_move.easing,
-+    AnimationEasing::EaseOutCubic
-+  );
-+  assert!(config.animations.workspace_switch.enabled);
-+  assert_eq!(config.animations.workspace_switch.duration_ms, 180);
-+  assert!(config.animations.fullscreen.enabled);
-+  assert!(!config.animations.window_focus.enabled);
-+  assert!(
-+    config
-+      .window_behavior
-+      .state_defaults
-+      .fullscreen
-+      .maximize_as_tile
-+  );
-+  assert_eq!(config.workspaces.len(), 9);
-+  assert!(config.keybindings.len() > 30);
-+}
-diff --git a/packages/wm/src/animations/glide.rs b/packages/wm/src/animations/glide.rs
-new file mode 100644
-index 00000000..5f3cf988
---- /dev/null
-+++ b/packages/wm/src/animations/glide.rs
-@@ -0,0 +1,196 @@
-+//! Geometry and pacing of moving a real window frame by frame.
-+#![cfg_attr(not(target_os = "windows"), allow(dead_code))]
-+
-+use std::time::{Duration, Instant};
-+
-+use wm_platform::Rect;
-+
-+/// Longest time to wait for a window to react to a frame before the next
-+/// one is sent anyway.
-+const MAX_FRAME_WAIT: Duration = Duration::from_millis(50);
-+
-+/// The displays that a window glides between, when their scaling differs.
-+#[derive(Clone, Debug, PartialEq)]
-+pub struct DisplayCrossing {
-+  pub source: Rect,
-+  pub target: Rect,
-+}
-+
-+impl DisplayCrossing {
-+  /// Whether most of the window is on the target display, which is when
-+  /// Windows switches it to that display's scaling.
-+  fn is_across(&self, window: &Rect) -> bool {
-+    window.intersection_area(&self.target)
-+      > window.intersection_area(&self.source)
-+  }
-+
-+  /// Whether the step between two frames makes Windows switch scaling.
-+  pub fn is_crossed(&self, previous: &Rect, next: &Rect) -> bool {
-+    self.is_across(previous) != self.is_across(next)
-+  }
-+}
-+
-+/// Gets the index of the display that holds most of the window, or `None`
-+/// if the window is outside of all of them.
-+pub fn display_of(window: &Rect, displays: &[Rect]) -> Option<usize> {
-+  displays
-+    .iter()
-+    .enumerate()
-+    .map(|(index, display)| (index, window.intersection_area(display)))
-+    .filter(|(_, area)| *area > 0)
-+    .max_by_key(|(_, area)| *area)
-+    .map(|(index, _)| index)
-+}
-+
-+#[derive(Debug)]
-+struct SentFrame {
-+  rect: Rect,
-+  seen_before: Rect,
-+  at: Instant,
-+}
-+
-+/// Decides which frames are sent to a window.
-+///
-+/// Frames are applied by the window's own thread. Without waiting for it,
-+/// a slow app would collect a queue of outdated frames and trail behind.
-+#[derive(Debug, Default)]
-+pub struct FramePacer {
-+  last: Option<SentFrame>,
-+}
-+
-+impl FramePacer {
-+  /// Whether to send `next`, given where the window is seen now. Counts
-+  /// the frame as sent if so.
-+  pub fn should_send(
-+    &mut self,
-+    seen: &Rect,
-+    next: &Rect,
-+    now: Instant,
-+  ) -> bool {
-+    let should_send = match &self.last {
-+      None => next != seen,
-+      Some(last) => {
-+        *next != last.rect
-+          && (*seen != last.seen_before
-+            || last.rect == last.seen_before
-+            || now.duration_since(last.at) >= MAX_FRAME_WAIT)
-+      }
-+    };
-+
-+    if should_send {
-+      self.last = Some(SentFrame {
-+        rect: next.clone(),
-+        seen_before: seen.clone(),
-+        at: now,
-+      });
-+    }
-+
-+    should_send
-+  }
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+  use std::time::{Duration, Instant};
-+
-+  use wm_platform::Rect;
-+
-+  use super::{display_of, DisplayCrossing, FramePacer, MAX_FRAME_WAIT};
-+  use crate::animations::interpolate_rect;
-+
-+  fn left_display() -> Rect {
-+    Rect::from_xy(-1920, 0, 1920, 1080)
-+  }
-+
-+  fn main_display() -> Rect {
-+    Rect::from_xy(0, 0, 1920, 1080)
-+  }
-+
-+  #[test]
-+  fn finds_display_with_most_of_the_window() {
-+    let displays = [main_display(), left_display()];
-+    let find = |x| display_of(&Rect::from_xy(x, 50, 800, 600), &displays);
-+
-+    assert_eq!(find(100), Some(0));
-+    assert_eq!(find(-300), Some(0));
-+    assert_eq!(find(-500), Some(1));
-+    assert_eq!(find(5000), None);
-+  }
-+
-+  #[test]
-+  fn scaling_switches_exactly_once_in_both_directions() {
-+    let on_main = Rect::from_xy(5, 58, 950, 1010);
-+    let on_left = Rect::from_xy(-1908, 12, 1896, 500);
-+
-+    for (from, to, source, target) in [
-+      (&on_main, &on_left, main_display(), left_display()),
-+      (&on_left, &on_main, left_display(), main_display()),
-+    ] {
-+      let crossing = DisplayCrossing { source, target };
-+      let frames = (0..=20u8)
-+        .map(|step| interpolate_rect(from, to, f32::from(step) / 20.0))
-+        .collect::<Vec<_>>();
-+
-+      let switches = frames
-+        .windows(2)
-+        .filter(|pair| crossing.is_crossed(&pair[0], &pair[1]))
-+        .count();
-+
-+      assert_eq!(switches, 1);
-+      assert_eq!(frames.last(), Some(to));
-+    }
-+  }
-+
-+  #[test]
-+  fn neighbours_keep_their_gap_while_resizing() {
-+    let gap = 12;
-+    let frame = |eased| {
-+      (
-+        interpolate_rect(
-+          &Rect::from_ltrb(0, 0, 954, 1000),
-+          &Rect::from_ltrb(0, 0, 1200, 1000),
-+          eased,
-+        ),
-+        interpolate_rect(
-+          &Rect::from_ltrb(966, 0, 1920, 1000),
-+          &Rect::from_ltrb(1212, 0, 1920, 1000),
-+          eased,
-+        ),
-+      )
-+    };
-+
-+    for step in 0..=20u8 {
-+      let (left, right) = frame(f32::from(step) / 20.0);
-+      assert!((right.left - left.right - gap).abs() <= 1);
-+      assert_eq!(right.right, 1920);
-+    }
-+  }
-+
-+  #[test]
-+  fn waits_for_the_window_to_follow() {
-+    let mut pacer = FramePacer::default();
-+    let now = Instant::now();
-+    let at = |x| Rect::from_xy(x, 0, 100, 100);
-+
-+    assert!(!pacer.should_send(&at(0), &at(0), now), "already there");
-+    assert!(pacer.should_send(&at(0), &at(10), now));
-+    assert!(!pacer.should_send(&at(0), &at(20), now), "not followed yet");
-+    assert!(pacer.should_send(&at(10), &at(20), now));
-+    assert!(!pacer.should_send(&at(20), &at(20), now), "same frame");
-+  }
-+
-+  #[test]
-+  fn does_not_wait_forever() {
-+    let mut pacer = FramePacer::default();
-+    let now = Instant::now();
-+    let at = |x| Rect::from_xy(x, 0, 100, 100);
-+
-+    assert!(pacer.should_send(&at(0), &at(10), now));
-+    assert!(!pacer.should_send(
-+      &at(0),
-+      &at(20),
-+      now + Duration::from_millis(10)
-+    ));
-+    assert!(pacer.should_send(&at(0), &at(20), now + MAX_FRAME_WAIT));
-+  }
-+}
-diff --git a/packages/wm/src/display_recheck.rs b/packages/wm/src/display_recheck.rs
-new file mode 100644
-index 00000000..bb925aa8
---- /dev/null
-+++ b/packages/wm/src/display_recheck.rs
-@@ -0,0 +1,83 @@
-+use std::time::{Duration, Instant};
-+
-+/// When the displays are read again after the WM started.
-+const AFTER_START: [Duration; 3] = [
-+  Duration::ZERO,
-+  Duration::from_millis(500),
-+  Duration::from_secs(2),
-+];
-+
-+/// When the displays are read again after a display event.
-+const AFTER_EVENT: [Duration; 2] =
-+  [Duration::from_millis(250), Duration::from_secs(1)];
-+
-+/// A few extra looks at the displays after the WM starts and after display
-+/// events.
-+///
-+/// Another app can reserve room on a display while the WM isn't listening
-+/// yet, or change it again right after an event. Nothing is due at rest.
-+#[derive(Debug)]
-+pub struct DisplayRecheck {
-+  due: Vec<Instant>,
-+}
-+
-+impl DisplayRecheck {
-+  /// Creates the rechecks of a WM that has just started listening.
-+  pub fn after_start(now: Instant) -> Self {
-+    Self {
-+      due: AFTER_START.iter().map(|delay| now + *delay).collect(),
-+    }
-+  }
-+
-+  /// Schedules the rechecks after a display event, in place of the ones
-+  /// still due.
-+  pub fn after_event(&mut self, now: Instant) {
-+    self.due = AFTER_EVENT.iter().map(|delay| now + *delay).collect();
-+  }
-+
-+  /// Returns when the next recheck is due. Never returns if there is none.
-+  pub async fn wait(&self) {
-+    match self.due.first() {
-+      Some(due) => tokio::time::sleep_until((*due).into()).await,
-+      None => std::future::pending().await,
-+    }
-+  }
-+
-+  /// Takes out the recheck that `wait` returned for.
-+  pub fn complete(&mut self) {
-+    if !self.due.is_empty() {
-+      self.due.remove(0);
-+    }
-+  }
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+  use std::time::{Duration, Instant};
-+
-+  use super::{DisplayRecheck, AFTER_EVENT, AFTER_START};
-+
-+  #[tokio::test]
-+  async fn is_silent_once_done() {
-+    let mut recheck = DisplayRecheck::after_start(Instant::now());
-+
-+    recheck.wait().await;
-+    for _ in AFTER_START {
-+      recheck.complete();
-+    }
-+
-+    let wait =
-+      tokio::time::timeout(Duration::from_millis(50), recheck.wait());
-+    assert!(wait.await.is_err());
-+  }
-+
-+  #[test]
-+  fn event_replaces_pending_rechecks() {
-+    let now = Instant::now();
-+    let mut recheck = DisplayRecheck::after_start(now);
-+
-+    recheck.after_event(now);
-+    recheck.after_event(now);
-+    assert_eq!(recheck.due, AFTER_EVENT.map(|delay| now + delay));
-+  }
-+}
-diff --git a/packages/wm/src/events/check_window_modes.rs b/packages/wm/src/events/check_window_modes.rs
-new file mode 100644
-index 00000000..94e858f9
---- /dev/null
-+++ b/packages/wm/src/events/check_window_modes.rs
-@@ -0,0 +1,257 @@
-+use std::time::{Duration, Instant};
-+
-+use anyhow::Context;
-+use wm_common::{DisplayState, FullscreenStateConfig, WindowState};
-+use wm_platform::{NativeWindowWindowsExt, Rect, WS_MAXIMIZEBOX, WS_THICKFRAME};
-+
-+use crate::{
-+  animations::AnimationKind,
-+  commands::window::update_window_state,
-+  models::WindowContainer,
-+  traits::{CommonGetters, PositionGetters, WindowGetters},
-+  user_config::UserConfig,
-+  window_mode::{
-+    covers, restore_rect, Decision, ObservedWindow, WindowMode,
-+  },
-+  wm_state::WmState,
-+};
-+
-+/// Reads how a window really looks, on the display that it's on.
-+pub fn observe_window(
-+  window: &WindowContainer,
-+  state: &WmState,
-+) -> anyhow::Result<Option<ObservedWindow>> {
-+  let native = window.native().clone();
-+
-+  let Some(monitor) = state.nearest_monitor(&native) else {
-+    return Ok(None);
-+  };
-+
-+  let properties = monitor.native_properties();
-+  let frame = native
-+    .frame()?
-+    .apply_delta(&window.border_delta().inverse(), None);
-+
-+  // With no gaps and nothing reserved, a lone tile is as large as the
-+  // display.
-+  let is_large_tile = (window.state() == WindowState::Tiling
-+    || window.state().is_maximized_tile())
-+    && covers(&window.to_rect()?, &properties.bounds);
-+
-+  Ok(Some(ObservedWindow {
-+    is_zoomed: native.is_maximized()?,
-+    covers_display: covers(&frame, &properties.bounds) && !is_large_tile,
-+    fills_free_area: covers(&frame, &properties.working_area),
-+    has_frame: native.has_window_style(WS_THICKFRAME),
-+    can_zoom: native.has_window_style(WS_MAXIMIZEBOX),
-+  }))
-+}
-+
-+/// Compares the windows that are due with how they really look, and follows
-+/// the ones that were maximized, restored or made fullscreen by the user or
-+/// by themselves.
-+pub fn check_window_modes(
-+  state: &mut WmState,
-+  config: &UserConfig,
-+) -> anyhow::Result<()> {
-+  let now = Instant::now();
-+
-+  for id in state.mode_checks.take_due(now) {
-+    let window = state
-+      .windows()
-+      .into_iter()
-+      .find(|window| window.native().id() == id);
-+
-+    let Some(window) = window else {
-+      continue;
-+    };
-+
-+    if state.animations.is_running(id, AnimationKind::Move) {
-+      state.mode_checks.observe(id, now);
-+      continue;
-+    }
-+
-+    // A window can close or hang at any time, which isn't an error.
-+    if let Err(err) = check_window_mode(&window, state, config) {
-+      tracing::warn!("Failed to check window mode: {err}");
-+    }
-+  }
-+
-+  Ok(())
-+}
-+
-+fn check_window_mode(
-+  window: &WindowContainer,
-+  state: &mut WmState,
-+  config: &UserConfig,
-+) -> anyhow::Result<()> {
-+  let native = window.native().clone();
-+
-+  let Some(mode) = WindowMode::of(&window.state()) else {
-+    return Ok(());
-+  };
-+
-+  if window.active_drag().is_some()
-+    || !matches!(
-+      window.display_state(),
-+      DisplayState::Showing | DisplayState::Shown
-+    )
-+    || native.is_minimized()?
-+  {
-+    return Ok(());
-+  }
-+
-+  let Some(observed) = observe_window(window, state)? else {
-+    return Ok(());
-+  };
-+
-+  let frame = native.frame()?;
-+  let shadow_borders = native.shadow_borders()?;
-+
-+  window.update_native_properties(|properties| {
-+    properties.is_maximized = observed.is_zoomed;
-+    properties.frame = frame.clone();
-+
-+    if !observed.is_zoomed {
-+      properties.shadow_borders = shadow_borders;
-+    }
-+  });
-+
-+  let fullscreen_defaults = config
-+    .value
-+    .window_behavior
-+    .state_defaults
-+    .fullscreen
-+    .clone();
-+
-+  let now = Instant::now();
-+  let decision = state.mode_checks.decide(
-+    native.id(),
-+    mode,
-+    &observed,
-+    fullscreen_defaults.maximize_as_tile,
-+    now,
-+  );
-+
-+  let new_mode = match decision {
-+    Decision::Unzoom => {
-+      state.mode_checks.observe(native.id(), now);
-+      return unzoom(window);
-+    }
-+    Decision::Wait => {
-+      state.mode_checks.observe(native.id(), now);
-+      return Ok(());
-+    }
-+    Decision::Follow(new_mode) => new_mode,
-+  };
-+
-+  if new_mode == mode {
-+    // Shadow borders have another size on a display with other scaling, so
-+    // a window that just moved there can miss the edges by a bit.
-+    if mode == WindowMode::Fullscreen
-+      && observed.has_frame
-+      && frame != window.to_rect()?
-+    {
-+      native.set_frame(
-+        &window
-+          .to_rect()?
-+          .apply_delta(&window.total_border_delta()?, None),
-+      )?;
-+    }
-+
-+    return Ok(());
-+  }
-+
-+  tracing::info!("Window went from {mode:?} to {new_mode:?}: {window}");
-+
-+  if new_mode == WindowMode::Normal {
-+    if mode != WindowMode::MaximizedTile {
-+      state.self_fullscreen_windows.push(native.id());
-+    }
-+
-+    update_window_state(
-+      window.clone(),
-+      window.toggled_state(window.state(), config),
-+      state,
-+      config,
-+    )?;
-+
-+    return Ok(());
-+  }
-+
-+  let window = update_window_state(
-+    window.clone(),
-+    WindowState::Fullscreen(FullscreenStateConfig {
-+      maximized: new_mode != WindowMode::Fullscreen,
-+      maximize_as_tile: new_mode != WindowMode::Maximized
-+        && fullscreen_defaults.maximize_as_tile,
-+      ..fullscreen_defaults
-+    }),
-+    state,
-+    config,
-+  )?;
-+
-+  if new_mode == WindowMode::MaximizedTile {
-+    state.self_fullscreen_windows.push(native.id());
-+    return Ok(());
-+  }
-+
-+  // The window is in place already. Games are better left alone.
-+  state
-+    .pending_sync
-+    .dequeue_container_from_redraw(window.clone());
-+
-+  // If the window was fullscreen by a key, Windows would restore it to the
-+  // size of the display.
-+  if new_mode == WindowMode::Maximized {
-+    if let Some(monitor) = state.nearest_monitor(&native) {
-+      let properties = monitor.native_properties();
-+
-+      if native
-+        .normal_frame()
-+        .is_ok_and(|normal| covers(&normal, &properties.working_area))
-+      {
-+        native.maximize_from(&restore_rect(
-+          &window.floating_placement(),
-+          &properties.working_area,
-+        ))?;
-+      }
-+    }
-+  }
-+
-+  Ok(())
-+}
-+
-+/// Brings a window that was maximized by the OS to the place of a maximized
-+/// tile. The two differ by little more than the gaps, so without the
-+/// animation of the OS, the step between them is hardly seen.
-+fn unzoom(window: &WindowContainer) -> anyhow::Result<()> {
-+  let native = window.native().clone();
-+  let monitor = window.monitor().context("No monitor.")?;
-+  let properties = monitor.native_properties();
-+
-+  let rect = window
-+    .workspace()
-+    .context("No workspace.")?
-+    .max_workspace_rect()?
-+    .apply_delta(&window.total_border_delta()?, None);
-+
-+  // The OS counts the place of a restored window from the free area.
-+  let restored_rect = Rect::from_xy(
-+    rect.x() - (properties.working_area.x() - properties.bounds.x()),
-+    rect.y() - (properties.working_area.y() - properties.bounds.y()),
-+    rect.width(),
-+    rect.height(),
-+  );
-+
-+  let _ = native.set_os_transitions(false);
-+  let result = native.restore(Some(&restored_rect));
-+
-+  // The window restores itself a moment later.
-+  tokio::task::spawn(async move {
-+    tokio::time::sleep(Duration::from_millis(200)).await;
-+    let _ = native.set_os_transitions(true);
-+  });
-+
-+  Ok(result?)
-+}
 diff --git a/packages/wm/src/window_mode.rs b/packages/wm/src/window_mode.rs
 new file mode 100644
-index 00000000..64f50709
+index 00000000..c564262e
 --- /dev/null
 +++ b/packages/wm/src/window_mode.rs
-@@ -0,0 +1,662 @@
+@@ -0,0 +1,717 @@
 +//! How a window goes between its normal place, fullscreen and maximized.
 +
 +use std::{
@@ -3682,6 +3775,10 @@ index 00000000..64f50709
 +/// So is one that was restored this often in a short time.
 +const MAX_UNZOOMS: usize = 5;
 +const UNZOOMS_TIME: Duration = Duration::from_secs(5);
++
++/// A new window, or one that was minimized, that is maximized this soon
++/// was so before it got its tile. It goes there, and not in front of it.
++const ARRIVE_TIME: Duration = Duration::from_millis(1500);
 +
 +/// How far a window can miss an edge and still cover the display.
 +const COVER_TOLERANCE: i32 = 3;
@@ -3810,6 +3907,7 @@ index 00000000..64f50709
 +pub struct ModeChecks {
 +  due: HashMap<WindowId, Instant>,
 +  placed: HashMap<WindowId, Instant>,
++  arrived: HashMap<WindowId, Instant>,
 +  unzooms: HashMap<WindowId, Unzooms>,
 +
 +  /// Windows that went fullscreen by themselves as a maximized tile.
@@ -3830,6 +3928,9 @@ index 00000000..64f50709
 +pub enum Decision {
 +  /// Give it this mode, which can be the one that it has.
 +  Follow(WindowMode),
++
++  /// Put it in its tile or floating place again, and look again.
++  Place,
 +
 +  /// Restore it from being maximized by the OS, and look again.
 +  Unzoom,
@@ -3856,6 +3957,11 @@ index 00000000..64f50709
 +  pub fn placed(&mut self, id: WindowId, now: Instant) {
 +    self.placed.insert(id, now);
 +    self.due.insert(id, now + PLACING_TIME);
++  }
++
++  /// Remembers that a window was just opened, or is no longer minimized.
++  pub fn arrived(&mut self, id: WindowId, now: Instant) {
++    self.arrived.insert(id, now);
 +  }
 +
 +  /// Whether the WM is restoring a window that the OS maximized.
@@ -3887,7 +3993,13 @@ index 00000000..64f50709
 +    let new_mode = mode.follow(observed, as_tile);
 +
 +    if observed.is_zoomed {
-+      if new_mode == WindowMode::Maximized {
++      let is_arriving = mode == WindowMode::Normal
++        && self
++          .arrived
++          .get(&id)
++          .is_some_and(|time| now.duration_since(*time) < ARRIVE_TIME);
++
++      if new_mode == WindowMode::Maximized && !is_arriving {
 +        return Decision::Follow(new_mode);
 +      }
 +
@@ -3897,6 +4009,15 @@ index 00000000..64f50709
 +        .retain(|time| now.duration_since(*time) < UNZOOMS_TIME);
 +      let since_last =
 +        unzooms.times.last().map(|time| now.duration_since(*time));
++
++      if is_arriving {
++        if since_last.is_some_and(|time| time < UNZOOM_TIME) {
++          return Decision::Wait;
++        }
++
++        unzooms.times.push(now);
++        return Decision::Place;
++      }
 +
 +      if unzooms.target.is_some()
 +        && since_last.is_some_and(|time| time < UNZOOM_TIME)
@@ -3962,6 +4083,9 @@ index 00000000..64f50709
 +    self
 +      .placed
 +      .retain(|_, placed| now.duration_since(*placed) < PLACING_TIME);
++    self
++      .arrived
++      .retain(|_, arrived| now.duration_since(*arrived) < ARRIVE_TIME);
 +    self.unzooms.retain(|_, unzooms| {
 +      unzooms
 +        .times
@@ -3989,7 +4113,7 @@ index 00000000..64f50709
 +
 +  use super::{
 +    covers, restore_rect, Decision, ModeChecks, ObservedWindow,
-+    WindowMode, INSIST_TIME, PLACING_TIME, QUIET_TIME, UNZOOMS_TIME,
++    WindowMode, ARRIVE_TIME, INSIST_TIME, PLACING_TIME, QUIET_TIME, UNZOOMS_TIME,
 +    UNZOOM_TIME,
 +  };
 +  use WindowMode::{Fullscreen, Maximized, MaximizedTile, Normal};
@@ -4046,6 +4170,30 @@ index 00000000..64f50709
 +    };
 +
 +    expected.follow(&observed, false)
++  }
++
++  #[test]
++  fn arriving_maximized_goes_to_its_tile() {
++    let (id, start) = (WindowId(1), Instant::now());
++    let zoomed = look(Maximized);
++    let mut checks = ModeChecks::default();
++    checks.arrived(id, start);
++
++    let mut decide = |mode, observed: &ObservedWindow, after| {
++      checks.decide(id, mode, observed, true, start + after)
++    };
++
++    let soon = Duration::from_millis(60);
++    assert_eq!(decide(Normal, &zoomed, soon), Decision::Place);
++    assert_eq!(decide(Normal, &zoomed, soon * 2), Decision::Wait);
++    assert_eq!(
++      decide(Normal, &look(Normal), soon * 3),
++      Decision::Follow(Normal)
++    );
++
++    // Maximized by the user later on, it becomes the large tile.
++    let later = ARRIVE_TIME + UNZOOMS_TIME;
++    assert_eq!(decide(Normal, &zoomed, later), Decision::Unzoom);
 +  }
 +
 +  #[test]
@@ -4265,7 +4413,7 @@ index 00000000..64f50709
 +          mode = new_mode;
 +        }
 +        Decision::Follow(new_mode) => mode = new_mode,
-+        Decision::Wait => panic!(),
++        Decision::Wait | Decision::Place => panic!(),
 +      }
 +    }
 +
@@ -4316,3 +4464,216 @@ index 00000000..64f50709
 +    assert_eq!(checks.take_due(later + QUIET_TIME * 2), vec![id]);
 +  }
 +}
+diff --git a/packages/wm/src/wm.rs b/packages/wm/src/wm.rs
+index 10abcb10..0f82d2bf 100644
+--- a/packages/wm/src/wm.rs
++++ b/packages/wm/src/wm.rs
+@@ -43,9 +43,10 @@ use crate::{
+     handle_window_title_changed,
+   },
+   ipc_server::IpcServer,
+-  models::{Container, WorkspaceTarget},
++  models::{Container, WindowContainer, WorkspaceTarget},
+   traits::{CommonGetters, WindowGetters},
+   user_config::UserConfig,
++  window_mode::WindowMode,
+   wm_state::WmState,
+ };
+ 
+@@ -150,6 +151,22 @@ impl WindowManager {
+     Ok(())
+   }
+ 
++  /// Follows windows that were maximized, restored or made fullscreen by
++  /// the user or by themselves.
++  pub fn check_window_modes(
++    &mut self,
++    config: &UserConfig,
++  ) -> anyhow::Result<()> {
++    #[cfg(target_os = "windows")]
++    crate::events::check_window_modes(&mut self.state, config)?;
++
++    if !self.state.is_paused && self.state.pending_sync.has_changes() {
++      platform_sync(&mut self.state, config)?;
++    }
++
++    Ok(())
++  }
++
+   pub fn process_commands(
+     &mut self,
+     commands: &Vec<InvokeCommand>,
+@@ -546,12 +563,15 @@ impl WindowManager {
+         Ok(window) => {
+           let fullscreen_defaults =
+             &config.value.window_behavior.state_defaults.fullscreen;
++          state.commanded_fullscreen_window = Some(window.native().id());
++          state.mode_checks.forget(window.native().id());
+ 
+           update_window_state(
+             window.clone(),
+             WindowState::Fullscreen(FullscreenStateConfig {
+               maximized: maximized
+                 .unwrap_or(fullscreen_defaults.maximized),
++              maximize_as_tile: fullscreen_defaults.maximize_as_tile,
+               shown_on_top: shown_on_top
+                 .unwrap_or(fullscreen_defaults.shown_on_top),
+             }),
+@@ -682,22 +702,42 @@ impl WindowManager {
+         Ok(window) => {
+           let fullscreen_defaults =
+             &config.value.window_behavior.state_defaults.fullscreen;
++          state.commanded_fullscreen_window = Some(window.native().id());
++          state.mode_checks.forget(window.native().id());
+ 
+           let target_state =
+             WindowState::Fullscreen(FullscreenStateConfig {
+               maximized: maximized
+                 .unwrap_or(fullscreen_defaults.maximized),
++              maximize_as_tile: fullscreen_defaults.maximize_as_tile,
+               shown_on_top: shown_on_top
+                 .unwrap_or(fullscreen_defaults.shown_on_top),
+             });
+ 
+-          update_window_state(
++          // Between fullscreen and maximized, a key goes to the other one
++          // rather than back to the tile.
++          let target_state = match (
++            WindowMode::of(&window.state()),
++            WindowMode::of(&target_state),
++          ) {
++            (Some(mode), Some(requested))
++              if mode.toggle(requested) == requested =>
++            {
++              target_state
++            }
++            _ => window.toggled_state(target_state, config),
++          };
++
++          let window = update_window_state(
+             window.clone(),
+-            window.toggled_state(target_state, config),
++            target_state,
+             state,
+             config,
+           )?;
+ 
++          #[cfg(target_os = "windows")]
++          frame_game(&window, state);
++
+           Ok(())
+         }
+         _ => Ok(()),
+@@ -819,3 +859,36 @@ impl WindowManager {
+     }
+   }
+ }
++
++/// Takes the frame off a game that a key made fullscreen, which would else
++/// cover the display with its title bar still there, and gives it back.
++#[cfg(target_os = "windows")]
++fn frame_game(window: &WindowContainer, state: &mut WmState) {
++  let native = window.native().clone();
++  let is_fullscreen =
++    WindowMode::of(&window.state()) == Some(WindowMode::Fullscreen);
++
++  if is_fullscreen && native.is_game() {
++    // Resizing it step by step would only make it stutter.
++    state.commanded_fullscreen_window = None;
++
++    let styles = native.take_frame();
++    if styles != 0 {
++      let shadow = window.native_properties().shadow_borders;
++      state.taken_frames.insert(native.id(), (styles, shadow));
++      window.update_native_properties(|properties| {
++        properties.shadow_borders = RectDelta::zero();
++      });
++    }
++  } else if !is_fullscreen {
++    if let Some((styles, shadow)) =
++      state.taken_frames.remove(&native.id())
++    {
++      state.commanded_fullscreen_window = None;
++      native.give_frame(styles);
++      window.update_native_properties(|properties| {
++        properties.shadow_borders = shadow;
++      });
++    }
++  }
++}
+diff --git a/packages/wm/src/wm_state.rs b/packages/wm/src/wm_state.rs
+index 882c45f6..01c13044 100644
+--- a/packages/wm/src/wm_state.rs
++++ b/packages/wm/src/wm_state.rs
+@@ -1,3 +1,5 @@
++#[cfg(target_os = "windows")]
++use std::collections::HashMap;
+ use std::time::Instant;
+ 
+ use anyhow::Context;
+@@ -6,10 +8,10 @@ use tracing::warn;
+ use uuid::Uuid;
+ use wm_common::{BindingModeConfig, HideCorner, WindowState, WmEvent};
+ use wm_platform::{
+-  Direction, Dispatcher, Display, NativeWindow, Point, Rect,
++  Direction, Dispatcher, Display, NativeWindow, Point, Rect, WindowId,
+ };
+ #[cfg(target_os = "windows")]
+-use wm_platform::{NativeWindowWindowsExt, OpacityValue};
++use wm_platform::{NativeWindowWindowsExt, OpacityValue, RectDelta};
+ 
+ use crate::{
+   animations::{WindowAnimations, WorkspaceSlide},
+@@ -26,6 +28,7 @@ use crate::{
+   pending_sync::PendingSync,
+   traits::{CommonGetters, PositionGetters, WindowGetters},
+   user_config::UserConfig,
++  window_mode::ModeChecks,
+ };
+ 
+ pub struct WmState {
+@@ -56,6 +59,30 @@ pub struct WmState {
+   /// Workspace switch to animate on the next platform sync.
+   pub pending_workspace_slide: Option<WorkspaceSlide>,
+ 
++  /// Whether the next platform sync positions all windows right away,
++  /// without move animations.
++  pub is_next_sync_instant: bool,
++
++  /// Windows that entered or left fullscreen by themselves (e.g. games),
++  /// which the next platform sync positions right away.
++  pub self_fullscreen_windows: Vec<WindowId>,
++
++  /// Window whose fullscreen state was changed by a command, to animate on
++  /// the next platform sync.
++  pub commanded_fullscreen_window: Option<WindowId>,
++
++  /// Whether a window was just minimized, in which case the other windows
++  /// wait a moment before they take its place.
++  pub has_just_minimized: bool,
++
++  /// Windows to compare with how they really look.
++  pub mode_checks: ModeChecks,
++
++  /// Frames that were taken off games for fullscreen by key: their styles
++  /// and the size of their shadow.
++  #[cfg(target_os = "windows")]
++  pub taken_frames: HashMap<WindowId, (u32, RectDelta)>,
++
+   /// Time since a previously focused window was unmanaged or minimized.
+   ///
+   /// Used to decide whether to override incoming focus events.
+@@ -97,6 +124,13 @@ impl WmState {
+       prev_effects_window: None,
+       animations: WindowAnimations::default(),
+       pending_workspace_slide: None,
++      is_next_sync_instant: false,
++      self_fullscreen_windows: Vec::new(),
++      commanded_fullscreen_window: None,
++      has_just_minimized: false,
++      mode_checks: ModeChecks::default(),
++      #[cfg(target_os = "windows")]
++      taken_frames: HashMap::new(),
+       recent_workspace_name: None,
+       unmanaged_or_minimized_timestamp: None,
+       binding_modes: Vec::new(),
