@@ -14,7 +14,7 @@ pub enum Way {
 }
 impl Way {
     pub const ALL: [Way; 3] = [Way::Orbit, Way::Cockpit, Way::Eclipse];
-    /// `kind`: as in `smooth_shapes::skin`.
+    /// `kind`: as in `vitral_shapes::skin`.
     pub fn of(kind: u8) -> Way {
         Way::ALL.get(kind as usize).copied().unwrap_or(Way::Orbit)
     }

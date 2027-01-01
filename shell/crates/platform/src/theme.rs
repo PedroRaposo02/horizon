@@ -1,6 +1,6 @@
 //! The colour a wallpaper of Wallpaper Engine brings along, and hearing of another one at once.
-use smooth_core::color::Color;
-use smooth_core::theme;
+use vitral_core::color::Color;
+use vitral_core::theme;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use windows::core::*;

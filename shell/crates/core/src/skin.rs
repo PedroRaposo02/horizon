@@ -1,8 +1,8 @@
 //! The looks to choose from. Each is a set of values that can then be changed one by one.
 use crate::config::{Edge, Look, Skin};
-use smooth_shapes::color::{rgb, Color, Palette};
-use smooth_shapes::skin;
-pub use smooth_shapes::skin::{kind, round, COCKPIT, ECLIPSE};
+use vitral_shapes::color::{rgb, Color, Palette};
+use vitral_shapes::skin;
+pub use vitral_shapes::skin::{kind, round, COCKPIT, ECLIPSE};
 
 /// Every Windows 11 has it. Its letters are those of road signs and instruments.
 const INSTRUMENTS: &str = "Bahnschrift";
@@ -98,7 +98,7 @@ mod tests {
     }
     #[test]
     fn a_look_dyes_the_glass_and_stays_readable() {
-        let p = Palette::new(true, smooth_shapes::color::rgb(0xf2a65a), 0.8);
+        let p = Palette::new(true, vitral_shapes::color::rgb(0xf2a65a), 0.8);
         assert!(Skin::ALL.iter().all(|s| s.dye(p).accent == p.accent && s.dye(p).tint.0.a == p.tint.0.a));
         let day = Palette::new(false, p.accent, 0.8);
         for (p, s) in [p, day].into_iter().flat_map(|p| Skin::ALL.iter().map(move |s| (s.dye(p), s))) {

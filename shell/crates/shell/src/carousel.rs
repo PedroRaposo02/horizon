@@ -4,16 +4,16 @@ use crate::stained::{answer, clean, grab, lies, pump};
 use crate::state::{Field, State};
 use crate::views::scene;
 use crate::win::{self, Button, Ev};
-use smooth_compose::carousel::{self as draws, Paper, Scene, Stage};
-use smooth_compose::{Bitmap, Gfx};
-use smooth_core::carousel::{Card, Carousel, Pace, FOCUS, HOLE, PITCH, RING, STEP, WALL};
-use smooth_core::color::{rgb, Color};
-use smooth_core::config::{EclipseScene, Look, Skin};
-use smooth_core::i18n::tr;
-use smooth_core::{rect, Rect};
-use smooth_motion::{Motion, Style};
-use smooth_platform::image::Pixels;
-use smooth_platform::util::{self, hwnd, thread, Monitor};
+use vitral_compose::carousel::{self as draws, Paper, Scene, Stage};
+use vitral_compose::{Bitmap, Gfx};
+use vitral_core::carousel::{Card, Carousel, Pace, FOCUS, HOLE, PITCH, RING, STEP, WALL};
+use vitral_core::color::{rgb, Color};
+use vitral_core::config::{EclipseScene, Look, Skin};
+use vitral_core::i18n::tr;
+use vitral_core::{rect, Rect};
+use vitral_motion::{Motion, Style};
+use vitral_platform::image::Pixels;
+use vitral_platform::util::{self, hwnd, thread, Monitor};
 use std::collections::HashMap;
 use std::io::BufRead;
 use std::rc::Rc;
@@ -302,7 +302,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let id = args.first().and_then(|a| a.parse::<isize>().ok());
     let m = all.iter().find(|m| Some(m.id) == id).or(all.iter().find(|m| m.primary)).or(all.first()).ok_or(Error::from(E_FAIL))?;
     // The screen and the look it will most likely be.
-    let c = smooth_core::config::Config::load(&crate::app::file("config.toml"));
+    let c = vitral_core::config::Config::load(&crate::app::file("config.toml"));
     serve(&gfx, Place::new(&gfx, m, Carousel::kind(c.look.skin, c.general.alt_tab_eclipse))?, &rx, &ask)
 }
 
@@ -572,7 +572,7 @@ pub fn sample(args: &[String]) -> Result<()> {
     let own = val("pics").and_then(|d| std::fs::read_dir(d).ok()).map(|d| {
         let mut files: Vec<_> = d.flatten().map(|f| f.path().to_string_lossy().into_owned()).collect();
         files.sort();
-        files.iter().filter_map(|f| smooth_platform::image::load(f, 1400).ok()).take(12).collect::<Vec<Pixels>>()
+        files.iter().filter_map(|f| vitral_platform::image::load(f, 1400).ok()).take(12).collect::<Vec<Pixels>>()
     });
     let pics = own.filter(|p| !p.is_empty()).unwrap_or(pics);
     let names = ["Pictures", "Calculator", "cargo build", "Ideas for the garden - a rather long title that does not fit", "Packing list", "Recipes", "Inbox", "Slow Rivers", "Notes", "Pull request", "Settings", "Music"];
@@ -625,7 +625,7 @@ pub fn sample(args: &[String]) -> Result<()> {
     o.tell(told.clone());
     let near = num("near").map(|k| k as isize);
     o.s.step(num("t").unwrap_or(1.5), near);
-    let front = val("wall").and_then(|f| smooth_platform::image::load(f, 1920).ok()).unwrap_or_else(|| pics[0].shrink(w, h));
+    let front = val("wall").and_then(|f| vitral_platform::image::load(f, 1920).ok()).unwrap_or_else(|| pics[0].shrink(w, h));
     let paper = Paper::new(&gfx, told.kind(), (w, h), m.scale, (front.w, front.h, &front.bgra), (cw * 4, ch * 3, &all), None, has("half"))?;
     let slot = |k: isize| {
         let (r, (w, h)) = slots.get(of(k)).copied()?;
@@ -645,7 +645,7 @@ pub fn sample(args: &[String]) -> Result<()> {
         paper.draw(&s, |p| {
             scene::draw(p, &o.s, &o.cards, &o.told, &faces, None, &|k| has("bare") || slot(k).is_none());
         })?;
-        smooth_platform::image::save_png(std::path::Path::new(to), &Pixels { w, h, bgra: paper.read()? })
+        vitral_platform::image::save_png(std::path::Path::new(to), &Pixels { w, h, bgra: paper.read()? })
     };
     if let Some(t) = num("turn") {
         if !has("rest") {

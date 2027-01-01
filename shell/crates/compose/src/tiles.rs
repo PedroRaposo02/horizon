@@ -2,8 +2,8 @@
 //! edges are drawn out, so that a window of any size costs no more than another, and one that rests costs nothing.
 use crate::gfx::Gfx;
 use crate::glass::{fade, put};
-use smooth_shapes::color::Color;
-use smooth_shapes::skin::{COCKPIT, ECLIPSE};
+use vitral_shapes::color::Color;
+use vitral_shapes::skin::{COCKPIT, ECLIPSE};
 use std::time::Duration;
 use windows::core::*;
 use windows::UI::Composition::*;
@@ -213,7 +213,7 @@ impl Edging {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use smooth_shapes::color::rgb;
+    use vitral_shapes::color::rgb;
     /// Whatever is drawn out must be the same all along, or it would be seen as stripes.
     #[test]
     fn what_is_drawn_out_is_even() {

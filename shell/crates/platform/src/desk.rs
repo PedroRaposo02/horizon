@@ -1,7 +1,7 @@
 //! What the picker over several displays asks about them: how large they really are, and where a game or a film is.
 use crate::util::Monitor;
 use crate::wins::{self, Lister};
-use smooth_core::desk::{believed, Screen};
+use vitral_core::desk::{believed, Screen};
 use windows::core::*;
 use windows::Win32::Graphics::Gdi::*;
 

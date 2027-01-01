@@ -2,11 +2,11 @@
 use crate::icons::SHOW;
 use crate::state::*;
 use crate::ui::*;
-use smooth_compose::{Align, TextStyle};
-use smooth_core::color::Color;
-use smooth_core::config::{Config, Glass, Island, MotionStyle, Player, ShowKeys, Size, SwitchStyle, Theme};
-use smooth_core::i18n::{spanish, tr};
-use smooth_core::{rect, Rect};
+use vitral_compose::{Align, TextStyle};
+use vitral_core::color::Color;
+use vitral_core::config::{Config, Glass, Island, MotionStyle, Player, ShowKeys, Size, SwitchStyle, Theme};
+use vitral_core::i18n::{spanish, tr};
+use vitral_core::{rect, Rect};
 use std::rc::Rc;
 
 pub const SIZE: (f32, f32) = (900.0, 650.0);
@@ -324,7 +324,7 @@ fn page(ui: &mut Ui, step: u8) {
             rows(ui, right, 1.88, false, all.collect());
         }
         15 => {
-            let asks = if smooth_core::release::REPO.is_some() { 2 } else { 1 };
+            let asks = if vitral_core::release::REPO.is_some() { 2 } else { 1 };
             title(ui, &mut a, if asks == 2 { tr("Two last questions") } else { tr("One last question") });
             say(ui, &mut a, tr("Press the ones you want."), c.text);
             let updates = st.cfg.general.updates;
@@ -403,7 +403,7 @@ fn page(ui: &mut Ui, step: u8) {
                 all.push((14, tr("Islands on the bar"), many.to_string(), many > 0));
             }
             all.push((15, tr("Open when the PC turns on"), yes(st.autostart).into(), st.autostart));
-            if smooth_core::release::REPO.is_some() {
+            if vitral_core::release::REPO.is_some() {
                 all.push((15, tr("Tell me about new versions"), yes(st.cfg.general.updates).into(), st.cfg.general.updates));
             }
             ui.p.fill(rect(right.x, right.y, 1.0, right.h), 0.0, c.line);
@@ -498,7 +498,7 @@ fn news(ui: &mut Ui, step: u8) {
     ui.p.fill(all, CORNER, c.solid.alpha(0.6));
     let mut a = all;
     let head = a.cut_top(74.0).inset(26.0, 0.0);
-    ui.text(&tr("What is new in Horizon {}").replace("{}", &smooth_core::release::Version::own().to_string()), rect(head.x, 15.0 + head.y, head.w - 170.0, 26.0), 19.0, 700, c.text);
+    ui.text(&tr("What is new in Horizon {}").replace("{}", &vitral_core::release::Version::own().to_string()), rect(head.x, 15.0 + head.y, head.w - 170.0, 26.0), 19.0, 700, c.text);
     ui.text(tr("What there is and how to use it"), rect(head.x, 41.0 + head.y, head.w - 170.0, 20.0), 13.0, 400, c.dim);
     let mut x = head.right();
     for n in (0..=PICTURED).rev() {
@@ -1022,7 +1022,7 @@ mod tests {
     }
     #[test]
     fn the_pages_follow_the_answers() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
+        let look = vitral_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
         let mut st = State::new(Default::default(), look);
         let walk = |st: &State| {
             let mut v = vec![0];
@@ -1053,7 +1053,7 @@ mod tests {
     }
     #[test]
     fn the_news_are_read_one_by_one() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
+        let look = vitral_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
         let mut st = State::new(Default::default(), look);
         for i in 0..PICTURED {
             assert!(matches!(next(&st, NEWS + i), Act::Open(What::Welcome(n)) if n == NEWS + i + 1) && skips(NEWS + i));
@@ -1068,7 +1068,7 @@ mod tests {
     }
     #[test]
     fn every_question_remembers_both_answers() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
+        let look = vitral_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
         let mut st = State::new(Default::default(), look);
         for step in [5, 6, 7, 8, PEEK, 9, 10, 11, 12, 13, FAN, TASKS, SEARCH] {
             for answer in [false, true, false] {

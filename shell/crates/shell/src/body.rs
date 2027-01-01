@@ -1,8 +1,8 @@
 //! Pictures of the glass through its real shader, over a picture and over a page full of words, with what is on it on
-//! top: the directions of `smooth_compose::liquid::body` side by side.
+//! top: the directions of `vitral_compose::liquid::body` side by side.
 use super::*;
-use smooth_compose::liquid::body::{skin, Body, Cover, Piece, Table};
-use smooth_core::config::Skin;
+use vitral_compose::liquid::body::{skin, Body, Cover, Piece, Table};
+use vitral_core::config::Skin;
 
 const SIZE: (f32, f32) = (1280.0, 900.0);
 
@@ -12,7 +12,7 @@ struct Scene {
     deep: Vec<f32>,
     names: Vec<String>,
     content: Vec<u8>,
-    pal: smooth_core::color::Palette,
+    pal: vitral_core::color::Palette,
 }
 
 /// `glass folder [wall=picture.jpg] [accent=#rrggbb] [skin=eclipse] [light] [with=home,only-sound,tray] [bend=1.0] [scale=1.0] [cost]`
@@ -36,7 +36,7 @@ pub fn sample(args: &[String]) -> Result<()> {
 
     let with: Vec<&str> = val("with").unwrap_or("home,only-sound,tray").split(',').collect();
     let made = scene(&gfx, look, !has("light"), accent, &with, px, scale)?;
-    let theme = (if made.pal.dark { smooth_compose::liquid::Shade::Dark } else { smooth_compose::liquid::Shade::White }, made.pal.accent, false, num("bend"));
+    let theme = (if made.pal.dark { vitral_compose::liquid::Shade::Dark } else { vitral_compose::liquid::Shade::White }, made.pal.accent, false, num("bend"));
     if has("cost") {
         for mut t in Table::on_cards(px, scale)? {
             t.lay(&dark);
@@ -124,7 +124,7 @@ fn scene(gfx: &Rc<Gfx>, look: Skin, dark: bool, accent: Color, with: &[&str], (w
 }
 
 /// Shadow, glass, edge and what is on it, one over the other as the compositor lays them.
-fn shot(table: &mut Table, s: &Scene, theme: smooth_compose::liquid::Theme, back: &[u8], body: Body, (w, h): (u32, u32), over_what: &str) -> Result<Vec<u8>> {
+fn shot(table: &mut Table, s: &Scene, theme: vitral_compose::liquid::Theme, back: &[u8], body: Body, (w, h): (u32, u32), over_what: &str) -> Result<Vec<u8>> {
     table.wear(body);
     table.lay(back);
     let glass = table.shot(&s.pieces, theme)?;
@@ -138,7 +138,7 @@ fn shot(table: &mut Table, s: &Scene, theme: smooth_compose::liquid::Theme, back
     let line = skin::edge();
     let rim = skin::rim(s.pal.accent);
     for ((r, q, cover), deep) in s.pieces.iter().zip(&s.deep) {
-        let (reach, inset, n, mut px) = smooth_compose::glass::card_shadow(*deep, q.round(), 1.0);
+        let (reach, inset, n, mut px) = vitral_compose::glass::card_shadow(*deep, q.round(), 1.0);
         if line == skin::Edge::Glow {
             skin::shine(&mut px, n as usize, s.pal.accent);
         }

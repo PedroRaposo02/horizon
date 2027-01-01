@@ -1,6 +1,6 @@
 //! The Task Manager of WinRust, adapted to be a part of Vitral. What was changed is listed in ../README.md.
 #[macro_use]
-extern crate winrust_common;
+extern crate vitral_common;
 mod app;
 mod data;
 mod draw;
@@ -44,7 +44,7 @@ pub fn is_open() -> bool {
 }
 
 /// Leaves what Horizon looks like where the window (open or not yet) finds it, and tells an open one.
-pub fn wear(dir: &std::path::Path, dark: bool, seed: smooth_shapes::color::Color, font: &str, skin: u8) {
+pub fn wear(dir: &std::path::Path, dark: bool, seed: vitral_shapes::color::Color, font: &str, skin: u8) {
     let look = ui::Look { dark, seed, font: font.to_string(), skin: Skin::of(skin) };
     if !ui::is_worn(dir, &look) && ui::write_look(dir, &look).is_ok() {
         single::look_again();
@@ -60,7 +60,7 @@ fn run_cue() -> &'static str {
 pub fn run(dir: std::path::PathBuf, args: &[String]) {
     let still = args.first().is_some_and(|a| a == still::FLAG);
     store::keep_in(if still { still::folder(args) } else { dir });
-    winrust_common::launch::trust_env();
+    vitral_common::launch::trust_env();
     // the elevated copy the Startup page asks for: one entry on or off, no window
     if args.first().is_some_and(|a| a == startup::SWITCH_FLAG) {
         std::process::exit(startup::run_cli(&args[1..]) as i32);
@@ -83,7 +83,7 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
     // Мы подменяем системный диспетчер: если упадём, Ctrl+Shift+Esc не должен остаться без ответа.
     // (panic = "abort" всё равно сначала вызывает этот хук.)
     std::panic::set_hook(Box::new(move |info| {
-        winrust_common::crash::record(&store::dir().join("crash.log"), info);
+        vitral_common::crash::record(&store::dir().join("crash.log"), info);
         sys::start_real_taskmgr();
     }));
     nwg::enable_visual_styles();

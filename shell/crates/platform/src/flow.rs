@@ -1,8 +1,8 @@
 //! Flow Launcher in the look of Horizon. Only the files that `flow\install.ps1` has put there; without them nothing happens.
 use crate::util::thread;
-use smooth_core::color::Color;
-use smooth_core::config::Skin;
-use smooth_core::flow::{dyed, theme, MARK};
+use vitral_core::color::Color;
+use vitral_core::config::Skin;
+use vitral_core::flow::{dyed, theme, MARK};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -54,7 +54,7 @@ fn whole(to: &Path, text: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use smooth_core::color::rgb;
+    use vitral_core::color::rgb;
     #[test]
     fn a_look_reaches_the_folder_of_flow_once() {
         let dir = std::env::temp_dir().join(format!("horizon-flow-test-{}", std::process::id()));

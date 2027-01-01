@@ -3,8 +3,8 @@
 //!
 //! The liquid glass is painted only once, where the glass ends: what grows is the window onto it. So it cannot lag behind.
 use super::*;
-use smooth_motion::gate::{Leg, Way};
-use smooth_motion::Motion;
+use vitral_motion::gate::{Leg, Way};
+use vitral_motion::Motion;
 
 /// What goes along with the glass while it opens and closes. It stays with it, dark, and costs nothing then.
 struct Halo {
@@ -101,7 +101,7 @@ impl Glass {
 
     /// Open out of where it belongs to, to `to`; turn round if it was on its way back. `light`: the colour of its lights.
     pub fn open(&self, to: Shape, m: Motion, light: Color, k: f32) -> Result<()> {
-        let way = Way::of(smooth_shapes::skin::kind());
+        let way = Way::of(vitral_shapes::skin::kind());
         let back = self.leaving();
         let Some(legs) = m.open(way) else {
             self.move_to(to, None)?;
@@ -144,7 +144,7 @@ impl Glass {
 
     /// Go back into where it belongs, and be gone.
     pub fn shut(&self, m: Motion, light: Color, k: f32) -> Result<()> {
-        let way = Way::of(smooth_shapes::skin::kind());
+        let way = Way::of(vitral_shapes::skin::kind());
         let (from, legs, time) = (self.gate.borrow().from, m.shut(way), m.shut_time());
         let (Some(from), Some(legs), true) = (from, legs, self.visible()) else { return self.pop_out(m.popover().mul_f32(0.8)) };
         let rest = self.target();

@@ -2,7 +2,7 @@
 //! `vitral-shell.exe --tasks --still out.png [page=performance] [of=mem] [look=cockpit] [size=1120x740] [scale=1.25] [light] [accent=#f2a65a] [heavy]`.
 //! `idle=20` instead reads this PC for that many seconds as an open window does, and says what that took.
 use crate::{app::*, data::*, draw::PerfKind, hw, model::Page, ui::*};
-use smooth_shapes::color::{Color, rgb};
+use vitral_shapes::color::{Color, rgb};
 use std::{collections::VecDeque, ptr::null_mut, time::{Duration, Instant}};
 use winapi::um::wingdi::*;
 use windows_sys::Win32::Graphics::GdiPlus as gp;

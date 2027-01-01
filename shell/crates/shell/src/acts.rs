@@ -5,14 +5,14 @@ use crate::overlay::Slot;
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
-use smooth_core::edit::TextBox;
-use smooth_core::feeds::Town;
-use smooth_core::i18n::tr;
-use smooth_core::removal::Remove;
-use smooth_core::stash::StashKind;
-use smooth_core::store::{OwnEvent, Todo};
-use smooth_core::{quickadd, Rect};
-use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
+use vitral_core::edit::TextBox;
+use vitral_core::feeds::Town;
+use vitral_core::i18n::tr;
+use vitral_core::removal::Remove;
+use vitral_core::stash::StashKind;
+use vitral_core::store::{OwnEvent, Todo};
+use vitral_core::{quickadd, Rect};
+use vitral_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -73,7 +73,7 @@ impl App {
         match a {
             Act::Close if at.slot == Slot::Own => self.close_settings(),
             Act::Minimise => self.minimise_own(),
-            Act::Desk(c) => smooth_platform::desktop::send(c),
+            Act::Desk(c) => vitral_platform::desktop::send(c),
             Act::Terminal(dir) => self.open_terminal(dir),
             Act::Orca(dir, new) => self.open_orca(dir, new),
             Act::T3(dir) => self.open_t3(dir),
@@ -108,7 +108,7 @@ impl App {
             }),
             Act::CloseApp(id) => self.close_app(id, at),
             Act::EndTask(id) => self.end_app(id),
-            Act::EmptyBin => smooth_platform::trash::empty(),
+            Act::EmptyBin => vitral_platform::trash::empty(),
             Act::EndProcess(pid) => self.end_process(pid),
             Act::Window(h) => self.go_to_window(h),
             Act::CloseWindow(h) => self.close_window(h),
@@ -200,7 +200,7 @@ impl App {
                 self.expect();
                 self.close(false);
                 util::thread("open", move || {
-                    smooth_platform::apps::open_control(&id);
+                    vitral_platform::apps::open_control(&id);
                 });
             }
             Act::Tasks => self.open_tasks(),
@@ -209,14 +209,14 @@ impl App {
             Act::SongTab(t) => self.show_song_tab(t),
             Act::SpotifyIn => self.link_spotify(),
             Act::SpotifyOut => {
-                let _ = self.to.spotify.send(smooth_platform::spotify::Cmd::Unlink);
+                let _ = self.to.spotify.send(vitral_platform::spotify::Cmd::Unlink);
             }
             Act::SpotifyPlay(i, uri) => self.play_queued(i, uri),
             Act::SpotifyAgain(title, artist) => {
-                let _ = self.to.spotify.send(smooth_platform::spotify::Cmd::Again(title, artist));
+                let _ = self.to.spotify.send(vitral_platform::spotify::Cmd::Again(title, artist));
             }
             Act::DiscordIn => self.link_discord(),
-            Act::DiscordOut => self.to.discord.send(smooth_platform::discord::Cmd::Unlink),
+            Act::DiscordOut => self.to.discord.send(vitral_platform::discord::Cmd::Unlink),
             Act::Steps(f) => {
                 let here = at.slot == Slot::Own && self.page == Page::Links;
                 let linked = if f == Field::Discord { self.st.discord.linked } else { self.st.spotify.linked };
@@ -226,9 +226,9 @@ impl App {
                     self.open_from(What::Settings(Page::Links), at);
                 }
             }
-            Act::CallMute(on) => self.to.discord.send(smooth_platform::discord::Cmd::Mute(on)),
-            Act::CallDeafen(on) => self.to.discord.send(smooth_platform::discord::Cmd::Deafen(on)),
-            Act::CallLeave => self.to.discord.send(smooth_platform::discord::Cmd::Leave),
+            Act::CallMute(on) => self.to.discord.send(vitral_platform::discord::Cmd::Mute(on)),
+            Act::CallDeafen(on) => self.to.discord.send(vitral_platform::discord::Cmd::Deafen(on)),
+            Act::CallLeave => self.to.discord.send(vitral_platform::discord::Cmd::Leave),
             Act::Folder(f) => self.show_folder(f),
             Act::Sleep(when) => self.sleep_music(when),
             Act::HeardClear => self.clear_heard(),
@@ -364,7 +364,7 @@ impl App {
     fn open_agent(&mut self, id: String, at: At) {
         self.st.told(|t| t.to == To::Thread(id.clone()));
         self.dirty |= topic::NOTES;
-        if let Some(link) = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::link(&r, &id)) {
+        if let Some(link) = vitral_platform::agents::root().and_then(|r| vitral_platform::agents::link(&r, &id)) {
             self.act(Act::Url(link), at);
         }
     }
@@ -443,7 +443,7 @@ impl App {
         // A process of its own: it outlives the bar, and the bar outlives it.
         util::thread("tasks", || {
             let exe = std::env::current_exe().unwrap_or_default();
-            if !util::run(&exe.to_string_lossy(), winrust_tasks::FLAG, false) {
+            if !util::run(&exe.to_string_lossy(), vitral_tasks::FLAG, false) {
                 util::open("taskmgr.exe");
             }
         });
@@ -465,7 +465,7 @@ impl App {
         } else {
             (self.st.spotify.waiting, self.st.spotify.trouble) = (true, None);
             self.dirty |= topic::VIEW;
-            let _ = self.to.spotify.send(smooth_platform::spotify::Cmd::Link(id));
+            let _ = self.to.spotify.send(vitral_platform::spotify::Cmd::Link(id));
         }
     }
     pub fn link_discord(&mut self) {
@@ -476,7 +476,7 @@ impl App {
         } else {
             (self.st.discord.waiting, self.st.discord.trouble) = (true, None);
             self.dirty |= topic::VIEW;
-            self.to.discord.send(smooth_platform::discord::Cmd::Link(id));
+            self.to.discord.send(vitral_platform::discord::Cmd::Link(id));
         }
     }
     fn play_queued(&mut self, i: usize, uri: String) {
@@ -485,7 +485,7 @@ impl App {
             q.drain(..(i + 1).min(q.len()));
         }
         self.dirty |= topic::SONG;
-        let _ = self.to.spotify.send(smooth_platform::spotify::Cmd::Play(i, uri));
+        let _ = self.to.spotify.send(vitral_platform::spotify::Cmd::Play(i, uri));
     }
     fn sleep_music(&mut self, when: Option<u64>) {
         self.cancel(Tick::Sleep);
@@ -745,7 +745,7 @@ impl App {
     fn show(&mut self, id: &str) {
         // On whatever screen it is.
         let all: Vec<isize> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.hwnd).collect();
-        let Some(w) = smooth_core::tasks::to_show(&all, self.st.active) else {
+        let Some(w) = vitral_core::tasks::to_show(&all, self.st.active) else {
             return self.launch(id.to_string(), false);
         };
         self.close(false);
@@ -925,7 +925,7 @@ impl App {
     }
 
     /// The colour under the pointer, and the click that takes it.
-    pub fn picked(&mut self, p: Option<(smooth_core::color::Color, i32, i32, bool)>) {
+    pub fn picked(&mut self, p: Option<(vitral_core::color::Color, i32, i32, bool)>) {
         self.shown.picker = None;
         self.dirty |= topic::VIEW;
         let Some((c, x, y, taken)) = p else { return };

@@ -22,7 +22,7 @@ fn number(x: impl Hash) -> u64 {
 
 /// The language and the style. A program that missed the message about a change finds out by itself, at any moment (an
 /// elevated one always misses it); then everything is painted.
-pub type Dress = (winrust_common::Lang, winrust_common::style::Style);
+pub type Dress = (vitral_common::Lang, vitral_common::style::Style);
 
 /// The parts to paint again, where something was or is now. None: nothing is known of what was.
 fn changed(was: &[Look], now: &[Look]) -> Option<Vec<R>> {
@@ -133,7 +133,7 @@ impl App {
 
     /// Has only that painted which looks different now.
     pub(crate) fn refresh(&self) {
-        let dress = Some((winrust_common::lang(), winrust_common::style::style()));
+        let dress = Some((vitral_common::lang(), vitral_common::style::style()));
         let (Some(h), true) = (self.win.handle.hwnd(), self.dress.replace(dress) == dress) else { return self.invalidate() };
         let parts = (|| {
             let (Ok(d), Ok(mut ui), Ok(back)) = (self.data.try_borrow(), self.ui.try_borrow_mut(), self.back.try_borrow()) else { return None };

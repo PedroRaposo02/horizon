@@ -1,9 +1,9 @@
 //! What moves in the fan of wallpapers: the film in the middle, and next to it the small moving pictures that come with
 //! wallpapers of Wallpaper Engine. Only while the fan is open and rests; everything ends with `Show`.
-use smooth_compose::fan::{Loader, Pic};
-use smooth_platform::film::Film;
-use smooth_platform::gif::Gif;
-use smooth_platform::util::thread;
+use vitral_compose::fan::{Loader, Pic};
+use vitral_platform::film::Film;
+use vitral_platform::gif::Gif;
+use vitral_platform::util::thread;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -153,17 +153,17 @@ mod tests {
     #[test]
     #[ignore]
     fn on_this_computer() {
-        use smooth_compose::fan::{offscreen_view, Pane, Scene, Side, Sight, View};
-        use smooth_core::color::Color;
-        use smooth_core::desk::{parts, Screen};
-        use smooth_core::fan::{Fan, HUB};
+        use vitral_compose::fan::{offscreen_view, Pane, Scene, Side, Sight, View};
+        use vitral_core::color::Color;
+        use vitral_core::desk::{parts, Screen};
+        use vitral_core::fan::{Fan, HUB};
         use windows::Win32::System::WinRT::*;
         let out = std::env::var("LIVE_OUT").unwrap();
         let _queue = unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA }).unwrap() };
-        let all = smooth_platform::wallpaper::engine_has();
+        let all = vitral_platform::wallpaper::engine_has();
         let film = all.iter().find(|l| l.film.is_some()).unwrap();
         let small: Vec<_> = all.iter().filter(|l| l.film.is_none() && l.picture.ends_with(".gif")).take(SMALL).collect();
-        let gfx = smooth_compose::Gfx::new().unwrap();
+        let gfx = vitral_compose::Gfx::new().unwrap();
         let main = Screen { x: 0, y: 0, w: 1920, h: 1080, mm: Some((597.0, 336.0)) };
         let desk = parts(&[main, Screen { x: -1920, mm: Some((344.0, 194.0)), ..main }], 0);
         for (n, p) in desk.iter().enumerate() {

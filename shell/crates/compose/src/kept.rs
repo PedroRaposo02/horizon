@@ -1,6 +1,6 @@
 //! Small pieces that are drawn again and again but never change, such as names that move: drawn once, and then only copied.
 use crate::painter::Painter;
-use smooth_shapes::Rect;
+use vitral_shapes::Rect;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use windows::Win32::Graphics::Direct2D::Common::*;

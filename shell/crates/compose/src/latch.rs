@@ -3,10 +3,10 @@
 use crate::gfx::{Gfx, Layer};
 use crate::glass::drive;
 use crate::painter::Painter;
-use smooth_motion::gate::Way;
-use smooth_motion::{Animated, Spring};
-use smooth_shapes::color::{Color, Palette};
-use smooth_shapes::{rect, Rect};
+use vitral_motion::gate::Way;
+use vitral_motion::{Animated, Spring};
+use vitral_shapes::color::{Color, Palette};
+use vitral_shapes::{rect, Rect};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Instant;
@@ -138,7 +138,7 @@ fn parts(way: Way) -> Vec<Part> {
 
 /// How it rests while they are not open, for pictures in which nothing moves.
 pub fn still(p: &Painter, c: &Palette, r: Rect) {
-    for part in parts(Way::of(smooth_shapes::skin::kind())) {
+    for part in parts(Way::of(vitral_shapes::skin::kind())) {
         if part.light.shut > 0.0 {
             (part.draw)(p, c, r.cx(), r.cy() + part.y.shut, part.light.shut);
         }
@@ -159,7 +159,7 @@ impl Latch {
         props.InsertScalar(h!("t"), t)?;
         let visual = c.CreateContainerVisual()?;
         let mut layers = vec![];
-        for part in parts(Way::of(smooth_shapes::skin::kind())) {
+        for part in parts(Way::of(vitral_shapes::skin::kind())) {
             let l = gfx.layer()?;
             l.paint(SIDE, SIDE, k, |p| (part.draw)(p, pal, SIDE / 2.0, SIDE / 2.0, 1.0))?;
             let mid = SIDE / 2.0 * k;

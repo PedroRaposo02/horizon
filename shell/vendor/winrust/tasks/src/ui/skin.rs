@@ -15,8 +15,8 @@ impl Skin {
     /// The number Horizon knows it by.
     pub fn of(kind: u8) -> Skin {
         match kind {
-            smooth_shapes::skin::COCKPIT => Skin::Cockpit,
-            smooth_shapes::skin::ECLIPSE => Skin::Eclipse,
+            vitral_shapes::skin::COCKPIT => Skin::Cockpit,
+            vitral_shapes::skin::ECLIPSE => Skin::Eclipse,
             _ => Skin::Orbit,
         }
     }

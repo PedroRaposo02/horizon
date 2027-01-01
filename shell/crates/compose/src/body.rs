@@ -1,6 +1,6 @@
 //! Glass with a body: a surface over the whole piece, and one light on it. The shaders are in body.hlsl.
 use super::*;
-pub use smooth_shapes::skin;
+pub use vitral_shapes::skin;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Body {
@@ -226,7 +226,7 @@ mod tests {
     /// Chosen in the settings, it is drawn again although nothing moves.
     #[test]
     fn another_body_is_another_pane() {
-        let of = |body| Pane { values: [smooth_motion::Animated::new(9.0); 5], anchor: (0.0, 0.0), rainbow: false, turns: false, glow: smooth_motion::Animated::new(0.0), lit: (0.0, 0.0), bare: true, under: 0, cover: Cover { body, ..Default::default() } };
+        let of = |body| Pane { values: [vitral_motion::Animated::new(9.0); 5], anchor: (0.0, 0.0), rainbow: false, turns: false, glow: vitral_motion::Animated::new(0.0), lit: (0.0, 0.0), bare: true, under: 0, cover: Cover { body, ..Default::default() } };
         assert!(of(Body::Drop).same(&of(Body::Drop)) && !of(Body::Drop).same(&of(Body::Slab)));
     }
 }

@@ -1,8 +1,8 @@
 //! A small vocabulary for drawing interface: rounded boxes, text, icons, rings, charts.
 //! All coordinates are device-independent pixels.
 use crate::gfx::Gfx;
-use smooth_shapes::color::Color;
-use smooth_shapes::{rect, Rect};
+use vitral_shapes::color::Color;
+use vitral_shapes::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -93,7 +93,7 @@ impl Shared {
         }
     }
     fn format(&self, size: f32, weight: u16, align: Align, wrap: bool, icon: bool) -> Result<IDWriteTextFormat> {
-        let weight = if icon { weight } else { smooth_shapes::skin::weight(size, weight) };
+        let weight = if icon { weight } else { vitral_shapes::skin::weight(size, weight) };
         let key = ((size * 100.0) as u32, weight, align, wrap, icon);
         if let Some(f) = self.formats.borrow().get(&key) {
             return Ok(f.clone());
@@ -134,8 +134,8 @@ impl Shared {
     }
     /// Width and height of one line, or of a wrapped paragraph.
     pub fn measure(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> (f32, f32) {
-        let text = &*smooth_shapes::skin::words(text, weight);
-        let key = (text.to_string(), (size * 100.0) as u32, smooth_shapes::skin::weight(size, weight));
+        let text = &*vitral_shapes::skin::words(text, weight);
+        let key = (text.to_string(), (size * 100.0) as u32, vitral_shapes::skin::weight(size, weight));
         if let Some(m) = self.widths.borrow().get(&key).filter(|_| wrap.is_none()) {
             return *m;
         }
@@ -328,13 +328,13 @@ impl<'a> Painter<'a> {
         if col.a <= 0.0 || a.w <= 0.0 || a.h <= 0.0 || !self.sees(a) {
             return;
         }
-        let q = smooth_shapes::skin::round(radius.min(a.w / 2.0).min(a.h / 2.0));
+        let q = vitral_shapes::skin::round(radius.min(a.w / 2.0).min(a.h / 2.0));
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b) }
         }
     }
     pub fn fill_gradient(&self, a: Rect, radius: f32, stops: &[(f32, Color)], horizontal: bool) {
-        let q = smooth_shapes::skin::round(radius.min(a.w / 2.0).min(a.h / 2.0));
+        let q = vitral_shapes::skin::round(radius.min(a.w / 2.0).min(a.h / 2.0));
         let end = if horizontal { (a.right(), a.y) } else { (a.x, a.bottom()) };
         if let Some(b) = self.gradient(stops, (a.x, a.y), end) {
             unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b) }
@@ -342,7 +342,7 @@ impl<'a> Painter<'a> {
     }
     pub fn stroke(&self, a: Rect, radius: f32, width: f32, col: Color) {
         let a = a.inset(width / 2.0, width / 2.0);
-        let q = smooth_shapes::skin::round((radius - width / 2.0).max(0.0).min(a.w / 2.0).min(a.h / 2.0));
+        let q = vitral_shapes::skin::round((radius - width / 2.0).max(0.0).min(a.w / 2.0).min(a.h / 2.0));
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b, width, None) }
         }
@@ -412,7 +412,7 @@ impl<'a> Painter<'a> {
     }
     /// The rose window the panes of the fan come from: colour, angle and light of every petal. `u`: how large.
     pub fn rose(&self, (x, y): (f32, f32), u: f32, side: crate::fan::Side, there: f32, petals: &[(Color, f32, f32)]) {
-        let (dark, [ax, ay, ix, iy]) = (smooth_shapes::color::rgb(0x0d0f17), side.axes());
+        let (dark, [ax, ay, ix, iy]) = (vitral_shapes::color::rgb(0x0d0f17), side.axes());
         for (r, a) in [(63.0, 0.10), (60.0, 0.22)] {
             self.circle(x, y, r * u, Color::BLACK.alpha(a * there));
         }
@@ -542,7 +542,7 @@ impl<'a> Painter<'a> {
             Align::Right => a.right() - w,
         };
         self.taken.borrow_mut().push(rect(x, a.y, w, a.h));
-        let s = &*smooth_shapes::skin::words(s, t.weight);
+        let s = &*vitral_shapes::skin::words(s, t.weight);
         unsafe {
             let sh = &self.gfx.shared;
             let Ok(f) = sh.format(t.size, t.weight, t.align, t.wrap, false) else { return };
@@ -643,7 +643,7 @@ impl<'a> Painter<'a> {
             return;
         }
         self.taken.borrow_mut().push(a);
-        let radius = smooth_shapes::skin::round(radius);
+        let radius = vitral_shapes::skin::round(radius);
         let Some(img) = self.upload(b) else { return };
         let k = (a.w / b.w as f32).max(a.h / b.h as f32);
         let (w, h) = (b.w as f32 * k, b.h as f32 * k);

@@ -3,12 +3,12 @@
 use super::bar::DOCK;
 use crate::state::*;
 use crate::ui::*;
-use smooth_compose::{Align, Painter};
-use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Island, Skin};
-use smooth_core::date::minutes;
-use smooth_core::skin::{kind, COCKPIT, ECLIPSE};
-use smooth_core::{rect, Rect};
+use vitral_compose::{Align, Painter};
+use vitral_core::color::{Color, Palette};
+use vitral_core::config::{Island, Skin};
+use vitral_core::date::minutes;
+use vitral_core::skin::{kind, COCKPIT, ECLIPSE};
+use vitral_core::{rect, Rect};
 use std::f32::consts::TAU;
 
 /// The room the little sky of the clock takes.
@@ -107,7 +107,7 @@ fn world(p: &Painter, c: &Palette, shape: Rect, a: Rect, q: f32) {
     let l = lamp(c);
     p.fill_gradient(rect(a.x, a.y + a.h * 0.35, a.w, a.h * 0.65), 0.0, &[(0.0, l.alpha(0.0)), (0.6, l.alpha(0.12)), (1.0, l.alpha(if c.dark { 0.42 } else { 0.6 }))], false);
     let q = q.min(shape.h / 2.0).min(shape.w / 2.0);
-    let round = smooth_core::skin::round(1.0).max(0.05);
+    let round = vitral_core::skin::round(1.0).max(0.05);
     p.stroke(shape.inset(3.5, 3.5), (q - 3.5).max(0.0) / round, 1.0, c.accent.alpha(0.42));
     let far = (q - 4.0).max(0.0) * std::f32::consts::FRAC_1_SQRT_2;
     let (x, y) = (a.right() - q.max(4.0) + far, a.y + q.max(4.0) - far);

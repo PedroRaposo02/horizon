@@ -1,11 +1,11 @@
 //! The fan of wallpapers over all displays. It comes out of one of them, `home`, where everything is as with a single
 //! one. Each of the others has a window of its own that shows its part of the same fan, at the size it really has.
-use smooth_compose::fan::{Pic, Scene, Side, Sight, Stage, View};
-use smooth_compose::Gfx;
-use smooth_core::desk::{self, Part, Way};
-use smooth_core::fan::HUB;
-use smooth_platform::desk::screen;
-use smooth_platform::util::{hwnd, Monitor};
+use vitral_compose::fan::{Pic, Scene, Side, Sight, Stage, View};
+use vitral_compose::Gfx;
+use vitral_core::desk::{self, Part, Way};
+use vitral_core::fan::HUB;
+use vitral_platform::desk::screen;
+use vitral_platform::util::{hwnd, Monitor};
 use windows::core::*;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;

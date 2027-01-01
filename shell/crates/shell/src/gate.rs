@@ -1,8 +1,8 @@
 //! Panels that come out of what was clicked and go back into it, and the arrow of the tray.
 use super::*;
-use smooth_compose::latch::Latch;
-use smooth_compose::play::Carrier;
-use smooth_motion::gate::Way;
+use vitral_compose::latch::Latch;
+use vitral_compose::play::Carrier;
+use vitral_motion::gate::Way;
 
 /// The icons in the background are open, or being chosen from there.
 pub fn shows_tray(w: Option<&What>) -> bool {
@@ -28,7 +28,7 @@ impl Page {
     /// The arrow says whether what it leads to is open.
     pub fn latch(&mut self, cx: &Cx, open: bool) -> Result<()> {
         self.ajar = open;
-        self.latch.as_ref().map_or(Ok(()), |l| l.go(open, cx.motion.latch(Way::of(smooth_core::skin::kind()))))
+        self.latch.as_ref().map_or(Ok(()), |l| l.go(open, cx.motion.latch(Way::of(vitral_core::skin::kind()))))
     }
     /// The pictures on it come one after another, from the side of `at`, a point of the page.
     fn file_in(&self, cx: &Cx, at: (f32, f32)) -> Result<()> {
@@ -37,7 +37,7 @@ impl Page {
         all.sort_by(|a, b| far(a).total_cmp(&far(b)));
         for (n, l) in all.iter().enumerate() {
             let (holder, pic) = l.pic.as_ref().unwrap();
-            let after = cx.motion.file(Way::of(smooth_core::skin::kind()), n, all.len());
+            let after = cx.motion.file(Way::of(vitral_core::skin::kind()), n, all.len());
             let on = cx.motion.follow().map(|s| Spring::new(s.omega * 1.6, s.zeta));
             let up = if at.1 < l.sprite.r.cy() { -12.0 } else { 12.0 } * cx.scale;
             fade(holder, Some(0.0), 1.0, cx.motion.content_out(), after)?;

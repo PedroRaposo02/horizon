@@ -2,7 +2,7 @@
 //! them moves. One thread that sleeps until a window or GlazeWM says something. It never starts GlazeWM.
 use crate::util::{hwnd, id};
 use crate::Post;
-use smooth_core::glaze::{self, Dress, Ear, Heard, Said};
+use vitral_core::glaze::{self, Dress, Ear, Heard, Said};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::{Read, Write};

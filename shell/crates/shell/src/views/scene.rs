@@ -1,10 +1,10 @@
 //! What is written over the scene of Alt+Tab: names, keys, and in Cockpit the instruments. The rest is in `carousel.hlsl`.
 use crate::carousel::{Faces, Shown, Told};
-use smooth_compose::{Align, Painter, TextStyle};
-use smooth_core::carousel::{Card, Carousel};
-use smooth_core::color::{rgb, Color};
-use smooth_core::config::{EclipseScene, Skin};
-use smooth_core::{rect, Rect};
+use vitral_compose::{Align, Painter, TextStyle};
+use vitral_core::carousel::{Card, Carousel};
+use vitral_core::color::{rgb, Color};
+use vitral_core::config::{EclipseScene, Skin};
+use vitral_core::{rect, Rect};
 
 /// Between two windows, in degrees of the compass of Cockpit.
 const TURN: f32 = 24.0;

@@ -2,8 +2,8 @@
 //! Nothing the user has set for the wallpaper itself is touched.
 use crate::util;
 use serde_json::{Map, Value};
-use smooth_core::config::Config;
-use smooth_core::span::{self, Display};
+use vitral_core::config::Config;
+use vitral_core::span::{self, Display};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -135,7 +135,7 @@ fn parts(id: &str, itself: &Path, mine: &Path, whole: &str, gap: f32) -> Option<
         all.extend(span::own(&config, &user, &span::folder(id, None), &place));
         all.extend(set);
         project["title"] = format!("{title} ({place})").into();
-        let text = smooth_core::widgets::preset(&project, id, &all.into_iter().collect::<Vec<_>>());
+        let text = vitral_core::widgets::preset(&project, id, &all.into_iter().collect::<Vec<_>>());
         let to = mine.join(span::folder(id, Some(&place))).join("project.json");
         if std::fs::read_to_string(&to).ok().as_deref() != Some(&text) {
             std::fs::create_dir_all(to.parent()?).and_then(|_| std::fs::write(&to, &text)).inspect_err(|e| eprintln!("wallpaper: no part of it: {e}")).ok()?;

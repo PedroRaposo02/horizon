@@ -6,8 +6,8 @@ use crate::liquid;
 use crate::painter::Painter;
 use crate::scenes::Parts;
 use crate::stained::{chain, read, Live};
-use smooth_shapes::color::Color;
-use smooth_shapes::Rect;
+use vitral_shapes::color::Color;
+use vitral_shapes::Rect;
 use std::cell::Cell;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -440,7 +440,7 @@ mod tests {
         let icon = Bitmap::new(4, 4, [0, 0, 255, 255].repeat(16));
         for kind in [0, 1, 2, 0] {
             let p = Paper::new(&gfx, kind, (64, 48), 1.0, (8, 8, &grey), (8, 8, &grey), None, false).unwrap();
-            p.draw(&Scene { kind, cards: vec![], open: 1.0, left: 1.0, flow: 0.0, at: 0.0, speed: 0.0, focus: 1.0, lamp: Color::WHITE, hole: [0.0, 0.0, 0.2], world: [1.0; 4], large: Rect::default() }, |p| p.image(&icon, smooth_shapes::rect(16.0, 16.0, 16.0, 16.0), 0.0, 1.0)).unwrap();
+            p.draw(&Scene { kind, cards: vec![], open: 1.0, left: 1.0, flow: 0.0, at: 0.0, speed: 0.0, focus: 1.0, lamp: Color::WHITE, hole: [0.0, 0.0, 0.2], world: [1.0; 4], large: Rect::default() }, |p| p.image(&icon, vitral_shapes::rect(16.0, 16.0, 16.0, 16.0), 0.0, 1.0)).unwrap();
             let px = p.read().unwrap();
             let at = (24 * 64 + 24) * 4;
             assert!(px[at + 2] > 240 && px[at] < 15, "look {kind}: {:?}", &px[at..at + 4]);

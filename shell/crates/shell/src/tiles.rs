@@ -7,12 +7,12 @@
 use crate::app::App;
 use crate::jobs::{Link, Msg};
 use crate::win;
-use smooth_compose::tiles::{Edging, Sheets};
-use smooth_compose::Gfx;
-use smooth_core::color::Color;
-use smooth_core::glaze::{self, Dress};
-use smooth_platform::tiles::{self as os, Change, Tile, Wish};
-use smooth_platform::util::{hwnd, id, monitors, Monitor};
+use vitral_compose::tiles::{Edging, Sheets};
+use vitral_compose::Gfx;
+use vitral_core::color::Color;
+use vitral_core::glaze::{self, Dress};
+use vitral_platform::tiles::{self as os, Change, Tile, Wish};
+use vitral_platform::util::{hwnd, id, monitors, Monitor};
 use std::collections::HashMap;
 use std::rc::Rc;
 use windows::core::*;
@@ -148,7 +148,7 @@ impl App {
             return;
         }
         let (t, skin, accent) = (self.st.cfg.tiling, self.st.cfg.look.skin, self.st.pal.accent);
-        smooth_platform::flow::wear(skin, accent);
+        vitral_platform::flow::wear(skin, accent);
         let link: Link = self.link.clone();
         let dress = Dress { look: t.dress.then(|| (glaze::corners(skin).to_string(), accent.hex())) };
         os::want(Wish { frames: t.frames, dress }, move || link.post(Msg::Tiles));
@@ -168,12 +168,12 @@ impl App {
 
 /// `--render tiles out.png [skin=] [accent=] [scale=] [wall=]`: three windows side by side, drawn into a picture.
 pub fn sample(args: &[String]) -> Result<()> {
-    use smooth_compose::tiles::sheet;
-    use smooth_platform::image::{load, save_png, Pixels};
+    use vitral_compose::tiles::sheet;
+    use vitral_platform::image::{load, save_png, Pixels};
     let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
     let k: f32 = val("scale").and_then(|v| v.parse().ok()).unwrap_or(1.0);
     let look = val("skin").map_or(0, |s| ["orbit", "cockpit", "eclipse"].iter().position(|n| *n == s).unwrap_or(0) as u8);
-    let accent = val("accent").and_then(Color::parse).unwrap_or(smooth_core::color::rgb(0xf0a24c));
+    let accent = val("accent").and_then(Color::parse).unwrap_or(vitral_core::color::rgb(0xf0a24c));
     let (w, h) = (1280usize, 760usize);
     let mut px: Vec<u8> = [16, 11, 10, 255].repeat(w * h);
     if let Some(p) = val("wall").and_then(|f| load(f, 4096).ok()) {

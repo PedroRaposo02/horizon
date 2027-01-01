@@ -4,13 +4,13 @@ use super::bar::{limit, utc};
 use super::stage;
 use crate::state::*;
 use crate::ui::{Kind, *};
-use smooth_core::config::*;
-use smooth_core::date::minutes;
-use smooth_core::i18n::{plural, tr};
-use smooth_core::release::Version;
-use smooth_core::search::fold;
-use smooth_core::usage::seats;
-use smooth_core::{rect, Rect};
+use vitral_core::config::*;
+use vitral_core::date::minutes;
+use vitral_core::i18n::{plural, tr};
+use vitral_core::release::Version;
+use vitral_core::search::fold;
+use vitral_core::usage::seats;
+use vitral_core::{rect, Rect};
 use std::rc::Rc;
 
 pub const W: f32 = 960.0;
@@ -446,7 +446,7 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
             let disc = rect(q.cx() - 22.0, q.y + 5.0, 44.0, 44.0);
             self.ui.p.fill(disc, 22.0, if d.on { c.accent } else { c.track });
             self.ui.p.icon(d.glyph, disc, 20.0, if d.on { c.on_accent } else { c.faint });
-            let style = smooth_compose::TextStyle { wrap: true, ..Ui::style(11.5, if d.on { 600 } else { 400 }, if d.on { c.text } else { c.faint }, smooth_compose::Align::Center) };
+            let style = vitral_compose::TextStyle { wrap: true, ..Ui::style(11.5, if d.on { 600 } else { 400 }, if d.on { c.text } else { c.faint }, vitral_compose::Align::Center) };
             self.ui.p.text(d.name, rect(q.x + 3.0, disc.bottom() + 5.0, q.w - 6.0, 32.0), style);
             let s = self.ui.spot(q, d.name, 14.0, d.act.clone());
             s.role = Role::Toggle(d.on);
@@ -720,7 +720,7 @@ fn edges(ui: &mut Ui, i: Island, r: Rect) {
 
 /// A sketch of Discord's page, in its colours and its words, which are English for everybody.
 fn plan(ui: &Ui, r: Rect, what: Plan) {
-    use smooth_core::color::rgb;
+    use vitral_core::color::rgb;
     let (grey, white, hit) = (rgb(0xb5bac1), rgb(0xffffff), ui.c.accent);
     const SIZE: f32 = 9.5;
     ui.p.fill(r, 10.0, rgb(0x1e1f22));
@@ -769,7 +769,7 @@ fn plan(ui: &Ui, r: Rect, what: Plan) {
             ui.text("Redirects", a.cut_top(15.0), SIZE, 400, grey);
             let q = a.cut_top(20.0);
             mark(q);
-            ui.text(smooth_platform::discord::REDIRECT, q.inset(7.0, 0.0), SIZE, 400, white);
+            ui.text(vitral_platform::discord::REDIRECT, q.inset(7.0, 0.0), SIZE, 400, white);
             a.cut_top(10.0);
             let b = a.cut_top(20.0).cut_right(76.0);
             ui.p.fill(b, 4.0, rgb(0x248046));
@@ -804,8 +804,8 @@ pub fn choices(cfg: &Config, i: Island) -> Option<(&'static str, Vec<Pick<'stati
     }
 }
 
-pub fn trouble(t: smooth_platform::spotify::Trouble) -> &'static str {
-    use smooth_platform::spotify::Trouble::*;
+pub fn trouble(t: vitral_platform::spotify::Trouble) -> &'static str {
+    use vitral_platform::spotify::Trouble::*;
     match t {
         No => tr("Spotify said no"),
         Silent => tr("Spotify did not answer"),
@@ -911,12 +911,12 @@ fn general_rows(l: &mut List) {
     l.section("Windows");
     l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
     l.toggle(tr("Step aside for games"), tr("Hides everything while a game is full screen; only the Windows key still opens the launcher"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
-    l.section(smooth_core::APP);
+    l.section(vitral_core::APP);
     let u = &st.update;
     let title = format!("{} {}", tr("Version"), Version::own());
     let last = || u.looked.map_or(String::new(), |t| format!("{} {}", tr("looked at"), st.clock(minutes(t))));
     match (&u.stage, u.newer()) {
-        _ if smooth_core::release::REPO.is_none() => drop(l.row(&title, &tr("Based on Vitral {}").replace("{}", env!("CARGO_PKG_VERSION")), 0.0)),
+        _ if vitral_core::release::REPO.is_none() => drop(l.row(&title, &tr("Based on Vitral {}").replace("{}", env!("CARGO_PKG_VERSION")), 0.0)),
         (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
         (_, Some(r)) => l.button(&title, &tr("Horizon {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
         (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
@@ -924,7 +924,7 @@ fn general_rows(l: &mut List) {
         (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
         (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
     }
-    if smooth_core::release::REPO.is_some() {
+    if vitral_core::release::REPO.is_some() {
         l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
     }
     l.button(tr("What is new"), tr("What came with this version, with pictures"), tr("See it"), Act::Open(What::Welcome(super::welcome::NEWS)));
@@ -933,7 +933,7 @@ fn general_rows(l: &mut List) {
     l.section(tr("Privacy"));
     l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
     l.note(tr("While a song plays, its name goes to lrclib.net to find the lyrics; you can switch that off in Music. Wallhaven is asked for wallpapers only when you open the picker. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, the songs to come from Spotify, and your call in Discord with the pictures of who is in it, with your permission. Web searches open in your browser."));
-    l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
+    l.button(tr("Your data"), "", tr("Open folder"), Act::Url(vitral_platform::util::data_dir().to_string_lossy().into_owned()));
     l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
 }
 fn look_rows(l: &mut List) {
@@ -964,8 +964,8 @@ fn look_rows(l: &mut List) {
         let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
         l.ui.slider(r, cfg.look.corners, None, tr("Corners"), Slide::Corners);
     }
-    l.pick(tr("Edges"), tr("What is drawn around the glass"), picks!(cfg.look.edge, look.edge; tr("None") => smooth_core::config::Edge::None, tr("Thin line") => smooth_core::config::Edge::Line, tr("Glow") => smooth_core::config::Edge::Glow));
-    if smooth_platform::tiles::runs() {
+    l.pick(tr("Edges"), tr("What is drawn around the glass"), picks!(cfg.look.edge, look.edge; tr("None") => vitral_core::config::Edge::None, tr("Thin line") => vitral_core::config::Edge::Line, tr("Glow") => vitral_core::config::Edge::Glow));
+    if vitral_platform::tiles::runs() {
         l.section(tr("Windows side by side"));
         l.toggle(tr("Frames around them"), tr("In the gaps between the windows that GlazeWM places, in the form of the look"), cfg.tiling.frames, |c| c.tiling.frames ^= true);
         l.toggle(tr("GlazeWM follows the look"), tr("Corners and border change with the look and the colour. Only in the settings that Horizon keeps for it."), cfg.tiling.dress, |c| c.tiling.dress ^= true);
@@ -995,7 +995,7 @@ fn look_rows(l: &mut List) {
     if cfg.look.glass == Glass::Liquid && (!flat || cfg.look.liquid == LiquidStyle::Clear) {
         if let Some(q) = l.row(tr("Refraction"), tr("How strongly the glass bends what is behind it"), 230.0) {
             let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
-            l.ui.slider(r, cfg.look.bend / smooth_core::skin::BEND_MOST, None, tr("Refraction"), Slide::Bend);
+            l.ui.slider(r, cfg.look.bend / vitral_core::skin::BEND_MOST, None, tr("Refraction"), Slide::Bend);
         }
     }
     if cfg.look.light(st.pal.dark).is_some() {
@@ -1129,7 +1129,7 @@ fn links_rows(l: &mut List) {
     l.section(tr("With your account"));
     let (d, q) = (&st.discord, &st.spotify);
     let copied = |s: &str| Act::Copy(s.into());
-    use smooth_platform::{discord, spotify};
+    use vitral_platform::{discord, spotify};
     let steps = [
         Step { title: tr("Open Discord's page"), text: tr("Sign in with your usual account. It is the page for making apps, and it is free."), button: Some((tr("Open the page"), Kind::Primary, Act::Url("https://discord.com/developers/applications".into()))), ..Default::default() },
         Step { title: tr("Create an app"), text: tr("At the top right, press “New Application”. Give it any name, Horizon for example, and press “Create”."), plan: Some(Plan::New), ..Default::default() },
@@ -1191,7 +1191,7 @@ fn links_rows(l: &mut List) {
         }
     }
     for (i, s) in cfg.ai.sources.iter().enumerate() {
-        let name = if s.starts_with("https://") { short_url(s) } else { smooth_platform::util::file_stem(s) };
+        let name = if s.starts_with("https://") { short_url(s) } else { vitral_platform::util::file_stem(s) };
         let sub = match st.found.own.get(i) {
             Some(0) => tr("No limits in there").to_string(),
             Some(n) => plural(*n as u64, "account with limits", "accounts with limits", ["cuenta con límites", "cuentas con límites"]),
@@ -1203,8 +1203,8 @@ fn links_rows(l: &mut List) {
     l.field(tr("Something else"), tr("A JSON file or an https:// address"), Field::Limits, "C:\\…\\limits.json");
     l.button(tr("Example of such a file"), tr("Any program or script can write one"), tr("Copy"), Act::Copy(EXAMPLE.into()));
 }
-pub fn discord_trouble(t: smooth_platform::discord::Trouble) -> &'static str {
-    use smooth_platform::discord::Trouble::*;
+pub fn discord_trouble(t: vitral_platform::discord::Trouble) -> &'static str {
+    use vitral_platform::discord::Trouble::*;
     match t {
         No => tr("Discord said no"),
         Redirect => tr("The address in Redirects is missing: look at step 6"),
@@ -1290,7 +1290,7 @@ fn alerts_rows(l: &mut List) {
         }
     }
     // Its screenshots are not messages: they have the time of all.
-    apps.retain(|a| !(cfg.alerts.shots && a.0.starts_with(smooth_platform::notify::SNIPPING)));
+    apps.retain(|a| !(cfg.alerts.shots && a.0.starts_with(vitral_platform::notify::SNIPPING)));
     if cfg.alerts.in_pill {
         l.section(tr("The apps that are open"));
         if apps.is_empty() {
@@ -1549,9 +1549,9 @@ fn accent(l: &mut List) {
     circles(l.ui, line, &COLOURS[2..]);
 }
 const COLOURS: [&str; 10] = ["", "windows", "#7aa2f7", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
-fn colour(st: &State, value: &str) -> smooth_core::color::Color {
-    let own = st.look.accent.filter(|_| value == "windows").map(|c| smooth_core::color::readable(smooth_core::color::rgb(c)));
-    own.or(smooth_core::color::Color::parse(value)).unwrap_or(st.accent)
+fn colour(st: &State, value: &str) -> vitral_core::color::Color {
+    let own = st.look.accent.filter(|_| value == "windows").map(|c| vitral_core::color::readable(vitral_core::color::rgb(c)));
+    own.or(vitral_core::color::Color::parse(value)).unwrap_or(st.accent)
 }
 /// The colours to choose from, against the right end of `q`, and the wheel after them.
 pub fn swatches(ui: &mut Ui, mut q: Rect) {
@@ -1587,7 +1587,7 @@ fn circles(ui: &mut Ui, q: Rect, choices: &[&'static str]) {
         };
         ui.p.circle(r.cx(), r.cy(), 10.0, colour(st, hex));
         if !letter.is_empty() {
-            ui.center(letter, r, 11.0, 600, smooth_core::color::rgb(0x101014));
+            ui.center(letter, r, 11.0, 600, vitral_core::color::rgb(0x101014));
         }
         if *hex == cur {
             ui.p.ring(r.cx(), r.cy(), 12.6, 1.8, 1.0, c.text, c.text);
@@ -1612,21 +1612,21 @@ mod tests {
     use super::*;
     #[test]
     fn looks_for_words_without_their_accents() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
+        let look = vitral_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
         let mut st = State::new(Config::default(), look);
         assert_eq!(sought(&st), None);
-        st.drafts.insert(Field::Setting, smooth_core::edit::TextBox::new("  "));
+        st.drafts.insert(Field::Setting, vitral_core::edit::TextBox::new("  "));
         assert_eq!(sought(&st), None);
-        st.drafts.insert(Field::Setting, smooth_core::edit::TextBox::new(" ÍCONO "));
+        st.drafts.insert(Field::Setting, vitral_core::edit::TextBox::new(" ÍCONO "));
         assert_eq!(sought(&st).as_deref(), Some("icono"));
         assert!(folded("Agrandar íconos").contains("icono"));
     }
     #[test]
     fn every_strip_of_a_page_knows_all_that_can_be_clicked() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
+        let look = vitral_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
         use windows::Win32::System::WinRT::*;
         let _queue = unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA }).unwrap() };
-        let gfx = smooth_compose::Gfx::new().unwrap();
+        let gfx = vitral_compose::Gfx::new().unwrap();
         for only in [false, true] {
             let mut cfg = Config::default();
             cfg.only_tools(only);
@@ -1655,7 +1655,7 @@ mod tests {
     }
     #[test]
     fn only_the_tools_have_no_pages_about_the_bar() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
+        let look = vitral_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
         let mut st = State::new(Config::default(), look);
         assert!(Page::ALL.into_iter().all(|p| there(&st, p)));
         st.cfg.only_tools(true);

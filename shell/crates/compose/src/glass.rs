@@ -5,9 +5,9 @@
 use crate::effect::{Effect, BLUR};
 use crate::gfx::Gfx;
 use crate::liquid::body::{Body, Cover};
-use smooth_motion::{Animated, Spring};
-use smooth_shapes::color::{Color, Palette};
-use smooth_shapes::{rect, Rect};
+use vitral_motion::{Animated, Spring};
+use vitral_shapes::color::{Color, Palette};
+use vitral_shapes::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -339,7 +339,7 @@ impl Glass {
             Backdrop::Liquid(..) => 0.4,
             _ => 1.0,
         });
-        let (over, under) = smooth_shapes::skin::rim(p.accent).unwrap_or((edge, edge.alpha(edge.a * 0.3)));
+        let (over, under) = vitral_shapes::skin::rim(p.accent).unwrap_or((edge, edge.alpha(edge.a * 0.3)));
         self.shine.set(p.accent);
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
@@ -368,8 +368,8 @@ impl Glass {
             Some(m) => m,
             None => {
                 let (r, inset, n, mut px) = card_shadow(card.0 as f32 / 64.0, card.1 as f32, s.strength);
-                if smooth_shapes::skin::edge() == smooth_shapes::skin::Edge::Glow {
-                    smooth_shapes::skin::shine(&mut px, n as usize, self.shine.get());
+                if vitral_shapes::skin::edge() == vitral_shapes::skin::Edge::Glow {
+                    vitral_shapes::skin::shine(&mut px, n as usize, self.shine.get());
                 }
                 let layer = self.gfx.layer()?;
                 layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;

@@ -2,8 +2,8 @@
 use crate::gfx::Gfx;
 use crate::liquid::{self, Lens};
 use crate::painter::{Align, Painter, TextStyle};
-use smooth_shapes::color::Color;
-use smooth_shapes::{rect, Rect};
+use vitral_shapes::color::Color;
+use vitral_shapes::{rect, Rect};
 use std::cell::RefCell;
 use std::rc::Rc;
 use windows::core::*;
@@ -655,7 +655,7 @@ pub fn offscreen_view<R>(gfx: &Rc<Gfx>, (w, h): (u32, u32), scale: f32, side: Si
 #[cfg(test)]
 mod tests {
     use super::*;
-    use smooth_core::fan::{Fan, Phase, HUB};
+    use vitral_core::fan::{Fan, Phase, HUB};
     use windows::Win32::System::WinRT::*;
 
     const ALL: [Side; 4] = [Side::Top, Side::Bottom, Side::Left, Side::Right];
@@ -709,7 +709,7 @@ mod tests {
     /// there, and nothing changes at home.
     #[test]
     fn it_goes_on_over_the_next_display() {
-        use smooth_core::desk::{parts, Screen};
+        use vitral_core::desk::{parts, Screen};
         let _queue = queue();
         let gfx = Gfx::new().unwrap();
         let f = open(1.5);
@@ -1001,7 +1001,7 @@ mod tests {
     #[test]
     #[ignore]
     fn desk() {
-        use smooth_core::desk::{parts, Screen};
+        use vitral_core::desk::{parts, Screen};
         let (pics, out) = (std::env::var("FAN_PICS").unwrap(), std::env::var("FAN_OUT").unwrap());
         let _queue = queue();
         let gfx = Gfx::new().unwrap();
@@ -1041,7 +1041,7 @@ mod tests {
     #[test]
     #[ignore]
     fn cost_of_two() {
-        use smooth_core::desk::{parts, Screen};
+        use vitral_core::desk::{parts, Screen};
         let pics = std::env::var("FAN_PICS").unwrap();
         let _queue = queue();
         let gfx = Gfx::new().unwrap();
