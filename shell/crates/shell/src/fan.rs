@@ -372,13 +372,29 @@ fn ahead(m: &Monitor) {
         let _ = std::fs::write(crate::app::file("walls.txt"), format!("{mark}\n{}", walls::write(&v)));
     }
 }
+/// What is on the desktop already is no choice: the pane of now shows it.
+fn others(mut v: Vec<From>, file: Option<&str>, engine: Option<&str>) -> Vec<From> {
+    let id = file.and_then(walls::id_of);
+    v.retain(|f| match f {
+        From::Live(l) => engine != Some(wallpaper::origin(&l.project).as_str()),
+        From::Net(w) => id.as_deref() != Some(w.id.as_str()),
+        From::File(p) => !file.is_some_and(|f| f.eq_ignore_ascii_case(p)),
+        _ => true,
+    });
+    v
+}
 fn look_for(n: u32, ask: Ask, m: &Monitor, post: &Post) {
+    let on = match wallpaper::current(m.x + m.w / 2, m.y + m.h / 2) {
+        wallpaper::Picture::File(p) => Some(p),
+        _ => None,
+    };
+    let found = |v, stays| post.send(News::Found(n, others(v, on.as_deref(), wallpaper::engine_shows().as_deref()), stays));
     let net = |v: Vec<Wall>| v.into_iter().map(|w| From::Net(Box::new(w))).collect::<Vec<_>>();
     match ask {
-        Ask::Words(w) => post.send(News::Found(n, net(find(None, &w, 1, m)), false)),
+        Ask::Words(w) => found(net(find(None, &w, 1, m)), false),
         Ask::Live(w, ours) => {
             let v = wallpaper::engine_has().into_iter().filter(|l| l.is(&w) && (!ours || l.ours())).map(|l| From::Live(Box::new(l))).collect();
-            post.send(News::Found(n, v, w.is_empty()));
+            found(v, w.is_empty());
         }
         Ask::Like(from, c) => {
             let id = match &from {
@@ -386,7 +402,7 @@ fn look_for(n: u32, ask: Ask, m: &Monitor, post: &Post) {
                 From::File(p) => walls::id_of(p),
                 _ => None,
             };
-            post.send(News::Found(n, net(like(id.as_deref(), c, m)), true));
+            found(net(like(id.as_deref(), c, m)), true);
         }
         Ask::Start => {
             let (there, id, c, mark) = there(m);
@@ -403,7 +419,7 @@ fn look_for(n: u32, ask: Ask, m: &Monitor, post: &Post) {
                 v.retain(|x| !matches!(x, From::Net(w) if Some(&w.id) == walls::id_of(&f.key()).as_ref()));
                 v.insert((5 + i * 3).min(v.len()), f);
             }
-            post.send(News::Found(n, v, true));
+            found(v, true);
         }
     }
 }
@@ -1141,6 +1157,16 @@ mod tests {
         assert_eq!(all(Side::Top), [VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN]);
         assert_eq!(all(Side::Left), [VK_LEFT, VK_RIGHT, VK_DOWN, VK_UP, VK_RETURN]);
         assert_eq!(all(Side::Right), [VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_RETURN]);
+    }
+    #[test]
+    fn what_is_there_is_not_offered_again() {
+        let live = |d: &str| From::Live(Box::new(Live::read(&format!("C:\\w\\{d}"), r#"{"title":"a","type":"web","file":"index.html","preview":"preview.jpg","contentrating":"Everyone"}"#).unwrap()));
+        let file = |f: &str| From::File(f.into());
+        let all = || vec![live("horizon-comet"), live("horizon-aurora"), live("123"), file("C:\\a.png"), file("C:\\b.png")];
+        let left = |f, e| others(all(), f, e).iter().map(|f| f.key()).collect::<Vec<_>>();
+        assert_eq!(left(None, None).len(), 5);
+        assert_eq!(left(None, Some("horizon-aurora")), ["C:\\w\\horizon-comet\\project.json", "C:\\w\\123\\project.json", "C:\\a.png", "C:\\b.png"]);
+        assert_eq!(left(Some("c:\\A.png"), Some("123")).len(), 3);
     }
     #[test]
     fn the_nearest_stand_beside_the_middle() {

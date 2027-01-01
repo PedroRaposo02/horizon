@@ -284,6 +284,15 @@ fn engine_set() -> (Vec<String>, Option<String>) {
 pub(crate) fn folder_of(file: &str) -> String {
     std::path::Path::new(file).parent().and_then(|d| d.file_name()).unwrap_or_default().to_string_lossy().into_owned()
 }
+/// The same for a preset of ours as for the wallpaper it was made from.
+pub fn origin(file: &str) -> String {
+    let folder = folder_of(file);
+    vitral_core::span::id_of(&folder).map(Into::into).unwrap_or(folder)
+}
+/// The `origin` of what it draws now.
+pub fn engine_shows() -> Option<String> {
+    engine().and_then(|_| engine_set().1).map(|f| origin(&f))
+}
 /// A picture of it, for Windows to show behind it and wherever Wallpaper Engine draws nothing.
 fn still(file: &str) -> std::path::PathBuf {
     crate::util::data_dir().join(format!("{STILL}{}.jpg", folder_of(file)))
@@ -722,6 +731,14 @@ pub fn fetched(path: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "looks at this desktop"]
+    fn what_it_draws_is_one_of_those_it_has() {
+        let on = engine_shows();
+        let same: Vec<_> = engine_has().into_iter().filter(|l| Some(origin(&l.project)) == on).map(|l| l.title).collect();
+        println!("{on:?}: {same:?}");
+        assert_eq!(same.len(), on.is_some() as usize);
+    }
     /// `WALL=<project.json>`, `--ignored --nocapture`: what would be played for it. Writes the preset.
     #[test]
     #[ignore = "looks at this desktop"]
