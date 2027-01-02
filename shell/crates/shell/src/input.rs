@@ -2324,7 +2324,7 @@ impl App {
             Some(Rest::Window(h)) => match self.st.switch.iter().position(|w| *w == h) {
                 Some(i) => {
                     self.st.selected = i;
-                    self.take_switch();
+                    self.take_switch(false);
                 }
                 None => {
                     self.close(false);
