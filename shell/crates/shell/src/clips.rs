@@ -183,7 +183,7 @@ impl App {
         }
     }
     /// The keyboard in the list; `false` when the key means nothing there.
-    pub fn clips_key(&mut self, k: VIRTUAL_KEY, ctrl: bool) -> bool {
+    pub fn clips_key(&mut self, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> bool {
         if self.panel() != Some(&What::Clips) || self.focus.is_some() || self.shown.menu.is_some() {
             return false;
         }
@@ -206,6 +206,10 @@ impl App {
             VK_TAB if ctrl => {
                 let i = Sort::ALL.iter().position(|s| *s == self.st.sort).unwrap_or(0);
                 self.sort_clips(Sort::ALL[(i + 1) % Sort::ALL.len()]);
+                return true;
+            }
+            VK_DELETE if ctrl && shift && self.st.stash.items.iter().any(|i| !i.pinned) => {
+                self.act(Act::Open(What::Menu(Menu::Clear)), self.keyboard());
                 return true;
             }
             _ => {

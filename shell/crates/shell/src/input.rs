@@ -1487,7 +1487,7 @@ impl App {
                 return;
             }
             VK_F4 if own && win::held(VK_MENU) => return self.leave_window(),
-            _ if self.clips_key(k, ctrl) || self.themes_key(k, ctrl, shift) => return,
+            _ if self.clips_key(k, ctrl, shift) || self.themes_key(k, ctrl, shift) => return,
             VK_TAB | VK_RIGHT if searching && self.focus.is_none() && !menu && !shift && !ctrl && self.complete_path(k == VK_TAB) => return,
             VK_TAB if searching && self.focus.is_none() && !menu => return self.choose_result(if shift { -1 } else { 1 }, true),
             VK_TAB => return self.step(if shift { -1 } else { 1 }),

@@ -58,6 +58,7 @@ Set a timer = Poner un temporizador
 Timer: 1h 30… = Temporizador: 1h 30…
 Delete = Eliminar
 Clear everything = Borrar todo
+Delete all that you copied? = ¿Borrar todo lo que copiaste?
 Later = Después
 Earlier = Antes
 Today = Hoy

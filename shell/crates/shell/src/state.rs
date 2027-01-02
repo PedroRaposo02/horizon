@@ -168,6 +168,8 @@ pub enum Menu {
     /// When the music is to stop.
     Sleep,
     Stash(u64),
+    /// Asks before all that was copied is deleted.
+    Clear,
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
 }

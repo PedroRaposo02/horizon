@@ -127,6 +127,10 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Items {
             let (question, glyph, yes) = ask(*s);
             vec![Some(Item { glyph: QUESTION, label: question.into(), act: Act::None, bad: false, mark: None }), None, i(g::CLOSE, tr("Cancel"), Act::None), i(glyph, yes, Act::Session(*s))]
         }
+        Menu::Clear => {
+            let line = |label: &str| Some(Item { glyph: QUESTION, label: label.into(), act: Act::None, bad: false, mark: None });
+            vec![line(tr("Delete all that you copied?")), line(tr("What you pin always stays")), None, bad(g::DELETE, tr("Delete"), Act::StashClear), i(g::CLOSE, tr("Cancel"), Act::None)]
+        }
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
         }

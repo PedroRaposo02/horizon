@@ -43,6 +43,13 @@ pub fn draw(ui: &mut Ui) {
     let n = plural(st.clips.len() as u64, "item", "items", ["cosa", "cosas"]);
     let w = ui.p.measure(&n, 11.5, 400) + 4.0;
     ui.right(&n, foot.cut_right(w), 11.5, 400, c.faint);
+    if st.stash.items.iter().any(|i| !i.pinned) {
+        foot.cut_right(8.0);
+        let label = tr("Clear everything");
+        let w = ui.p.measure(label, 12.5, 600) + 22.0;
+        ui.button(rect(foot.right() - w, foot.y - 4.0, w, 28.0), None, label, Kind::Quiet, Act::Open(What::Menu(Menu::Clear))).tip = Some("Ctrl + Shift + Del".into());
+        foot.cut_right(w);
+    }
     for (key, what) in [("Enter", tr("Paste")), ("Ctrl + Enter", tr("Only copy")), ("Ctrl + P", tr("Keep")), ("Del", tr("Delete")), ("Esc", tr("Close"))] {
         let k = foot.cut_left(ui.p.measure(key, 11.0, 600) + 12.0);
         ui.p.fill(k, 6.0, c.track);

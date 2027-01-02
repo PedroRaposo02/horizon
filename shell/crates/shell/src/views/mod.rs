@@ -97,6 +97,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
         What::Menu(Menu::Fetch(e, ..)) => menu::fetching(e).0,
         What::Menu(Menu::Ask(s)) => menu::ask(*s).0.into(),
+        What::Menu(Menu::Clear) => tr("Delete all that you copied?").into(),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Cap(k, _) => caps::label(*k),

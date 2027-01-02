@@ -535,6 +535,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-power" => What::Menu(Menu::Power),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-fetch" => What::Menu(Menu::Fetch(vec![vitral_core::wheel::Engine::WordCraft, vitral_core::wheel::Engine::GridCraft], vitral_core::wheel::Do::Zip, vec![])),
+        "menu-clear" => What::Menu(Menu::Clear),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         // For a film, a photo with the colour on its way, tools, many of them, documents, and a program nothing can be done with.
         "wheel" | "wheel-hot" | "wheel-tools" | "wheel-actions" | "wheel-none" | "wheel-words" | "wheel-pdf" => {

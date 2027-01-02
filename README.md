@@ -4,7 +4,7 @@ A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled
 
 ![The desktop in Eclipse: islands above, the dock below, the black hole behind](docs/horizon/desk.jpg)
 
-Horizon is my personal fork of [**Vitral**](https://github.com/1iFabi/vitral), a liquid glass desktop shell written in Rust. I make it for my own PC and share it as it is; the two-display wallpapers are made for my desk, and everything works on one display too. What Vitral itself can do is in [its README](https://github.com/1iFabi/vitral#readme).
+Horizon is my own desktop shell, built on [**Vitral**](https://github.com/1iFabi/vitral), a liquid glass desktop shell written in Rust. I make it for my own PC and share it as it is; the two-display wallpapers are made for my desk, and everything works on one display too. What Vitral itself can do is in [its README](https://github.com/1iFabi/vitral#readme).
 
 **[Two displays](#two-displays)** · **[Wallpapers](#wallpapers)** · **[Looks](#four-looks)** · **[Alt+Tab](#alttab)** · **[Task Manager](#task-manager)** · **[Tiling](#tiling)** · **[Flow Launcher](#flow-launcher)** · **[Keys](#keys)** · **[Set it up](#set-it-up)** · **[Where things are](#where-things-are)**
 
@@ -182,7 +182,7 @@ Four themes and a small plugin that changes them along with Horizon. It also ope
 | <kbd>Win</kbd> + <kbd>N</kbd> | Main panel |
 | <kbd>Win</kbd> + <kbd>A</kbd> | Quick settings |
 | <kbd>Win</kbd> + <kbd>B</kbd> | Background apps |
-| <kbd>Win</kbd> + <kbd>V</kbd> | What you copied |
+| <kbd>Win</kbd> + <kbd>V</kbd> | What you copied. <kbd>Del</kbd> deletes one, <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Del</kbd> or *Clear everything* all but the pinned |
 | <kbd>Win</kbd> + <kbd>Ctrl</kbd> + <kbd>V</kbd> | Volume of each app |
 | <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Choose a wallpaper; <kbd>Tab</kbd> for the next set |
 | <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> | Choose a look |

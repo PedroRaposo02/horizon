@@ -2492,11 +2492,12 @@ impl App {
             What::Share(_) => Island::Discord,
             What::Weather | What::Quick(_) | What::Notes => Island::Status,
             What::User => Island::User,
-            What::Start | What::Windows(_) => Island::Apps,
+            What::Start | What::Windows(_) | What::Clips => Island::Apps,
             What::Home => Island::Clock,
             _ => Island::Pill,
         };
-        let from = from.or_else(|| {
+        // What was copied always stands above the dock.
+        let from = from.filter(|_| what != What::Clips).or_else(|| {
             let s = self.screen(monitor)?;
             // Keyboard shortcuts use the same button as a click.
             let bar = [island, Island::Clock, Island::Apps].into_iter().find_map(|i| s.surface(Slot::Bar(i)))?;

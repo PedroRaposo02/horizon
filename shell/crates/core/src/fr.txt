@@ -58,6 +58,7 @@ Set a timer = Lancer un minuteur
 Timer: 1h 30… = Minuteur : 1h 30…
 Delete = Supprimer
 Clear everything = Tout effacer
+Delete all that you copied? = Supprimer tout ce que vous avez copié ?
 Later = Plus tard
 Earlier = Plus tôt
 Today = Aujourd’hui
