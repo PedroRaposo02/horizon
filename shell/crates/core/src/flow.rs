@@ -44,6 +44,10 @@ mod tests {
         ];
         for (skin, was) in all {
             assert!(was.contains(&format!("Name: {}\n", theme(skin))) || was.contains(&format!("Name: {}\r\n", theme(skin))));
+            // A colour where a brush belongs ends Flow Launcher.
+            for brush in ["Fill", "Stroke", "Background", "BorderBrush", "Foreground", "Brush"] {
+                assert!(!["", "B0", "70", "40", "20", "00"].iter().any(|k| was.contains(&format!("{brush}=\"{{StaticResource HzAccent{k}}}\""))), "{skin:?} {brush}");
+            }
             let new = dyed(was, rgb(0x3366cc)).unwrap();
             assert!(new.contains("<Color x:Key=\"HzAccent\">#FF3366CC</Color>") && new.contains("<Color x:Key=\"HzAccent20\">#203366CC</Color>"));
             assert!(!new.contains("F2A65A") && new.len() == was.len());
