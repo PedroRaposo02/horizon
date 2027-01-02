@@ -7,6 +7,7 @@ mod fan;
 mod film;
 mod fan_desk;
 mod fan_live;
+mod fan_sets;
 mod guard;
 mod icons;
 mod input;

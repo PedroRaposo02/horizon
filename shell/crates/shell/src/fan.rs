@@ -6,6 +6,7 @@ use vitral_core::color::{self, Color};
 use vitral_core::config::{Config, Lang};
 use vitral_core::fan::{Fan, Phase, HUB};
 use vitral_core::i18n::tr;
+use vitral_core::sets::Set;
 use vitral_core::walls::{self, Live, Wall};
 use vitral_platform::image::{self, Pixels};
 use vitral_platform::util::{self, thread, Monitor};
@@ -25,6 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::fan_desk::{self, Desk};
 use crate::fan_live::{self, Show};
+use crate::fan_sets;
 use crate::win::{self, Button, Ev};
 
 /// The option this program is started with to be that process.
@@ -319,6 +321,8 @@ enum Ask {
     Words(String),
     /// The ones of Wallpaper Engine with these words, or all of them; or only those made for Horizon.
     Live(String, bool),
+    /// Those of this set; and does the one of now stay in the middle?
+    Set(String, Set, bool),
 }
 fn kept() -> Vec<From> {
     let mut v: Vec<_> = std::fs::read_dir(wallpaper::folder()).into_iter().flatten().flatten().filter(|f| walls::id_of(&f.file_name().to_string_lossy()).is_some()).collect();
@@ -396,6 +400,7 @@ fn look_for(n: u32, ask: Ask, m: &Monitor, post: &Post) {
             let v = wallpaper::engine_has().into_iter().filter(|l| l.is(&w) && (!ours || l.ours())).map(|l| From::Live(Box::new(l))).collect();
             found(v, w.is_empty());
         }
+        Ask::Set(w, set, stays) => found(fan_sets::pick(wallpaper::engine_has(), &w, set).into_iter().map(|l| From::Live(Box::new(l))).collect(), stays),
         Ask::Like(from, c) => {
             let id = match &from {
                 From::Net(w) => Some(w.id.clone()),
@@ -449,6 +454,9 @@ struct Chooser {
     /// Of those, only the ones made for Horizon; and are there any?
     ours: bool,
     has_ours: bool,
+    /// The sets there are, and the one that is shown. While there are any, nothing else is offered.
+    sets: Vec<Set>,
+    set: Set,
     /// The number of the last question, whether it is still open, and when the next is to be asked.
     asked: u32,
     looking: bool,
@@ -491,7 +499,12 @@ impl Chooser {
     }
     /// From one search to the next: Horizon, Wallpaper Engine, Wallhaven.
     fn switch(&mut self) {
-        (self.live, self.ours) = after(self.live, self.ours, self.has_ours);
+        if self.sets.is_empty() {
+            (self.live, self.ours) = after(self.live, self.ours, self.has_ours);
+        } else {
+            self.set = fan_sets::next(&self.sets, self.set);
+            self.typed.clear();
+        }
         self.ask_at = Some(Instant::now());
     }
     fn choose(&mut self) {
@@ -581,7 +594,7 @@ impl Chooser {
                 VK_ESCAPE => self.fan.fold(),
                 VK_UP => {
                     let m = self.middle();
-                    if m.from != From::Later {
+                    if m.from != From::Later && self.sets.is_empty() {
                         let a = Ask::Like(m.from.clone(), m.tint);
                         (self.live, self.ours) = (false, false);
                         self.typed.clear();
@@ -633,9 +646,18 @@ impl Chooser {
                     list.truncate(MANY);
                 }
                 let same = fresh && list.len() == MANY;
-                self.items = around(list);
+                let mut mid = 0;
+                if self.sets.is_empty() {
+                    self.items = around(list);
+                } else {
+                    mid = fan_sets::middle(list.len());
+                    if stays {
+                        list.rotate_right(mid);
+                    }
+                    self.items = list;
+                }
                 if !same {
-                    self.fan.refill(self.items.len(), 0);
+                    self.fan.refill(self.items.len(), mid);
                 }
                 (self.wanted, self.ordered) = (false, None);
             }
@@ -798,6 +820,7 @@ impl Chooser {
             if t <= Instant::now() {
                 self.ask_at = None;
                 let a = match self.typed.trim() {
+                    w if !self.sets.is_empty() => Ask::Set(w.into(), self.set, false),
                     w if self.live => Ask::Live(w.into(), self.ours),
                     "" => Ask::Like(self.middle().from.clone(), self.middle().tint),
                     w => Ask::Words(w.into()),
@@ -828,6 +851,7 @@ impl Chooser {
             let i = &self.items[self.fan.item(p.at)?];
             Some(Pane { from: p.from, to: p.to, light: p.light, front: p.front, tint: i.tint, sight: i.sight() })
         });
+        let to = if self.sets.len() > 1 { tr("Switch to {}").replace("{}", fan_sets::name(fan_sets::next(&self.sets, self.set))) } else { String::new() };
         let mut scene = Scene {
             panes: panes.collect(),
             flood: (self.fan.phase == Phase::Flood).then(|| m.sight()),
@@ -838,12 +862,13 @@ impl Chooser {
             there: self.fan.there(),
             petals: self.fan.petals().into_iter().map(|(i, a, l)| (vivid(self.items[i].tint), a, l)).collect(),
             words: [&typed, &name, key],
-            hint: tr(if self.ours { "Wallpapers of Horizon" } else if self.live { "Search in Wallpaper Engine (downloaded)" } else { "Search in Wallhaven" }),
+            hint: if !self.sets.is_empty() { fan_sets::name(self.set) } else { tr(if self.ours { "Wallpapers of Horizon" } else if self.live { "Search in Wallpaper Engine (downloaded)" } else { "Search in Wallhaven" }) },
             writing: self.writing,
             signs: [
                 tr("Turn"),
                 match () {
                     _ if !self.engine => "",
+                    _ if !self.sets.is_empty() => &to,
                     _ => match after(self.live, self.ours, self.has_ours) {
                         (true, true) => tr("Switch to Horizon"),
                         (true, false) => tr("Switch to Wallpaper Engine"),
@@ -944,12 +969,16 @@ pub fn run(args: &[String]) -> Result<()> {
     let grey = color::rgb(0x2a2f45);
     let engine = wallpaper::engine_runs();
     let has_ours = engine && wallpaper::has_ours();
+    let sets = if has_ours { fan_sets::known() } else { vec![] };
+    let only_sets = !sets.is_empty();
     let mut c = Chooser {
         engine,
         // Whoever has one of those now most likely wants another.
         live: engine && (has_ours || wallpaper::engine_draws()),
         ours: has_ours,
         has_ours,
+        set: sets.first().copied().unwrap_or(Set::Space),
+        sets,
         side,
         items: around(std::iter::once(From::Now).chain(std::iter::repeat_n(From::Later, MANY - 1)).map(|f| Item::new(f, grey)).collect()),
         fan: Fan::new(MANY, calm),
@@ -977,7 +1006,7 @@ pub fn run(args: &[String]) -> Result<()> {
         show: None,
     };
     // The answer takes longer than everything else.
-    c.ask(if c.live { Ask::Live(String::new(), c.ours) } else { Ask::Start });
+    c.ask(if only_sets { Ask::Set(String::new(), c.set, true) } else if c.live { Ask::Live(String::new(), c.ours) } else { Ask::Start });
 
     win::register()?;
     let gfx = Gfx::new()?;
@@ -1027,7 +1056,9 @@ pub fn run(args: &[String]) -> Result<()> {
     drop(stage);
     // The next one may open while this one still looks.
     let _ = unsafe { CloseHandle(one) };
-    ahead(&m);
+    if !only_sets {
+        ahead(&m);
+    }
     done
 }
 

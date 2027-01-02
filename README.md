@@ -94,7 +94,7 @@ From the top left, and Red Quasar above. Silver Rings is there as it was before,
 | **Starlight Dragon** | A dragon of dark clouds and blue light |
 | **Red Thread** | A thread in the snow, from a girl to a small cat on the other display |
 
-They run in Wallpaper Engine. <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker, and the whole desktop takes the colour of the one you choose.
+They run in Wallpaper Engine. <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker with the wallpapers of space, <kbd>Tab</kbd> goes on to the next set, and the whole desktop takes the colour of the one you choose.
 
 Most of those of space are painted by the code in this repository; the others are pictures that this code sets in motion. The heavy work is done once, beforehand, so little runs while you use the PC.
 

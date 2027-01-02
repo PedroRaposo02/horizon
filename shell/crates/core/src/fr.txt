@@ -864,6 +864,7 @@ Turn = Tourner
 Switch to Wallhaven = Passer à Wallhaven
 Wallpapers of Horizon = Les fonds de Horizon
 Switch to Horizon = Passer à Horizon
+Switch to {} = Passer à {}
 Switch to Wallpaper Engine = Passer à Wallpaper Engine
 Search in Wallpaper Engine (downloaded) = Rechercher dans Wallpaper Engine (téléchargés)
 You had this one before = Vous avez déjà eu celui-ci

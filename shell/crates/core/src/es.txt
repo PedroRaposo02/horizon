@@ -923,6 +923,7 @@ Turn = Girar
 Switch to Wallhaven = Cambiar a Wallhaven
 Wallpapers of Horizon = Los fondos de Horizon
 Switch to Horizon = Cambiar a Horizon
+Switch to {} = Cambiar a {}
 Switch to Wallpaper Engine = Cambiar a Wallpaper Engine
 Search in Wallpaper Engine (downloaded) = Buscar en Wallpaper Engine (descargados)
 You had this one before = Ya lo tuviste antes

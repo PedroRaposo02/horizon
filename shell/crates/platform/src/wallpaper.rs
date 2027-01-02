@@ -216,7 +216,7 @@ pub(crate) fn engine_home() -> Option<std::path::PathBuf> {
     std::path::Path::new(&engine_exe()?).parent().map(Into::into)
 }
 /// Where its wallpapers of the workshop are, and those of the user's own making.
-pub(crate) fn workshop() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+pub fn workshop() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
     let exe = std::path::PathBuf::from(engine_exe()?);
     Some((exe.ancestors().nth(3)?.join(r"workshop\content\431960"), exe.with_file_name(r"projects\myprojects")))
 }
