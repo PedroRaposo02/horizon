@@ -53,7 +53,10 @@ Everything is in `shell/crates`: `core` (logic and settings, no Windows), `shape
 | Settings and their defaults | `core/src/config.rs`: `Look`, `Bar` |
 | When a new look is applied | `shell/src/app.rs`: `look`, `restyle`, `wallpaper`, `Ev::Colour`, `Msg::Wallpaper` |
 | The colour taken from the screen | `shell/src/jobs.rs`: `accent`, `wallpaper` |
-| Wallpaper picker (Win + Shift + F) | `shell/src/fan.rs`, `compose/src/fan.rs` |
+| Wallpaper picker (Win + Shift + F), one set at a time | `shell/src/fan.rs`, `shell/src/fan_sets.rs`, `compose/src/fan.rs` |
+| Theme picker (Win + Shift + T) | `shell/src/themes.rs`, `shell/src/views/themes.rs` |
+| Sets of wallpapers and the look of each | `core/src/sets.rs`, `wallpapers/README.md` |
+| The look Seasons and its moods | `shapes/src/season.rs`, `core/src/seasons.rs`, `shell/src/views/seasons.rs` |
 | Wallpaper Engine projects | `core/src/walls.rs`: `Live`; `platform/src/wallpaper.rs`: `engine_has`, `play`, `keep` |
 | Flow Launcher in our looks | `flow/README.md`, `core/src/flow.rs`, `platform/src/flow.rs` |
 | Glass | `compose/src/glass.rs`, `liquid.rs`, `liquid.hlsl` |

@@ -6,7 +6,7 @@ A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled
 
 Horizon is my personal fork of [**Vitral**](https://github.com/1iFabi/vitral), a liquid glass desktop shell written in Rust. I make it for my own PC and share it as it is; the two-display wallpapers are made for my desk, and everything works on one display too. What Vitral itself can do is in [its README](https://github.com/1iFabi/vitral#readme).
 
-**[Two displays](#two-displays)** · **[Wallpapers](#wallpapers)** · **[Looks](#three-looks)** · **[Alt+Tab](#alttab)** · **[Task Manager](#task-manager)** · **[Tiling](#tiling)** · **[Flow Launcher](#flow-launcher)** · **[Keys](#keys)** · **[Set it up](#set-it-up)** · **[Where things are](#where-things-are)**
+**[Two displays](#two-displays)** · **[Wallpapers](#wallpapers)** · **[Looks](#four-looks)** · **[Alt+Tab](#alttab)** · **[Task Manager](#task-manager)** · **[Tiling](#tiling)** · **[Flow Launcher](#flow-launcher)** · **[Keys](#keys)** · **[Set it up](#set-it-up)** · **[Where things are](#where-things-are)**
 
 ## How it fits together
 
@@ -94,7 +94,7 @@ From the top left, and Red Quasar above. Silver Rings is there as it was before,
 | **Starlight Dragon** | A dragon of dark clouds and blue light |
 | **Red Thread** | A thread in the snow, from a girl to a small cat on the other display |
 
-They run in Wallpaper Engine. <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker with the wallpapers of space, <kbd>Tab</kbd> goes on to the next set, and the whole desktop takes the colour of the one you choose.
+They run in Wallpaper Engine. <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker with the wallpapers of space, and <kbd>Tab</kbd> goes on to the seasons and the others. Only these sets are offered, without the wallpaper that is already there, and the whole desktop takes the colour of the one you choose.
 
 Most of those of space are painted by the code in this repository; the others are pictures that this code sets in motion. The heavy work is done once, beforehand, so little runs while you use the PC.
 
@@ -107,7 +107,9 @@ Most of those of space are painted by the code in this repository; the others ar
 - **Eclipse:** black and warm light, thin strands, and a covered sun wherever something is chosen.
 - **Seasons:** paper and watercolour, thin lines of ink, and hills at the foot of every panel. It has four moods, by the wallpaper or else by the date: cherry petals in spring, sun and leaves in summer, maple in autumn, snow and lamp light in winter.
 
-Wallpapers belong to sets (space, seasons and other), and every set has its look: a wallpaper of another set brings the look of that set with it. *The look follows the wallpapers*, on the same page, turns this off, and below it each set can have another look. How a wallpaper joins a set is in [`wallpapers/README.md`](wallpapers/README.md).
+Wallpapers belong to sets (space, seasons and other), and every set has its look: a wallpaper of another set brings the look of that set with it. *The look follows the wallpapers*, under *Settings > Appearance* and in the theme picker, turns this off. In the settings each set can have another look. How a wallpaper joins a set is in [`wallpapers/README.md`](wallpapers/README.md).
+
+![The theme picker: a card for each look, and what the choice will change](docs/horizon/themes.jpg)
 
 <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> shows them side by side, and a number, Enter or a click changes to another. They are also under *Settings > Appearance* and change at once. Corners, edges, tint and how much the glass bends can then be set one by one.
 
@@ -139,6 +141,8 @@ Type to filter, point and click, or close a window from there. Vitral's other ki
 
 In Seasons the windows are pictures taped to a painted country, with petals, leaves or snow falling.
 
+![Alt+Tab in Seasons: spring, summer, autumn and winter](docs/horizon/alttab-seasons.jpg)
+
 ## Task Manager
 
 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd>.
@@ -149,6 +153,8 @@ In Seasons the windows are pictures taped to a painted country, with petals, lea
 | Each load is an orbit, lit as far as it goes. The busiest programs circle outside. | Five gauges with a red zone. Lamps turn red from 90 %. | The last minute runs as strands of light into the black disc. |
 
 In Seasons every load is a stroke of the brush around a petal, a leaf or a flake, and the wind carries the busiest programs over the hills.
+
+![Task Manager in Seasons, in spring](docs/horizon/tasks-seasons.jpg)
 
 It moves only for a moment when a new reading arrives, and only while it is in front. A click, a turn of the wheel or a letter in the search paints only what changed, within a few milliseconds.
 
@@ -178,13 +184,14 @@ Four themes and a small plugin that changes them along with Horizon. It also ope
 | <kbd>Win</kbd> + <kbd>B</kbd> | Background apps |
 | <kbd>Win</kbd> + <kbd>V</kbd> | What you copied |
 | <kbd>Win</kbd> + <kbd>Ctrl</kbd> + <kbd>V</kbd> | Volume of each app |
-| <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Choose a wallpaper |
+| <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Choose a wallpaper; <kbd>Tab</kbd> for the next set |
+| <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> | Choose a look |
 | <kbd>Win</kbd> + <kbd>1</kbd>…<kbd>9</kbd> | That app on the dock |
 | <kbd>Alt</kbd> + <kbd>Tab</kbd> | Switch windows |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> | Task Manager |
 | <kbd>Space</kbd> | Look at the chosen file |
 
-Six of them can be changed under *Settings > Shortcuts*.
+Seven of them can be changed under *Settings > Shortcuts*.
 
 **Tiling**
 
