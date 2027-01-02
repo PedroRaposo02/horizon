@@ -142,6 +142,14 @@ pub fn file_hit((n, f): (usize, &vitral_platform::files::Hit)) -> Hit {
     h
 }
 
+/// What the text becomes when this one is taken over for the path that is typed.
+pub fn completed(h: &Hit) -> Option<String> {
+    match (&h.icon, &h.act) {
+        (IconRef::File(_), Act::Url(p)) => Some(vitral_platform::typed::whole(p, h.kind == tr("Folder"))),
+        _ => None,
+    }
+}
+
 /// How else to ask Arke when it finds nothing: it minds accents, and wants a folder told apart from a name.
 pub fn other_ways(query: &str) -> Vec<String> {
     let plain: String = query.chars().map(search::fold).collect();
@@ -270,6 +278,13 @@ pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_path_is_taken_over() {
+        let st = state();
+        let of = |path: &str, folder| completed(&file_hit((0, &vitral_platform::files::Hit { name: "x".into(), path: path.into(), folder })));
+        assert_eq!([of(r"D:\Apps\SwiftPad", true), of(r"D:\a.txt", false)], [Some(r"D:\Apps\SwiftPad\".into()), Some(r"D:\a.txt".into())]);
+        assert!(results(&st, r"D:\Apps").iter().all(|h| completed(h).is_none()), "the web is no path");
+    }
     #[test]
     fn asks_arke_again() {
         assert_eq!(other_ways("Configuración"), ["configuracion"]);

@@ -178,7 +178,7 @@ Four themes and a small plugin that changes them along with Horizon. It also ope
 
 | Keys | |
 |---|---|
-| <kbd>Win</kbd> | Search |
+| <kbd>Win</kbd> | Search. It takes paths too: some letters of each name are enough, and <kbd>Tab</kbd> or <kbd>→</kbd> writes out the chosen one |
 | <kbd>Win</kbd> + <kbd>N</kbd> | Main panel |
 | <kbd>Win</kbd> + <kbd>A</kbd> | Quick settings |
 | <kbd>Win</kbd> + <kbd>B</kbd> | Background apps |
@@ -188,7 +188,7 @@ Four themes and a small plugin that changes them along with Horizon. It also ope
 | <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> | Choose a look |
 | <kbd>Win</kbd> + <kbd>1</kbd>…<kbd>9</kbd> | That app on the dock |
 | Right click on a preview above the dock | That window fills its screen |
-| <kbd>Ctrl</kbd> + click in the dock, its previews or <kbd>Alt</kbd> + <kbd>Tab</kbd> | It opens filling the screen the mouse is on |
+| <kbd>Ctrl</kbd> + click in the dock, its previews or <kbd>Alt</kbd> + <kbd>Tab</kbd> | It opens filling the screen the mouse is on, or goes back to its place if it does that already |
 | <kbd>Alt</kbd> + <kbd>Tab</kbd> | Switch windows |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> | Task Manager |
 | <kbd>Space</kbd> | Look at the chosen file |

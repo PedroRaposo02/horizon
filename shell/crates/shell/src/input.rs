@@ -1447,6 +1447,7 @@ impl App {
             }
             VK_F4 if own && win::held(VK_MENU) => return self.leave_window(),
             _ if self.clips_key(k, ctrl) || self.themes_key(k, ctrl, shift) => return,
+            VK_TAB | VK_RIGHT if searching && self.focus.is_none() && !menu && !shift && !ctrl && self.complete_path(k == VK_TAB) => return,
             VK_TAB if searching && self.focus.is_none() && !menu => return self.choose_result(if shift { -1 } else { 1 }, true),
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
@@ -1498,6 +1499,26 @@ impl App {
         let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
         let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.surface(Slot::Pop).map(|p| p.rect).or(s.island(Island::Apps))).unwrap_or_default();
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
+    }
+    /// A path in the search becomes the chosen result. `false`: the key means what it always does.
+    fn complete_path(&mut self, tab: bool) -> bool {
+        let Some(t) = self.st.drafts.get(&Field::Search) else { return false };
+        let at_end = t.caret == t.len() && t.anchor == t.caret;
+        if vitral_platform::typed::path(&t.text).is_none() || !(tab || at_end) {
+            return false;
+        }
+        match self.st.results.get(self.st.selected).and_then(crate::search::completed) {
+            // It is written out already: on to what it may become.
+            Some(p) if p == t.text => !tab,
+            Some(p) => {
+                self.st.drafts.entry(Field::Search).or_default().set(&p);
+                self.dirty |= topic::EDIT;
+                self.edited(Field::Search);
+                true
+            }
+            // Perhaps the disk has not answered yet.
+            None => tab,
+        }
     }
     /// Another of the results. `round`: from the last one back to the first.
     fn choose_result(&mut self, by: isize, round: bool) {

@@ -1372,6 +1372,8 @@ impl App {
             }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q {
+                    // Whoever has chosen one already keeps it.
+                    let chosen = st.results.get(st.selected).filter(|_| st.selected > 0).map(|h| (h.title.clone(), h.icon.clone(), h.kind));
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
                     st.results.extend(v.iter().enumerate().map(crate::search::file_hit));
                     // Whoever types a path wants what is there, before anything that is only called alike.
@@ -1379,7 +1381,8 @@ impl App {
                         st.results.iter_mut().filter(|h| matches!(h.icon, IconRef::File(_))).for_each(|h| h.score += 2000);
                     }
                     crate::search::sort(&mut st.results);
-                    st.pick(st.selected);
+                    let at = chosen.and_then(|c| st.results.iter().position(|h| (&h.title, &h.icon, h.kind) == (&c.0, &c.1, c.2)));
+                    st.pick(at.unwrap_or(st.selected));
                     self.dirty |= topic::SEARCH;
                 }
             }
