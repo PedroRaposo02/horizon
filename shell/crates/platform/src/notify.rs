@@ -2,6 +2,7 @@
 use crate::sqlite::Db;
 use crate::util::{reg_bytes, reg_delete, reg_keys, reg_set_text, reg_set_u32, reg_text, reg_u32};
 use crate::Post;
+use vitral_core::sender::{self, lasting};
 use vitral_core::toast::{face, lines, link, Face};
 use std::collections::HashSet;
 use std::ffi::CStr;
@@ -55,7 +56,7 @@ fn senders() -> Vec<(String, String)> {
     // Windows makes up an id for every program with a balloon; those reach us from the tray, under their real one.
     let mut v: Vec<_> = reg_keys(HKEY_CURRENT_USER, SETTINGS).into_iter().filter(|id| !id.starts_with("NotifyIconGeneratedAumid") && !id.starts_with("Windows.")).filter_map(|id| Some((last(&id)?, id))).collect();
     v.sort_by(|a, b| b.cmp(a));
-    v.into_iter().map(|(_, id)| (crate::apps::sender_name(&id), id)).filter(|(name, _)| !name.is_empty()).map(|(name, id)| (id, name)).take(SENDERS).collect()
+    sender::once(v.into_iter().map(|(_, id)| (crate::apps::sender_name(&id), id)).filter(|(name, _)| !name.is_empty()).map(|(name, id)| (id, name)).take(SENDERS))
 }
 
 /// What the ids of the Snipping Tool begin with.
@@ -138,8 +139,8 @@ fn read(ids: &[u32], known: &[Note]) -> Option<Vec<Note>> {
         let title = if lines.is_empty() { String::new() } else { lines.remove(0) };
         out.push(Note {
             id: *id,
-            app: known.iter().find(|n| n.aumid == sender).map_or_else(|| crate::apps::sender_name(&sender), |n| n.app.clone()),
-            aumid: sender,
+            app: known.iter().find(|n| n.aumid == lasting(&sender)).map_or_else(|| crate::apps::sender_name(&sender), |n| n.app.clone()),
+            aumid: lasting(&sender),
             title,
             body: lines.join("\n"),
             at: at.parse::<i64>().unwrap_or(0) / 10_000_000 - 11_644_473_600,
@@ -166,7 +167,7 @@ fn ask(n: &UserNotification) -> Result<Note> {
     Ok(Note {
         id: n.Id()?,
         app: info.as_ref().and_then(|i| i.DisplayInfo().ok()?.DisplayName().ok()).map(|s| s.to_string()).unwrap_or_default(),
-        aumid: info.and_then(|i| i.AppUserModelId().ok()).map(|s| s.to_string()).unwrap_or_default(),
+        aumid: info.and_then(|i| i.AppUserModelId().ok()).map(|s| lasting(&s.to_string())).unwrap_or_default(),
         title,
         body: lines.join("\n"),
         at: n.CreationTime()?.UniversalTime / 10_000_000 - 11_644_473_600,

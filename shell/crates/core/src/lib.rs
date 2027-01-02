@@ -24,6 +24,7 @@ pub mod removal;
 pub mod scenes;
 pub mod search;
 pub mod seasons;
+pub mod sender;
 pub mod sets;
 pub mod skin;
 pub mod span;
