@@ -128,6 +128,16 @@ pub fn read(text: &str) -> Said {
     }
 }
 
+/// What it is told to make this window its one big tile, from its answer to `ASK`. `Some(None)`: leave it, it is
+/// fullscreen or goes back to that. `None`: it does not have that window.
+pub fn big(text: &str, window: isize) -> Option<Option<String>> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    let w = v["data"]["windows"].as_array()?.iter().find(|w| w["handle"].as_i64() == Some(window as i64))?;
+    let state = if w["state"]["type"] == "minimized" { &w["prevState"] } else { &w["state"] };
+    let full = state["type"] == "fullscreen" && state["maximized"] != true;
+    Some((!full).then_some(w["id"].as_str()?).map(|id| format!("command --id {id} set-fullscreen --maximized=true")))
+}
+
 /// What it leaves free above the windows, in its own words. The islands keep their room themselves, on their display only.
 const ABOVE: &str = "12px";
 /// How its settings are to be. `None`: that stays as the user has it.
@@ -205,6 +215,16 @@ mod tests {
         let mut e = Ear::default();
         let all: Vec<_> = raw.chunks(7).flat_map(|c| e.hear(c)).collect();
         assert_eq!(all, [Heard::Answer(sent(PONG, b"!")), Heard::Text("abc".into()), Heard::Text(long), Heard::End]);
+    }
+    #[test]
+    fn makes_the_right_window_big() {
+        let full = serde_json::json!({ "type": "fullscreen", "maximized": false });
+        let w = |h: i64, state: &Value, was: &Value| serde_json::json!({ "id": format!("id{h}"), "handle": h, "state": state, "prevState": was });
+        let (tile, away) = (serde_json::json!({ "type": "tiling" }), serde_json::json!({ "type": "minimized" }));
+        let all = serde_json::json!({ "data": { "windows": [w(1, &tile, &full), w(2, &full, &tile), w(3, &away, &tile), w(4, &away, &full)] } }).to_string();
+        let say = |n: u8| Some(Some(format!("command --id id{n} set-fullscreen --maximized=true")));
+        assert_eq!([1, 2, 3, 4, 5].map(|h| big(&all, h)), [say(1), Some(None), say(3), Some(None), None]);
+        assert_eq!(big("", 1), None);
     }
     #[test]
     fn understands_what_it_says() {

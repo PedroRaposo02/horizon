@@ -98,6 +98,64 @@ pub fn runs() -> bool {
         }
     }
 }
+/// Fill the screen that this window is on: as the big tile of GlazeWM if that has it, maximised by Windows otherwise.
+pub fn widen(h: isize) {
+    crate::util::thread("widen", move || {
+        let wide = crate::wins::fullscreen(h).is_none()
+            && match runs().then(|| big(h)) {
+                Some(Ok(Some(wide))) => wide,
+                _ => crate::wins::maximise(h),
+            };
+        // To bring it back from being minimised as well would undo it.
+        match wide {
+            true => crate::wins::front(h),
+            false => crate::wins::activate(h),
+        }
+    });
+}
+/// Whether GlazeWM has made it big. `None`: it does not have that window.
+fn big(h: isize) -> std::io::Result<Option<bool>> {
+    let mut s = shake(glaze::PORT)?;
+    Ok(match glaze::big(&ask(&mut s, glaze::ASK)?, h) {
+        Some(Some(what)) => ask(&mut s, &what).map(|_| Some(true))?,
+        Some(None) => Some(false),
+        None => None,
+    })
+}
+/// Its first answer.
+fn ask(s: &mut TcpStream, what: &str) -> std::io::Result<String> {
+    s.write_all(&glaze::say(what))?;
+    let (mut ear, mut b) = (Ear::default(), vec![0u8; 16 << 10]);
+    loop {
+        let n = s.read(&mut b)?;
+        for h in ear.hear(&b[..n]) {
+            match h {
+                Heard::Text(t) => return Ok(t),
+                Heard::Answer(a) => s.write_all(&a)?,
+                Heard::End => return Err(std::io::ErrorKind::ConnectionAborted.into()),
+            }
+        }
+        if n == 0 {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+    }
+}
+fn shake(port: u16) -> std::io::Result<TcpStream> {
+    let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(300))?;
+    s.set_nodelay(true)?;
+    s.set_write_timeout(Some(Duration::from_millis(500)))?;
+    s.set_read_timeout(Some(Duration::from_millis(500)))?;
+    s.write_all(glaze::HELLO.as_bytes())?;
+    let (mut head, mut one) = (vec![], [0u8; 1]);
+    while !head.ends_with(b"\r\n\r\n") && head.len() < 4096 {
+        s.read_exact(&mut one)?;
+        head.push(one[0]);
+    }
+    if !head.starts_with(b"HTTP/1.1 101") {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(s)
+}
 /// `None`: it is gone.
 type News = (u32, Option<Said>);
 /// The conversation with it. What it says goes to `to`, with this number.
@@ -107,19 +165,7 @@ struct Line {
 }
 impl Line {
     fn open(port: u16, number: u32, to: Sender<News>) -> std::io::Result<Line> {
-        let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(300))?;
-        s.set_nodelay(true)?;
-        s.set_write_timeout(Some(Duration::from_millis(500)))?;
-        s.set_read_timeout(Some(Duration::from_millis(500)))?;
-        s.write_all(glaze::HELLO.as_bytes())?;
-        let (mut head, mut one) = (vec![], [0u8; 1]);
-        while !head.ends_with(b"\r\n\r\n") && head.len() < 4096 {
-            s.read_exact(&mut one)?;
-            head.push(one[0]);
-        }
-        if !head.starts_with(b"HTTP/1.1 101") {
-            return Err(std::io::ErrorKind::InvalidData.into());
-        }
+        let s = shake(port)?;
         s.set_read_timeout(None)?;
         let (mut hears, mut answers) = (s.try_clone()?, s.try_clone()?);
         crate::util::thread("glazewm", move || {

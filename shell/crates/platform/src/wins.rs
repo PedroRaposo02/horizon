@@ -353,6 +353,10 @@ pub fn minimize(h: isize) {
         }
     }
 }
+/// On the screen it is on. `false`: it cannot be maximised, or does not let us.
+pub fn maximise(h: isize) -> bool {
+    unsafe { WINDOW_STYLE(GetWindowLongW(hwnd(h), GWL_STYLE) as u32).contains(WS_MAXIMIZEBOX) && ShowWindowAsync(hwnd(h), SW_MAXIMIZE).as_bool() }
+}
 pub fn close(h: isize) {
     unsafe {
         let _ = PostMessageW(Some(hwnd(h)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0));

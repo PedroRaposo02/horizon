@@ -723,7 +723,8 @@ fn app_windows(ui: &mut Ui, id: &str) {
         if on {
             ui.p.fill(r, 15.0, c.accent.alpha(0.18));
         }
-        ui.spot(r, &w.title, 15.0, Act::Window(w.hwnd)).role = Role::Radio(on);
+        let s = ui.spot(r, &w.title, 15.0, Act::Window(w.hwnd));
+        (s.role, s.alt) = (Role::Radio(on), Act::Widen(w.hwnd));
         preview(ui, w, r, true, player);
     }
 }

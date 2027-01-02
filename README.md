@@ -187,6 +187,7 @@ Four themes and a small plugin that changes them along with Horizon. It also ope
 | <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Choose a wallpaper; <kbd>Tab</kbd> for the next set |
 | <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> | Choose a look |
 | <kbd>Win</kbd> + <kbd>1</kbd>…<kbd>9</kbd> | That app on the dock |
+| Right click on a preview above the dock | That window fills its screen |
 | <kbd>Alt</kbd> + <kbd>Tab</kbd> | Switch windows |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> | Task Manager |
 | <kbd>Space</kbd> | Look at the chosen file |

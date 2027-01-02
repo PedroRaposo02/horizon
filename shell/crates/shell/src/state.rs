@@ -486,6 +486,8 @@ pub enum Act {
     EndProcess(u32),
     Window(isize),
     CloseWindow(isize),
+    /// Bring it to the front and let it fill its screen.
+    Widen(isize),
     /// Give this group of the switcher another name.
     Rename(String),
     NewGroup,

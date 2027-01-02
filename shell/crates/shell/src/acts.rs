@@ -113,6 +113,10 @@ impl App {
             Act::EndProcess(pid) => self.end_process(pid),
             Act::Window(h) => self.go_to_window(h),
             Act::CloseWindow(h) => self.close_window(h),
+            Act::Widen(h) => {
+                self.close(false);
+                vitral_platform::tiles::widen(h);
+            }
             Act::Rename(group) => self.rename(group),
             Act::NewGroup => self.new_group(None),
 
