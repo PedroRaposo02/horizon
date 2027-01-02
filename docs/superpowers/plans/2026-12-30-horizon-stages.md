@@ -70,6 +70,10 @@ Pedro stopped here. Nothing of this starts without his word.
 
 **Ours, suggested order:** Orbit's and Cockpit's Alt+Tab on the Intel display; then the open points of the list above, and fewer pictures of the wallpaper while windows cover both displays, smooth colour changes (stage 5), `theme.toml` (stage 6), more light in Eclipse's Alt+Tab.
 
+**A file explorer in Horizon's looks** (Pedro's wish, 2 January 2027): in Rust, all that Windows' explorer does, folders and Win+E open in it, a command of its own. He likes Glint (https://github.com/shadijhade/glint, MIT, Rust on GPUI): themes as files, `Glint.exe <folder>` and Win+E are there; its theme cannot be changed from outside while it runs. Not decided yet: Glint with our themes, a small fork of it that follows Horizon, or our own.
+
+- [ ] Backburner: previews of Nextcloud photos that are not downloaded. Nextcloud registers a provider of previews with Windows (`CfApiShellExtensions.dll`) that asks the server. On 2 January it failed for every file in the folder, downloaded or not, after up to 10 s, while the VPN was off. First try it in Windows' explorer with the VPN on.
+
 **Ideas from Vitral's issues** (https://github.com/1iFabi/vitral/issues; look first whether upstream has built them):
 
 - [ ] #16 A resting screen: clock, music and wallpapers over both displays
