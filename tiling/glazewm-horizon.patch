@@ -92,15 +92,18 @@ index 5b0fa88b..558f00e9 100644
 +  WS_MAXIMIZEBOX, WS_THICKFRAME,
  };
 diff --git a/packages/wm-platform/src/native_window.rs b/packages/wm-platform/src/native_window.rs
-index 03372b3e..bfca314c 100644
+index 03372b3e..d1c78f8e 100644
 --- a/packages/wm-platform/src/native_window.rs
 +++ b/packages/wm-platform/src/native_window.rs
-@@ -185,6 +185,16 @@ pub trait NativeWindowWindowsExt {
+@@ -185,6 +185,19 @@ pub trait NativeWindowWindowsExt {
    /// This method is only available on Windows.
    fn has_owner_window(&self) -> bool;
  
 +  /// Whether the window belongs to a game, going by where its program is.
 +  fn is_game(&self) -> bool;
++
++  /// Gets where the window shows its content, without title bar and frame.
++  fn client_frame(&self) -> crate::Result<Rect>;
 +
 +  /// Takes the title bar and sizing frame off, and returns the styles that
 +  /// were removed.
@@ -112,7 +115,7 @@ index 03372b3e..bfca314c 100644
    /// Whether the window has the given window style flag(s) set.
    ///
    /// # Platform-specific
-@@ -238,6 +248,36 @@ pub trait NativeWindowWindowsExt {
+@@ -238,6 +251,36 @@ pub trait NativeWindowWindowsExt {
    /// This method is only available on Windows.
    fn restore(&self, outer_frame: Option<&Rect>) -> crate::Result<()>;
  
@@ -149,12 +152,16 @@ index 03372b3e..bfca314c 100644
    /// Cloaks or uncloaks the window.
    ///
    /// # Platform-specific
-@@ -362,6 +402,18 @@ impl NativeWindowWindowsExt for NativeWindow {
+@@ -362,6 +405,22 @@ impl NativeWindowWindowsExt for NativeWindow {
      self.inner.has_owner_window()
    }
  
 +  fn is_game(&self) -> bool {
 +    self.inner.is_game()
++  }
++
++  fn client_frame(&self) -> crate::Result<Rect> {
++    self.inner.client_frame()
 +  }
 +
 +  fn take_frame(&self) -> u32 {
@@ -168,7 +175,7 @@ index 03372b3e..bfca314c 100644
    fn has_window_style(&self, style: WINDOW_STYLE) -> bool {
      self.inner.has_window_style(style)
    }
-@@ -391,6 +443,22 @@ impl NativeWindowWindowsExt for NativeWindow {
+@@ -391,6 +450,22 @@ impl NativeWindowWindowsExt for NativeWindow {
      self.inner.restore(outer_frame)
    }
  
@@ -283,10 +290,10 @@ index 1c76ab1a..4703ab88 100644
 +  }
 +}
 diff --git a/packages/wm-platform/src/platform_impl/windows/native_window.rs b/packages/wm-platform/src/platform_impl/windows/native_window.rs
-index 07fdb98b..7fb6244e 100644
+index 07fdb98b..6656600b 100644
 --- a/packages/wm-platform/src/platform_impl/windows/native_window.rs
 +++ b/packages/wm-platform/src/platform_impl/windows/native_window.rs
-@@ -10,7 +10,8 @@ use windows::{
+@@ -10,11 +10,12 @@ use windows::{
        Dwm::{
          DwmGetWindowAttribute, DwmSetWindowAttribute, DWMWA_BORDER_COLOR,
          DWMWA_CLOAKED, DWMWA_COLOR_NONE, DWMWA_EXTENDED_FRAME_BOUNDS,
@@ -296,9 +303,18 @@ index 07fdb98b..7fb6244e 100644
          DWMWCP_ROUND, DWMWCP_ROUNDSMALL,
        },
        Gdi::{
-@@ -29,7 +30,8 @@ use windows::{
+-        RedrawWindow, HRGN, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME,
++        ClientToScreen, RedrawWindow, HRGN, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME,
+         RDW_INVALIDATE,
+       },
+     },
+@@ -27,9 +28,11 @@ use windows::{
+         SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEINPUT,
+       },
        WindowsAndMessaging::{
-         EnumWindows, GetAncestor, GetClassNameW, GetDesktopWindow,
+-        EnumWindows, GetAncestor, GetClassNameW, GetDesktopWindow,
++        EnumWindows, GetAncestor, GetClassNameW, GetClientRect,
++        GetDesktopWindow,
          GetForegroundWindow, GetLayeredWindowAttributes, GetShellWindow,
 -        GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
 +        GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect,
@@ -306,7 +322,7 @@ index 07fdb98b..7fb6244e 100644
          GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
          IsZoomed, SendNotifyMessageW, SetForegroundWindow,
          SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPlacement,
-@@ -41,7 +43,7 @@ use windows::{
+@@ -41,7 +44,7 @@ use windows::{
          SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER,
          SWP_SHOWWINDOW, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
          SW_SHOWNA, WINDOWPLACEMENT, WINDOW_EX_STYLE, WINDOW_STYLE,
@@ -315,7 +331,7 @@ index 07fdb98b..7fb6244e 100644
          WS_THICKFRAME,
        },
      },
-@@ -89,6 +91,19 @@ impl NativeWindow {
+@@ -89,6 +92,19 @@ impl NativeWindow {
  
    /// Implements [`NativeWindow::process_name`].
    pub(crate) fn process_name(&self) -> crate::Result<String> {
@@ -335,7 +351,7 @@ index 07fdb98b..7fb6244e 100644
      let mut process_id = 0u32;
      unsafe {
        GetWindowThreadProcessId(self.hwnd(), Some(&raw mut process_id));
-@@ -98,7 +113,7 @@ impl NativeWindow {
+@@ -98,7 +114,7 @@ impl NativeWindow {
        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)
      }?;
  
@@ -344,12 +360,17 @@ index 07fdb98b..7fb6244e 100644
      let mut length = u32::try_from(buffer.len())?;
  
      unsafe {
-@@ -115,17 +130,54 @@ impl NativeWindow {
+@@ -115,17 +131,72 @@ impl NativeWindow {
        query_res
      }?;
  
 -    let exe_path = String::from_utf16_lossy(&buffer[..length as usize]);
 +    Ok(String::from_utf16_lossy(&buffer[..length as usize]))
++  }
++
++  /// Implements [`NativeWindowWindowsExt::is_game`].
++  pub(crate) fn is_game(&self) -> bool {
++    self.process_path().is_ok_and(|path| is_game_path(&path))
 +  }
  
 -    exe_path
@@ -361,9 +382,22 @@ index 07fdb98b..7fb6244e 100644
 -      .ok_or_else(|| {
 -        crate::Error::Platform("Failed to parse process name.".to_string())
 -      })
-+  /// Implements [`NativeWindowWindowsExt::is_game`].
-+  pub(crate) fn is_game(&self) -> bool {
-+    self.process_path().is_ok_and(|path| is_game_path(&path))
++  /// Implements [`NativeWindowWindowsExt::client_frame`].
++  pub(crate) fn client_frame(&self) -> crate::Result<Rect> {
++    let mut client = RECT::default();
++    let mut origin = POINT::default();
++
++    unsafe {
++      GetClientRect(self.hwnd(), &raw mut client)?;
++      ClientToScreen(self.hwnd(), &raw mut origin).ok()?;
++    }
++
++    Ok(Rect::from_xy(
++      origin.x,
++      origin.y,
++      client.right,
++      client.bottom,
++    ))
 +  }
 +
 +  /// Implements [`NativeWindowWindowsExt::take_frame`].
@@ -409,7 +443,7 @@ index 07fdb98b..7fb6244e 100644
    }
  
    /// Implements [`NativeWindow::frame`].
-@@ -468,6 +520,43 @@ impl NativeWindow {
+@@ -468,6 +539,43 @@ impl NativeWindow {
      }
    }
  
@@ -453,7 +487,7 @@ index 07fdb98b..7fb6244e 100644
    /// Implements [`NativeWindowWindowsExt::set_cloaked`].
    pub(crate) fn set_cloaked(&self, cloaked: bool) -> crate::Result<()> {
      COM_INIT.with(|com_init| -> crate::Result<()> {
-@@ -643,6 +732,41 @@ impl NativeWindow {
+@@ -643,6 +751,41 @@ impl NativeWindow {
      Ok(())
    }
  
@@ -495,7 +529,7 @@ index 07fdb98b..7fb6244e 100644
    /// Implements [`NativeWindowWindowsExt::set_corner_style`].
    pub(crate) fn set_corner_style(
      &self,
-@@ -874,3 +998,25 @@ fn desktop_window() -> NativeWindow {
+@@ -874,3 +1017,25 @@ fn desktop_window() -> NativeWindow {
  
    NativeWindow::new(handle.0)
  }
@@ -1411,7 +1445,7 @@ index 1a3c5b67..44f8fc71 100644
 +  }
 +}
 diff --git a/packages/wm/src/commands/general/platform_sync.rs b/packages/wm/src/commands/general/platform_sync.rs
-index 131e7df8..0e581527 100644
+index 131e7df8..585e99ac 100644
 --- a/packages/wm/src/commands/general/platform_sync.rs
 +++ b/packages/wm/src/commands/general/platform_sync.rs
 @@ -15,16 +15,18 @@ use wm_common::{
@@ -1436,12 +1470,13 @@ index 131e7df8..0e581527 100644
    models::{Container, WindowContainer},
    traits::{
      CommonGetters, PositionGetters, TilingDirectionGetters, WindowGetters,
-@@ -33,7 +35,11 @@ use crate::{
+@@ -33,7 +35,12 @@ use crate::{
    wm_state::WmState,
  };
  #[cfg(target_os = "windows")]
 -use crate::{models::DirectionContainer, traits::TilingSizeGetters};
 +use crate::{
++  events::fills_display,
 +  models::DirectionContainer,
 +  traits::TilingSizeGetters,
 +  window_mode::{covers, restore_rect},
@@ -1449,7 +1484,7 @@ index 131e7df8..0e581527 100644
  
  pub fn platform_sync(
    state: &mut WmState,
-@@ -42,6 +48,12 @@ pub fn platform_sync(
+@@ -42,6 +49,12 @@ pub fn platform_sync(
    let focused_container =
      state.focused_container().context("No focused container.")?;
  
@@ -1462,7 +1497,7 @@ index 131e7df8..0e581527 100644
    if state.pending_sync.needs_focus_update() {
      sync_focus(&focused_container, state)?;
    }
-@@ -57,6 +69,13 @@ pub fn platform_sync(
+@@ -57,6 +70,13 @@ pub fn platform_sync(
    // A workspace switch is only animated by the sync that follows it.
    let workspace_slide = state.pending_workspace_slide.take();
  
@@ -1476,7 +1511,7 @@ index 131e7df8..0e581527 100644
    let instant_accordion = state
      .pending_sync
      .needs_focus_update()
-@@ -70,6 +89,7 @@ pub fn platform_sync(
+@@ -70,6 +90,7 @@ pub fn platform_sync(
        &focused_container,
        workspace_slide.as_ref(),
        instant_accordion,
@@ -1484,7 +1519,7 @@ index 131e7df8..0e581527 100644
        state,
        config,
      )?;
-@@ -121,7 +141,16 @@ pub fn platform_sync(
+@@ -121,7 +142,16 @@ pub fn platform_sync(
        if state.pending_sync.needs_all_effects_update() {
          state.windows()
        } else {
@@ -1502,7 +1537,7 @@ index 131e7df8..0e581527 100644
        }
        .into_iter()
        .filter(|window| window.id() != focused_container.id());
-@@ -142,6 +171,42 @@ pub fn platform_sync(
+@@ -142,6 +172,42 @@ pub fn platform_sync(
    Ok(())
  }
  
@@ -1545,7 +1580,7 @@ index 131e7df8..0e581527 100644
  fn sync_focus(
    focused_container: &Container,
    state: &mut WmState,
-@@ -347,6 +412,8 @@ fn animate_accordion_focus(
+@@ -347,6 +413,8 @@ fn animate_accordion_focus(
        false,
        Duration::ZERO,
        false,
@@ -1554,7 +1589,7 @@ index 131e7df8..0e581527 100644
      ),
    );
  
-@@ -466,11 +533,27 @@ fn stacked_z_orders(
+@@ -466,11 +534,27 @@ fn stacked_z_orders(
      .collect()
  }
  
@@ -1582,7 +1617,7 @@ index 131e7df8..0e581527 100644
    state: &mut WmState,
    config: &UserConfig,
  ) -> anyhow::Result<()> {
-@@ -573,7 +656,13 @@ fn redraw_containers(
+@@ -573,7 +657,13 @@ fn redraw_containers(
          && window.display_state() == DisplayState::Showing
      });
  
@@ -1597,7 +1632,7 @@ index 131e7df8..0e581527 100644
        MoveHint::SlideIn(slide)
      } else if instant_accordion.is_some_and(|accordion_id| {
        window
-@@ -581,6 +670,10 @@ fn redraw_containers(
+@@ -581,6 +671,10 @@ fn redraw_containers(
          .any(|ancestor| ancestor.id() == accordion_id)
      }) {
        MoveHint::Instant
@@ -1608,7 +1643,7 @@ index 131e7df8..0e581527 100644
      } else {
        MoveHint::Default
      };
-@@ -597,6 +690,14 @@ fn redraw_containers(
+@@ -597,6 +691,14 @@ fn redraw_containers(
        tracing::warn!("Failed to set window position: {}", err);
      }
  
@@ -1623,7 +1658,7 @@ index 131e7df8..0e581527 100644
      // Whether the window is either transitioning to or from fullscreen.
      // TODO: This check can be improved since `prev_state` can be
      // fullscreen without it needing to be marked as not fullscreen.
-@@ -604,7 +705,7 @@ fn redraw_containers(
+@@ -604,7 +706,7 @@ fn redraw_containers(
      {
        let is_transitioning_fullscreen =
          match (window.prev_state(), window.state()) {
@@ -1632,7 +1667,7 @@ index 131e7df8..0e581527 100644
            (Some(WindowState::Fullscreen(_)), _) => true,
            _ => false,
          };
-@@ -612,7 +713,7 @@ fn redraw_containers(
+@@ -612,7 +714,7 @@ fn redraw_containers(
        if is_transitioning_fullscreen {
          if let Err(err) = window.native().mark_fullscreen(matches!(
            window.state(),
@@ -1641,7 +1676,7 @@ index 131e7df8..0e581527 100644
          )) {
            tracing::warn!("Failed to mark window as fullscreen: {}", err);
          }
-@@ -657,6 +758,9 @@ fn reposition_window(
+@@ -657,6 +759,9 @@ fn reposition_window(
    animations: &mut WindowAnimations,
    config: &UserConfig,
  ) -> anyhow::Result<()> {
@@ -1651,7 +1686,7 @@ index 131e7df8..0e581527 100644
    let rect = window
      .to_rect()?
      .apply_delta(&window.total_border_delta()?, None);
-@@ -674,9 +778,9 @@ fn reposition_window(
+@@ -674,9 +779,9 @@ fn reposition_window(
      );
  
    #[cfg(target_os = "windows")]
@@ -1664,18 +1699,22 @@ index 131e7df8..0e581527 100644
  
    // For `HideMethod::PlaceInCorner`, we need to reposition hidden windows
    // to the corner of the monitor.
-@@ -733,7 +837,9 @@ fn reposition_window(
+@@ -733,8 +838,12 @@ fn reposition_window(
        let should_restore = match &window.state() {
          // Need to restore window if transitioning from maximized
          // fullscreen to non-maximized fullscreen.
 -        WindowState::Fullscreen(fullscreen) => {
+-          !fullscreen.maximized && window.native().is_maximized()?
 +        WindowState::Fullscreen(fullscreen)
 +          if !window.state().is_maximized_tile() =>
 +        {
-           !fullscreen.maximized && window.native().is_maximized()?
++          !fullscreen.maximized
++            && window.native().is_maximized()?
++            && !is_zoomed_game(window)?
          }
          // No need to restore window if it'll be minimized. Transitioning
-@@ -768,13 +874,37 @@ fn reposition_window(
+         // from maximized to minimized works without having to
+@@ -768,13 +877,37 @@ fn reposition_window(
          }
          WindowState::Fullscreen(fullscreen)
            if fullscreen.maximized
@@ -1716,7 +1755,7 @@ index 131e7df8..0e581527 100644
          }
          // Already moving to the target, so only its z-order is updated. A
          // window still waiting to slide in stays hidden until it starts.
-@@ -788,6 +918,21 @@ fn reposition_window(
+@@ -788,6 +921,21 @@ fn reposition_window(
              swp_flags | SWP_NOMOVE | SWP_NOSIZE,
            )?;
          }
@@ -1738,7 +1777,7 @@ index 131e7df8..0e581527 100644
          _ => {
            swp_flags |= SWP_FRAMECHANGED;
  
-@@ -799,23 +944,51 @@ fn reposition_window(
+@@ -799,23 +947,51 @@ fn reposition_window(
              &rect,
              should_restore,
              move_hint,
@@ -1796,7 +1835,7 @@ index 131e7df8..0e581527 100644
              animations.start(
                window.native().id(),
                AnimationKind::Move,
-@@ -828,6 +1001,8 @@ fn reposition_window(
+@@ -828,6 +1004,8 @@ fn reposition_window(
                  move_start.animate_size,
                  move_start.delay,
                  stays_cloaked,
@@ -1805,7 +1844,7 @@ index 131e7df8..0e581527 100644
                ),
              );
            } else if window.has_pending_dpi_adjustment() {
-@@ -849,7 +1024,13 @@ fn reposition_window(
+@@ -849,7 +1027,13 @@ fn reposition_window(
          // A window waiting to slide in is still cloaked from being hidden,
          // and its animation uncloaks it once it starts. Cloaking it here
          // could land after that and hide it again.
@@ -1820,10 +1859,25 @@ index 131e7df8..0e581527 100644
            window.native().set_cloaked(!is_visible)?;
          }
        } else if is_visible {
-@@ -863,14 +1044,39 @@ fn reposition_window(
+@@ -863,14 +1047,57 @@ fn reposition_window(
    Ok(())
  }
  
++/// Whether a maximized window is a game that is fullscreen that way, and
++/// would leave it if it was restored. One that was just minimized might not
++/// have its size yet.
++#[cfg(target_os = "windows")]
++fn is_zoomed_game(window: &WindowContainer) -> anyhow::Result<bool> {
++  let native = window.native().clone();
++
++  Ok(
++    native.is_game()
++      && (fills_display(&native, &window.to_rect()?)
++        || window.prev_state() == Some(WindowState::Minimized)
++          && !native.has_window_style(WS_THICKFRAME)),
++  )
++}
++
 +/// Whether a fullscreen window covers its display already. Windows with a
 +/// frame have to do so exactly, the others are left as they are.
 +#[cfg(target_os = "windows")]
@@ -1834,10 +1888,13 @@ index 131e7df8..0e581527 100644
 +  let frame = native.frame()?;
 +  let display = window.to_rect()?;
 +
++  // A game that just lost its frame still has the size it had with it, and
++  // would reach into the next display.
 +  Ok(
 +    frame == display
 +      || !native.has_window_style(WS_THICKFRAME)
-+        && covers(&frame, &display),
++        && covers(&frame, &display)
++        && (!native.is_game() || covers(&display, &frame)),
 +  )
 +}
 +
@@ -1861,7 +1918,7 @@ index 131e7df8..0e581527 100644
    /// Slides in as part of a workspace switch (`workspace_switch`).
    SlideIn(&'a WorkspaceSlide),
  
-@@ -878,6 +1084,10 @@ enum MoveHint<'a> {
+@@ -878,6 +1105,10 @@ enum MoveHint<'a> {
    Instant,
  }
  
@@ -1872,7 +1929,7 @@ index 131e7df8..0e581527 100644
  /// Where a window's move animation starts.
  #[cfg(target_os = "windows")]
  #[derive(Debug)]
-@@ -893,14 +1103,87 @@ struct MoveAnimationStart {
+@@ -893,14 +1124,87 @@ struct MoveAnimationStart {
  
    /// How long the window waits at `from` before it starts moving.
    delay: Duration,
@@ -1963,7 +2020,7 @@ index 131e7df8..0e581527 100644
  /// displayed workspace slide in (`workspace_switch`), or skip animating.
  #[cfg(target_os = "windows")]
  fn move_animation_start(
-@@ -908,15 +1191,19 @@ fn move_animation_start(
+@@ -908,15 +1212,19 @@ fn move_animation_start(
    target: &Rect,
    should_restore: bool,
    move_hint: MoveHint,
@@ -1986,7 +2043,7 @@ index 131e7df8..0e581527 100644
  
    match move_hint {
      MoveHint::Instant => return None,
-@@ -925,7 +1212,9 @@ fn move_animation_start(
+@@ -925,7 +1233,9 @@ fn move_animation_start(
          .then(|| slide_in_start(window, target, workspace_slide, config))
          .flatten();
      }
@@ -1997,7 +2054,7 @@ index 131e7df8..0e581527 100644
    }
  
    let is_fullscreen = matches!(
-@@ -936,7 +1225,10 @@ fn move_animation_start(
+@@ -936,7 +1246,10 @@ fn move_animation_start(
    // `prev_state` can stay fullscreen long after the window left
    // fullscreen, so also check that the window still covers its workspace.
    let is_leaving_fullscreen = !is_fullscreen
@@ -2009,7 +2066,7 @@ index 131e7df8..0e581527 100644
      && window
        .workspace()
        .and_then(|workspace| workspace.max_workspace_rect().ok())
-@@ -955,17 +1247,22 @@ fn move_animation_start(
+@@ -955,17 +1268,22 @@ fn move_animation_start(
      && is_positionable
      && matches!(window.display_state(), DisplayState::Shown)
      && (is_fullscreen
@@ -2038,7 +2095,7 @@ index 131e7df8..0e581527 100644
  
    if current == *target {
      return None;
-@@ -975,34 +1272,49 @@ fn move_animation_start(
+@@ -975,34 +1293,49 @@ fn move_animation_start(
      || current.height() != target.height();
  
    // Entering or leaving fullscreen is animated by the `fullscreen` config
@@ -2101,7 +2158,7 @@ index 131e7df8..0e581527 100644
    })
  }
  
-@@ -1026,10 +1338,8 @@ fn slide_in_start(
+@@ -1026,10 +1359,8 @@ fn slide_in_start(
    // animation are ignored.
    let is_slidable = switch_config.enabled
      && *hide_method != HideMethod::PlaceInCorner
@@ -2114,7 +2171,7 @@ index 131e7df8..0e581527 100644
  
    if !is_slidable {
      return None;
-@@ -1064,6 +1374,9 @@ fn slide_in_start(
+@@ -1064,6 +1395,9 @@ fn slide_in_start(
      animate_size: false,
      config: switch_config.slide(),
      delay,
@@ -2124,7 +2181,7 @@ index 131e7df8..0e581527 100644
    })
  }
  
-@@ -1436,7 +1749,11 @@ fn apply_border_effect(
+@@ -1436,7 +1770,11 @@ fn apply_border_effect(
    window: &WindowContainer,
    effect_config: &WindowEffectConfig,
  ) {
@@ -2137,7 +2194,7 @@ index 131e7df8..0e581527 100644
      Some(&effect_config.border.color)
    } else {
      None
-@@ -1447,11 +1764,14 @@ fn apply_border_effect(
+@@ -1447,11 +1785,14 @@ fn apply_border_effect(
    let native = window.native().clone();
    let border_color = border_color.cloned();
  
@@ -2156,7 +2213,7 @@ index 131e7df8..0e581527 100644
    });
  }
  
-@@ -1470,7 +1790,11 @@ fn apply_corner_effect(
+@@ -1470,7 +1811,11 @@ fn apply_corner_effect(
    window: &WindowContainer,
    effect_config: &WindowEffectConfig,
  ) {
@@ -2170,10 +2227,10 @@ index 131e7df8..0e581527 100644
    } else {
      &CornerStyle::Default
 diff --git a/packages/wm/src/commands/window/manage_window.rs b/packages/wm/src/commands/window/manage_window.rs
-index 2eb5e474..8e3bcb02 100644
+index 2eb5e474..bb13a5cf 100644
 --- a/packages/wm/src/commands/window/manage_window.rs
 +++ b/packages/wm/src/commands/window/manage_window.rs
-@@ -1,6 +1,11 @@
+@@ -1,8 +1,16 @@
  use anyhow::Context;
  use tracing::info;
 -use wm_common::{try_warn, WindowRuleEvent, WindowState, WmEvent};
@@ -2185,8 +2242,13 @@ index 2eb5e474..8e3bcb02 100644
 +use wm_platform::NativeWindowWindowsExt;
  use wm_platform::{NativeWindow, RectDelta};
  
++#[cfg(target_os = "windows")]
++use crate::events::fills_display;
++
  use crate::{
-@@ -10,10 +15,11 @@ use crate::{
+   commands::{
+     container::{attach_container, set_focused_descendant},
+@@ -10,10 +18,11 @@ use crate::{
    },
    models::{
      Container, Monitor, NativeWindowProperties, NonTilingWindow,
@@ -2199,7 +2261,7 @@ index 2eb5e474..8e3bcb02 100644
    wm_state::WmState,
  };
  
-@@ -54,6 +60,10 @@ pub fn manage_window(
+@@ -54,6 +63,10 @@ pub fn manage_window(
    if let Some(window) = updated_window {
      info!("New window managed: {window}");
  
@@ -2210,7 +2272,7 @@ index 2eb5e474..8e3bcb02 100644
      state.emit_event(WmEvent::WindowManaged {
        managed_window: window.to_dto()?,
      });
-@@ -71,6 +81,13 @@ pub fn manage_window(
+@@ -71,6 +84,13 @@ pub fn manage_window(
        window.workspace().context("No workspace.")?,
      );
  
@@ -2224,7 +2286,7 @@ index 2eb5e474..8e3bcb02 100644
      // Sibling containers need to be redrawn if the window is tiling.
      state.pending_sync.queue_container_to_redraw(
        if window.state() == WindowState::Tiling {
-@@ -166,14 +183,26 @@ fn create_window(
+@@ -166,14 +186,27 @@ fn create_window(
      .context("No nearest workspace.")?;
  
    let gaps_config = config.value.gaps.clone();
@@ -2232,6 +2294,7 @@ index 2eb5e474..8e3bcb02 100644
 -    window_state_to_create(&native_properties, &nearest_monitor, config)?;
 +  let is_game = is_game(&native_window);
 +  let window_state = window_state_to_create(
++    &native_window,
 +    &native_properties,
 +    &nearest_monitor,
 +    is_game,
@@ -2254,7 +2317,7 @@ index 2eb5e474..8e3bcb02 100644
    };
  
    let target_workspace =
-@@ -190,7 +219,11 @@ fn create_window(
+@@ -190,7 +223,11 @@ fn create_window(
    // the original width/height of the window and optionally position it in
    // the center of the workspace.
    let is_same_workspace = nearest_workspace.id() == target_workspace.id();
@@ -2267,7 +2330,7 @@ index 2eb5e474..8e3bcb02 100644
      let placement = if !is_same_workspace || prefers_centered {
        native_properties
          .frame
-@@ -235,7 +268,7 @@ fn create_window(
+@@ -235,7 +272,7 @@ fn create_window(
        border_delta,
        None,
        floating_placement,
@@ -2276,8 +2339,13 @@ index 2eb5e474..8e3bcb02 100644
        Vec::new(),
        None,
      )
-@@ -265,37 +298,36 @@ fn create_window(
+@@ -263,39 +300,47 @@ fn create_window(
+ ///
+ /// Note that maximized windows are initialized as tiling.
  fn window_state_to_create(
++  // LINT: `native_window` is only used on Windows.
++  #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
++  native_window: &NativeWindow,
    native_properties: &NativeWindowProperties,
    nearest_monitor: &Monitor,
 +  is_game: bool,
@@ -2298,19 +2366,27 @@ index 2eb5e474..8e3bcb02 100644
 -  // workspace, it would still not be initialized as fullscreen. The window
 -  // needs to be within the workspace's outer gaps by at least 1px on each
 -  // side.
-+  // Only windows that cover the whole display are fullscreen.
-   if !native_properties.is_maximized
+-  if !native_properties.is_maximized
 -    && native_properties
 -      .frame
 -      .inset(1)
 -      .contains_rect(&nearest_workspace.max_workspace_rect()?)
-+    && covers(
-+      &native_properties.frame,
-+      &nearest_monitor.native_properties().bounds,
-+    )
-   {
+-  {
 -    return Ok(WindowState::Fullscreen(
 -      config
++  let display = nearest_monitor.native_properties().bounds;
++
++  #[cfg(target_os = "windows")]
++  let game_fills_display =
++    is_game.then(|| fills_display(native_window, &display));
++  #[cfg(not(target_os = "windows"))]
++  let game_fills_display = None;
++
++  // Only windows that cover the whole display are fullscreen.
++  if game_fills_display.unwrap_or_else(|| {
++    !native_properties.is_maximized
++      && covers(&native_properties.frame, &display)
++  }) {
 +    return Ok(WindowState::Fullscreen(FullscreenStateConfig {
 +      maximized: false,
 +      ..config
@@ -2332,7 +2408,7 @@ index 2eb5e474..8e3bcb02 100644
    }
  
    // Initialize windows that can't be resized as floating.
-@@ -308,36 +340,67 @@ fn window_state_to_create(
+@@ -308,36 +353,67 @@ fn window_state_to_create(
    Ok(WindowState::default_from_config(&config.value))
  }
  
@@ -2417,7 +2493,7 @@ index 2eb5e474..8e3bcb02 100644
  
      if let Some(sibling) = sibling {
        return Ok((
-@@ -349,7 +412,7 @@ fn insertion_target(
+@@ -349,7 +425,7 @@ fn insertion_target(
  
    // Default to appending to workspace.
    Ok((
@@ -2758,15 +2834,17 @@ index 00000000..bb925aa8
 +}
 diff --git a/packages/wm/src/events/check_window_modes.rs b/packages/wm/src/events/check_window_modes.rs
 new file mode 100644
-index 00000000..d886aa8a
+index 00000000..d52d606a
 --- /dev/null
 +++ b/packages/wm/src/events/check_window_modes.rs
-@@ -0,0 +1,277 @@
+@@ -0,0 +1,295 @@
 +use std::time::{Duration, Instant};
 +
 +use anyhow::Context;
 +use wm_common::{DisplayState, FullscreenStateConfig, WindowState};
-+use wm_platform::{NativeWindowWindowsExt, Rect, WS_MAXIMIZEBOX, WS_THICKFRAME};
++use wm_platform::{
++  NativeWindow, NativeWindowWindowsExt, Rect, WS_MAXIMIZEBOX, WS_THICKFRAME,
++};
 +
 +use crate::{
 +  animations::AnimationKind,
@@ -2803,13 +2881,29 @@ index 00000000..d886aa8a
 +    || window.state().is_maximized_tile())
 +    && covers(&window.to_rect()?, &properties.bounds);
 +
-+  Ok(Some(ObservedWindow {
++  let observed = ObservedWindow {
 +    is_zoomed: native.is_maximized()?,
 +    covers_display: covers(&frame, &properties.bounds) && !is_large_tile,
 +    fills_free_area: covers(&frame, &properties.working_area),
 +    has_frame: native.has_window_style(WS_THICKFRAME),
 +    can_zoom: native.has_window_style(WS_MAXIMIZEBOX),
++  };
++
++  Ok(Some(if native.is_game() {
++    observed
++      .of_game(!is_large_tile && fills_display(&native, &properties.bounds))
++  } else {
++    observed
 +  }))
++}
++
++/// Whether the picture of a window, without its title bar and frame, fills
++/// a display. That's how games are told to be fullscreen: some of them do it
++/// maximized, or keep the styles of a frame that isn't seen.
++pub fn fills_display(native: &NativeWindow, display: &Rect) -> bool {
++  native
++    .client_frame()
++    .is_ok_and(|client| covers(&client, display))
 +}
 +
 +/// Compares the windows that are due with how they really look, and follows
@@ -3774,10 +3868,10 @@ index dc7db886..4f066d1e 100644
    fn display_state(&self) -> DisplayState;
 diff --git a/packages/wm/src/window_mode.rs b/packages/wm/src/window_mode.rs
 new file mode 100644
-index 00000000..f126fab1
+index 00000000..4f8edb9e
 --- /dev/null
 +++ b/packages/wm/src/window_mode.rs
-@@ -0,0 +1,765 @@
+@@ -0,0 +1,819 @@
 +//! How a window goes between its normal place, fullscreen and maximized.
 +
 +use std::{
@@ -3911,6 +4005,20 @@ index 00000000..f126fab1
 +  pub can_zoom: bool,
 +}
 +
++impl ObservedWindow {
++  /// Goes by the picture of a game rather than by its styles: it's
++  /// fullscreen if that fills the display, whether or not it's maximized,
++  /// and in a window if it has a title bar, however large that is.
++  pub fn of_game(self, fills_display: bool) -> Self {
++    Self {
++      is_zoomed: self.is_zoomed && !fills_display,
++      covers_display: fills_display,
++      has_frame: self.has_frame && !fills_display,
++      ..self
++    }
++  }
++}
++
 +/// Whether the visible frame of a window covers an area.
 +pub fn covers(frame: &Rect, area: &Rect) -> bool {
 +  frame.contains_rect(&area.inset(COVER_TOLERANCE))
@@ -3928,16 +4036,17 @@ index 00000000..f126fab1
 +  new_mode == WindowMode::Fullscreen && mode != new_mode && !is_game
 +}
 +
-+/// Whether a key that asks for fullscreen leaves a window alone: a game that
-+/// is fullscreen by itself. Out of it by key, it would still take itself for
++/// Whether a key that asks for fullscreen leaves a game alone, as it is
++/// fullscreen by itself. Out of it by key, it would still take itself for
 +/// fullscreen, and neither its own setting nor the key would bring it back.
-+/// `by_key`: a key made it fullscreen, so a key may end it.
++/// `by_key`: a key made it fullscreen, so a key may end it. The WM doesn't
++/// maximize it for that, so a maximized one did it itself since.
 +pub fn is_games_own_fullscreen(
-+  mode: Option<WindowMode>,
-+  is_game: bool,
++  fills_display: bool,
++  is_zoomed: bool,
 +  by_key: bool,
 +) -> bool {
-+  mode == Some(WindowMode::Fullscreen) && is_game && !by_key
++  fills_display && (is_zoomed || !by_key)
 +}
 +
 +/// Gets where a maximized window should return to when Windows restores it:
@@ -4487,16 +4596,55 @@ index 00000000..f126fab1
 +    assert!(!needs_repaint(Normal, MaximizedTile, false));
 +  }
 +
++  /// Age of Empires II drops its frame and has the OS maximize it.
++  #[test]
++  fn a_game_can_be_fullscreen_by_being_maximized() {
++    let game = |fills_display| {
++      ObservedWindow {
++        is_zoomed: true,
++        covers_display: true,
++        ..Default::default()
++      }
++      .of_game(fills_display)
++    };
++
++    for mode in [Normal, Fullscreen] {
++      assert_eq!(mode.follow(&game(true), true), Fullscreen);
++      assert_eq!(mode.follow(&game(false), true), MaximizedTile);
++    }
++  }
++
++  /// Its frame can be as large as the display.
++  #[test]
++  fn a_game_with_a_title_bar_is_in_a_window() {
++    let game = |fills_display| {
++      ObservedWindow {
++        covers_display: true,
++        has_frame: true,
++        ..Default::default()
++      }
++      .of_game(fills_display)
++    };
++
++    for mode in [Normal, Fullscreen] {
++      assert_eq!(mode.follow(&game(false), true), Normal);
++      assert_eq!(mode.follow(&game(true), true), Fullscreen);
++    }
++  }
++
 +  #[test]
 +  fn a_key_leaves_a_game_in_its_own_fullscreen() {
-+    assert!(is_games_own_fullscreen(Some(Fullscreen), true, false));
++    assert!(is_games_own_fullscreen(true, false, false));
++    assert!(is_games_own_fullscreen(true, true, false));
++
++    // It was made fullscreen by a key, and then by its own setting.
++    assert!(is_games_own_fullscreen(true, true, true));
 +
 +    // One that a key made fullscreen goes back, one in a window goes
-+    // fullscreen, and a video is no game.
-+    assert!(!is_games_own_fullscreen(Some(Fullscreen), true, true));
-+    assert!(!is_games_own_fullscreen(Some(Normal), true, false));
-+    assert!(!is_games_own_fullscreen(Some(Fullscreen), false, false));
-+    assert!(!is_games_own_fullscreen(None, true, false));
++    // fullscreen.
++    assert!(!is_games_own_fullscreen(true, false, true));
++    assert!(!is_games_own_fullscreen(false, true, false));
++    assert!(!is_games_own_fullscreen(false, false, false));
 +  }
 +
 +  #[test]
@@ -4544,10 +4692,18 @@ index 00000000..f126fab1
 +  }
 +}
 diff --git a/packages/wm/src/wm.rs b/packages/wm/src/wm.rs
-index 10abcb10..58c32a03 100644
+index 10abcb10..62fe281d 100644
 --- a/packages/wm/src/wm.rs
 +++ b/packages/wm/src/wm.rs
-@@ -43,9 +43,10 @@ use crate::{
+@@ -36,16 +36,17 @@ use crate::{
+     },
+   },
+   events::{
+-    handle_display_settings_changed, handle_mouse_move,
++    fills_display, handle_display_settings_changed, handle_mouse_move,
+     handle_window_destroyed, handle_window_focused, handle_window_hidden,
+     handle_window_minimize_ended, handle_window_minimized,
+     handle_window_moved_or_resized, handle_window_shown,
      handle_window_title_changed,
    },
    ipc_server::IpcServer,
@@ -4598,16 +4754,12 @@ index 10abcb10..58c32a03 100644
                shown_on_top: shown_on_top
                  .unwrap_or(fullscreen_defaults.shown_on_top),
              }),
-@@ -680,24 +700,53 @@ impl WindowManager {
+@@ -680,24 +700,49 @@ impl WindowManager {
          shown_on_top,
        } => match subject_container.as_window_container() {
          Ok(window) => {
 +          #[cfg(target_os = "windows")]
-+          if is_games_own_fullscreen(
-+            WindowMode::of(&window.state()),
-+            window.native().is_game(),
-+            state.taken_frames.contains_key(&window.native().id()),
-+          ) {
++          if is_in_own_fullscreen(&window, state) {
 +            return Ok(());
 +          }
 +
@@ -4654,10 +4806,26 @@ index 10abcb10..58c32a03 100644
            Ok(())
          }
          _ => Ok(()),
-@@ -819,3 +868,42 @@ impl WindowManager {
+@@ -819,3 +864,58 @@ impl WindowManager {
      }
    }
  }
++
++/// Whether a window is a game in its own fullscreen. Asks the window, as
++/// the WM might not have noticed yet.
++#[cfg(target_os = "windows")]
++fn is_in_own_fullscreen(window: &WindowContainer, state: &WmState) -> bool {
++  let native = window.native().clone();
++
++  native.is_game()
++    && state.nearest_monitor(&native).is_some_and(|monitor| {
++      is_games_own_fullscreen(
++        fills_display(&native, &monitor.native_properties().bounds),
++        native.is_maximized().unwrap_or(false),
++        state.taken_frames.contains_key(&native.id()),
++      )
++    })
++}
 +
 +/// Takes the frame off a game that a key made fullscreen, which would else
 +/// cover the display with its title bar still there, and gives it back.
