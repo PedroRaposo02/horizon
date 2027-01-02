@@ -232,6 +232,7 @@ pub struct Config {
     pub widgets: Widgets,
     pub peek: Peek,
     pub tiling: crate::glaze::Tiling,
+    pub calm: crate::calm::Calm,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -804,6 +805,7 @@ impl Config {
             widgets: section(&t, "widgets"),
             peek: section(&t, "peek"),
             tiling: section(&t, "tiling"),
+            calm: section(&t, "calm"),
         };
         c.repair();
         c

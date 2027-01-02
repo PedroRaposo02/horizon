@@ -7,6 +7,7 @@ pub mod agents;
 pub mod apps;
 mod arke;
 pub mod audio;
+pub mod calm;
 pub mod clipboard;
 pub mod covers;
 pub mod chord;

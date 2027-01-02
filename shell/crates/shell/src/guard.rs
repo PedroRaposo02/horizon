@@ -48,6 +48,7 @@ pub fn watch(pid: u32) {
         notify::hide_snips(false);
         notify::silence(&[]);
         taskbar::restore();
+        vitral_platform::calm::wake();
     }
     let second = Duration::from_secs(1);
     std::thread::sleep(second * 2);

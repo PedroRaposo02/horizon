@@ -52,6 +52,8 @@ pub enum Ev {
     Ending,
     /// Another instance was started with this request.
     Call(Call),
+    /// Somebody is there again. Only while `calm` listens.
+    Input,
     /// The colour of the wallpaper that is about to come, 0xRRGGBB.
     /// See `sets::pack`.
     Colour(u32),
@@ -212,6 +214,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_CLIPBOARDUPDATE => push(Ev::Clipboard),
             WM_SETTINGCHANGE => push(Ev::Settings(w.0 as u32)),
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Display),
+            WM_INPUT => {
+                push(Ev::Input);
+                return DefWindowProcW(h, m, w, l);
+            }
             WM_POWERBROADCAST => match w.0 as u32 {
                 PBT_APMRESUMEAUTOMATIC => push(Ev::Resumed),
                 PBT_POWERSETTINGCHANGE => {

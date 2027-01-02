@@ -109,6 +109,8 @@ pub enum Tick {
     /// The screens are on and have stopped changing: is everything in its place?
     Settle,
     Trim,
+    /// Does the wallpaper stand still? See `calm`.
+    Calm,
     /// Nothing has been open for a while.
     Rest,
     /// The second click of a double click on a tray icon did not come.
@@ -205,6 +207,7 @@ pub struct App {
     pub shown: Shown,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
+    pub calm: crate::calm::Calm,
     pub unsaved: Unsaved,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
@@ -377,6 +380,7 @@ impl App {
             shown: Shown::default(),
             dirty: topic::ALL,
             timers: vec![],
+            calm: Default::default(),
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
             walls: HashMap::new(),
@@ -447,7 +451,10 @@ impl App {
         a.tidy();
         if !run.trial && !run.hands_off {
             if !run.setup {
-                util::thread("wallpaper keeper", || os::wallpaper::keep(|| crate::fan::tell(true)));
+                util::thread("wallpaper keeper", || {
+                    os::calm::wake();
+                    os::wallpaper::keep(|| crate::fan::tell(true))
+                });
             }
         }
         a.look();
@@ -464,7 +471,7 @@ impl App {
         a.wallpaper(false);
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look, Tick::Calm] {
             a.at(t, now);
         }
         a.arrived();
@@ -916,6 +923,7 @@ impl App {
                     self.after(Tick::Rest, 45_000);
                 }
             }
+            Tick::Calm => self.calm(),
             Tick::TrayClick => self.tray_click = None,
             Tick::TrayMenu => self.tray_foreground(true),
         }
@@ -985,9 +993,11 @@ impl App {
                 }
                 self.after(Tick::Display, 400);
             }
+            Ev::Input => self.calm_ends(),
             Ev::Display => {
                 self.after(Tick::Display, 400);
                 self.later(Tick::Settle, SETTLE);
+                self.calm_later();
             }
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
@@ -1040,6 +1050,7 @@ impl App {
             Ev::Call(Call::Peek) => self.peek_key(!keys::PEEKING.load(Relaxed)),
             Ev::Colour(c) => {
                 self.wall_told = Some(Instant::now());
+                self.calm_later();
                 let (c, of) = vitral_core::sets::unpack(c);
                 self.st.accent = c;
                 self.belongs(of);
@@ -2906,6 +2917,9 @@ impl App {
                 notify::play(wave(*c));
             }
         }
+        if was.calm != now.calm {
+            self.after(Tick::Calm, 0);
+        }
         if was.tiling != now.tiling {
             self.side_by_side();
         }
@@ -2990,6 +3004,7 @@ impl App {
     fn leave(&mut self) {
         self.screen_time();
         self.save();
+        self.calm_leaves();
         audio::stop_listening();
         keys::stop();
         os::desktop::stop();
