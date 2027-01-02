@@ -2743,6 +2743,947 @@ index 80d9f92c..82a1ed0f 100644
 +    assert!(redrawn.contains_key(&window.id()));
 +  }
 +}
+diff --git a/packages/wm/src/display_memory.rs b/packages/wm/src/display_memory.rs
+new file mode 100644
+index 00000000..383c1d31
+--- /dev/null
++++ b/packages/wm/src/display_memory.rs
+@@ -0,0 +1,935 @@
++//! Which workspaces were on which display, so that they go back to it once
++//! it returns: after streaming to a virtual display, unplugging or sleep.
++//!
++//! Lives as long as the WM, and only does something as displays change.
++
++use std::{
++  collections::{HashMap, HashSet},
++  time::{Duration, Instant},
++};
++
++use anyhow::Context;
++use uuid::Uuid;
++use wm_common::{VecDequeExt, WindowState, WmEvent};
++#[cfg(target_os = "windows")]
++use wm_platform::NativeWindowWindowsExt;
++use wm_platform::{Display, Rect, WindowId};
++
++use crate::{
++  commands::{
++    container::{move_container_within_tree, set_focused_descendant},
++    workspace::{
++      activate_workspace, deactivate_workspace, sort_workspaces,
++    },
++  },
++  models::{Monitor, NativeMonitorProperties, WindowContainer},
++  traits::{CommonGetters, WindowGetters},
++  user_config::UserConfig,
++  wm_state::WmState,
++};
++
++/// For this long after a change of displays, windows that are moved or
++/// minimized were so by the OS and not by the user.
++const SETTLE_TIME: Duration = Duration::from_millis(1000);
++
++/// What identifies a display across being gone. Handles and names like
++/// `DISPLAY1` are given to other displays meanwhile.
++#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
++pub struct DisplayKey {
++  path: Option<String>,
++  hardware: Option<String>,
++
++  /// Only for displays that have nothing better.
++  name: Option<String>,
++}
++
++impl DisplayKey {
++  fn of(properties: &NativeMonitorProperties) -> Self {
++    #[cfg(target_os = "windows")]
++    let (path, hardware) =
++      (properties.device_path.clone(), properties.hardware_id.clone());
++    #[cfg(target_os = "macos")]
++    let (path, hardware) = (Some(properties.device_uuid.clone()), None);
++
++    let name = (path.is_none() && hardware.is_none())
++      .then(|| properties.device_name.clone());
++
++    Self {
++      path,
++      hardware,
++      name,
++    }
++  }
++
++  /// Finds this display among others. The path can differ after the display
++  /// was plugged in elsewhere, so a model that is there once will do.
++  fn find<'a>(&self, displays: &'a [Self]) -> Option<&'a Self> {
++    displays.iter().find(|display| *display == self).or_else(|| {
++      let mut same = displays.iter().filter(|display| {
++        self.hardware.is_some() && display.hardware == self.hardware
++      });
++
++      same.next().filter(|_| same.next().is_none())
++    })
++  }
++}
++
++/// Where a floating window is, or would be.
++#[derive(Clone, Debug, PartialEq)]
++struct Placement {
++  rect: Rect,
++  is_custom: bool,
++}
++
++#[derive(Clone, Debug, PartialEq)]
++struct WorkspaceSnapshot {
++  name: String,
++  display: DisplayKey,
++  is_displayed: bool,
++  windows: HashMap<Uuid, Placement>,
++}
++
++/// Displays and workspaces at one moment.
++#[derive(Clone, Debug, Default, PartialEq)]
++pub struct Snapshot {
++  displays: Vec<DisplayKey>,
++  bounds: Vec<Rect>,
++  workspaces: Vec<WorkspaceSnapshot>,
++}
++
++impl Snapshot {
++  pub fn take(state: &WmState) -> Self {
++    let monitors = state.monitors();
++
++    let workspaces = monitors
++      .iter()
++      .flat_map(|monitor| {
++        let display = DisplayKey::of(&monitor.native_properties());
++
++        monitor.workspaces().into_iter().map(move |workspace| {
++          WorkspaceSnapshot {
++            name: workspace.config().name,
++            display: display.clone(),
++            is_displayed: workspace.is_displayed(),
++            windows: windows_in(&workspace.into())
++              .map(|window| {
++                let placement = Placement {
++                  rect: window.floating_placement(),
++                  is_custom: window.has_custom_floating_placement(),
++                };
++                (window.id(), placement)
++              })
++              .collect(),
++          }
++        })
++      })
++      .collect();
++
++    let properties = monitors.iter().map(Monitor::native_properties);
++
++    Self {
++      displays: properties.clone().map(|p| DisplayKey::of(&p)).collect(),
++      bounds: properties.map(|p| p.bounds).collect(),
++      workspaces,
++    }
++  }
++
++  fn workspace(&self, name: &str) -> Option<&WorkspaceSnapshot> {
++    self.workspaces.iter().find(|w| w.name == name)
++  }
++}
++
++/// A workspace whose display is gone.
++#[derive(Clone, Debug)]
++struct Home {
++  display: DisplayKey,
++
++  /// Where the WM has put it. Elsewhere, the user has moved it.
++  stand_in: DisplayKey,
++
++  windows: HashMap<Uuid, Placement>,
++}
++
++/// A workspace that goes back to its display, with the places of its
++/// floating windows there.
++#[derive(Clone, Debug, PartialEq)]
++pub struct Return {
++  workspace: String,
++  display: DisplayKey,
++  windows: HashMap<Uuid, Placement>,
++}
++
++#[derive(Debug, Default)]
++pub struct DisplayMemory {
++  homes: HashMap<String, Home>,
++
++  /// Workspaces from before the first display was gone. Others that are
++  /// opened on a stand-in don't belong to it.
++  known: HashSet<String>,
++
++  /// The workspace that each display showed as it went.
++  displayed: HashMap<DisplayKey, String>,
++
++  /// Until when the OS may still be moving windows around.
++  settles_at: Option<Instant>,
++
++  /// Windows to compare with how they look once the displays are known.
++  postponed: Vec<WindowId>,
++}
++
++impl DisplayMemory {
++  /// Compares the layout from before a change of displays with the one that
++  /// the WM made of it, and tells which workspaces go home.
++  fn update(&mut self, before: &Snapshot, after: &Snapshot) -> Vec<Return> {
++    // The user has given these another place.
++    self.homes.retain(|name, home| {
++      before.workspace(name).is_some_and(|workspace| {
++        workspace.display == home.stand_in
++          && home.windows.keys().any(|id| workspace.windows.contains_key(id))
++      })
++    });
++
++    if self.homes.is_empty() {
++      self.known =
++        before.workspaces.iter().map(|w| w.name.clone()).collect();
++    }
++
++    let stand_ins = self
++      .homes
++      .values()
++      .map(|home| home.stand_in.clone())
++      .collect::<HashSet<_>>();
++
++    for workspace in &before.workspaces {
++      // A monitor of the WM can also have become another display while its
++      // own is still there.
++      if let Some(display) = workspace.display.find(&after.displays) {
++        let now = after.workspace(&workspace.name);
++
++        if now.is_none_or(|now| now.display == *display) {
++          continue;
++        }
++      }
++
++      let is_guest = stand_ins.contains(&workspace.display)
++        && !self.known.contains(&workspace.name);
++
++      if workspace.is_displayed && !is_guest {
++        self
++          .displayed
++          .insert(workspace.display.clone(), workspace.name.clone());
++      }
++
++      if is_guest || workspace.windows.is_empty() {
++        continue;
++      }
++
++      self.homes.entry(workspace.name.clone()).or_insert_with(|| Home {
++        display: workspace.display.clone(),
++        stand_in: workspace.display.clone(),
++        windows: workspace.windows.clone(),
++      });
++    }
++
++    let mut returns = Vec::new();
++
++    self.homes.retain(|name, home| {
++      let Some(now) = after.workspace(name) else {
++        return false;
++      };
++
++      home.stand_in = now.display.clone();
++
++      let Some(display) = home.display.find(&after.displays) else {
++        return true;
++      };
++
++      returns.push(Return {
++        workspace: name.clone(),
++        display: display.clone(),
++        windows: std::mem::take(&mut home.windows),
++      });
++      false
++    });
++
++    returns.sort_by(|a, b| a.workspace.cmp(&b.workspace));
++    returns
++  }
++
++  /// Takes the workspace that each display of these showed as it went.
++  fn take_displayed(
++    &mut self,
++    displays: &[DisplayKey],
++  ) -> Vec<(DisplayKey, String)> {
++    let mut taken = Vec::new();
++
++    self.displayed.retain(|key, name| match key.find(displays) {
++      Some(display) => {
++        taken.push((display.clone(), name.clone()));
++        false
++      }
++      None => true,
++    });
++
++    taken
++  }
++
++  /// Whether the displays have just changed.
++  pub fn is_settling(&self) -> bool {
++    self.settles_at.is_some_and(|time| Instant::now() < time)
++  }
++}
++
++/// Brings workspaces back to their displays, after the monitors in the tree
++/// were matched with the displays. `before`: from before that.
++///
++/// Returns the ones that are home again, for [`restore_placements`].
++pub fn return_workspaces(
++  before: &Snapshot,
++  state: &mut WmState,
++  config: &UserConfig,
++) -> anyhow::Result<Vec<Return>> {
++  let after = Snapshot::take(state);
++
++  if (&before.displays, &before.bounds) != (&after.displays, &after.bounds)
++  {
++    state.display_memory.settles_at = Some(Instant::now() + SETTLE_TIME);
++  }
++
++  let focused = state.focused_container();
++  let returns = state.display_memory.update(before, &after);
++  let displayed = state.display_memory.take_displayed(&after.displays);
++
++  for back in &returns {
++    let workspace = state
++      .workspace_by_name(&back.workspace)
++      .context("No workspace.")?;
++    let monitor =
++      monitor_by_key(&back.display, state).context("No monitor.")?;
++
++    if workspace.monitor().is_some_and(|m| m.id() == monitor.id()) {
++      continue;
++    }
++
++    tracing::info!("Workspace goes back: {workspace} to {monitor}");
++
++    move_container_within_tree(
++      &workspace.clone().into(),
++      &monitor.clone().into(),
++      monitor.child_count(),
++      state,
++    )?;
++    sort_workspaces(&monitor, config)?;
++
++    state.emit_event(WmEvent::WorkspaceUpdated {
++      updated_workspace: workspace.to_dto()?,
++    });
++  }
++
++  // Before a display asks for the workspace that it showed.
++  remove_empty_workspaces(state)?;
++
++  if returns.is_empty() && displayed.is_empty() {
++    return Ok(Vec::new());
++  }
++
++  // A display can't be without a workspace.
++  for monitor in state.monitors() {
++    if monitor.child_count() > 0 {
++      continue;
++    }
++
++    let key = DisplayKey::of(&monitor.native_properties());
++    let name = displayed
++      .iter()
++      .find(|(display, _)| *display == key)
++      .map(|(_, name)| name.as_str())
++      .filter(|name| {
++        config
++          .inactive_workspace_configs(&state.workspaces())
++          .iter()
++          .any(|config| config.name == *name)
++      });
++
++    activate_workspace(name, Some(monitor), state, config)?;
++  }
++
++  for (display, name) in &displayed {
++    let workspace = state.workspace_by_name(name);
++
++    if let (Some(monitor), Some(workspace)) =
++      (monitor_by_key(display, state), workspace)
++    {
++      if workspace.monitor().is_some_and(|m| m.id() == monitor.id()) {
++        monitor
++          .borrow_child_focus_order_mut()
++          .shift_to_index(0, workspace.id());
++      }
++    }
++  }
++
++  // The focus stays where it is, unless that was an empty workspace.
++  if let Some(window) =
++    focused.and_then(|focused| focused.as_window_container().ok())
++  {
++    set_focused_descendant(&window.into(), None);
++  } else {
++    state.pending_sync.queue_focus_change();
++  }
++
++  remove_empty_workspaces(state)?;
++
++  Ok(returns)
++}
++
++/// Removes empty workspaces that were displayed on a display that is gone,
++/// or for as long as another one was.
++fn remove_empty_workspaces(state: &mut WmState) -> anyhow::Result<()> {
++  for workspace in state.workspaces() {
++    if !workspace.config().keep_alive
++      && !workspace.has_children()
++      && !workspace.is_displayed()
++    {
++      deactivate_workspace(workspace, state)?;
++    }
++  }
++
++  Ok(())
++}
++
++/// Gives floating windows their old place, and looks at the windows that had
++/// to wait for the displays. Comes last in a change of displays.
++pub fn restore_placements(returns: &[Return], state: &mut WmState) {
++  for back in returns {
++    let Some(workspace) = state.workspace_by_name(&back.workspace) else {
++      continue;
++    };
++
++    for window in windows_in(&workspace.into()) {
++      if let Some(placement) = back.windows.get(&window.id()) {
++        window.set_floating_placement(placement.rect.clone());
++        window.set_has_custom_floating_placement(placement.is_custom);
++      }
++    }
++  }
++
++  let now = Instant::now();
++
++  for id in std::mem::take(&mut state.display_memory.postponed) {
++    state.mode_checks.observe(id, now);
++  }
++}
++
++/// Whether the displays are others than the WM knows, and the event that
++/// says so is still to come, or there are none (e.g. during sleep).
++fn are_displays_changing(state: &WmState) -> bool {
++  let bounds = state.dispatcher.sorted_displays().and_then(|displays| {
++    displays.iter().map(Display::bounds).collect::<Result<Vec<_>, _>>()
++  });
++
++  let known = state
++    .monitors()
++    .iter()
++    .map(|monitor| monitor.native_properties().bounds)
++    .collect::<Vec<_>>();
++
++  !bounds.is_ok_and(|bounds| {
++    bounds.len() == known.len()
++      && bounds.iter().all(|bounds| known.contains(bounds))
++  })
++}
++
++/// Whether a window was moved or minimized by the OS, as it does when a
++/// display goes or returns. It gets its place back from the WM then.
++pub fn is_displaced_by_os(
++  window: &WindowContainer,
++  state: &mut WmState,
++) -> bool {
++  // Games choose their place, and change displays themselves.
++  #[cfg(target_os = "windows")]
++  if window.native().is_game() {
++    return false;
++  }
++
++  if matches!(window.state(), WindowState::Fullscreen(_))
++    && !window.state().is_maximized_tile()
++  {
++    return false;
++  }
++
++  if are_displays_changing(state) {
++    return true;
++  }
++
++  let is_settling = state.display_memory.is_settling();
++
++  if is_settling {
++    state.pending_sync.queue_container_to_redraw(window.clone());
++  }
++
++  is_settling
++}
++
++/// Whether windows can't be compared with their display now. They are once
++/// the change of displays is handled.
++pub fn postpone_mode_checks(ids: &[WindowId], state: &mut WmState) -> bool {
++  let is_postponed = !ids.is_empty() && are_displays_changing(state);
++
++  if is_postponed {
++    state.display_memory.postponed.extend(ids);
++  }
++
++  is_postponed
++}
++
++fn monitor_by_key(key: &DisplayKey, state: &WmState) -> Option<Monitor> {
++  state
++    .monitors()
++    .into_iter()
++    .find(|monitor| DisplayKey::of(&monitor.native_properties()) == *key)
++}
++
++fn windows_in(
++  container: &crate::models::Container,
++) -> impl Iterator<Item = WindowContainer> {
++  container
++    .descendants()
++    .filter_map(|descendant| descendant.as_window_container().ok())
++}
++
++#[cfg(all(test, target_os = "windows"))]
++mod tests {
++  use tokio::sync::mpsc;
++  use wm_platform::{Dispatcher, Display};
++
++  use super::*;
++  use crate::{
++    commands::{
++      container::attach_container,
++      monitor::{add_monitor, remove_monitor, sort_monitors},
++    },
++    models::{NonTilingWindow, SplitContainer, TilingWindow, Workspace},
++    traits::{PositionGetters, TilingSizeGetters},
++  };
++
++  const LAPTOP: (&str, i32) = ("BOE", 0);
++  const MONITOR: (&str, i32) = ("HPN", -1920);
++  const STREAM: (&str, i32) = ("RBY", 0);
++
++  fn properties((name, x): (&str, i32)) -> NativeMonitorProperties {
++    let bounds = Rect::from_xy(x, 0, 1920, 1080);
++
++    NativeMonitorProperties {
++      hardware_id: Some(name.into()),
++      device_path: Some(format!("path of {name}")),
++      ..NativeMonitorProperties::mock()
++        .bounds(bounds.clone())
++        .working_area(bounds)
++        .call()
++    }
++  }
++
++  struct Desk {
++    state: WmState,
++    config: UserConfig,
++  }
++
++  impl Desk {
++    /// The laptop with workspace 1, and the monitor with 2 and 3, of which
++    /// it shows 2. Each has a tiled window.
++    fn new() -> Self {
++      let (event_tx, _) = mpsc::unbounded_channel();
++      let (exit_tx, _) = mpsc::unbounded_channel();
++      let path =
++        std::env::temp_dir().join(format!("{}.yaml", Uuid::new_v4()));
++
++      let desk = Self {
++        state: WmState::new(Dispatcher::mock(), event_tx, exit_tx),
++        config: UserConfig::new(Some(path.clone())).unwrap(),
++      };
++      std::fs::remove_file(path).unwrap();
++
++      for (display, names) in
++        [(MONITOR, vec!["2", "3"]), (LAPTOP, vec!["1"])]
++      {
++        let monitor =
++          Monitor::new(Display::mock(), properties(display));
++        attach_container(
++          &monitor.clone().into(),
++          &desk.state.root_container.clone().into(),
++          None,
++        )
++        .unwrap();
++
++        for name in names {
++          let workspace = Workspace::mock()
++            .name(name.into())
++            .tiling_containers(vec![TilingWindow::mock().call().into()])
++            .call();
++          attach_container(
++            &workspace.into(),
++            &monitor.clone().into(),
++            None,
++          )
++          .unwrap();
++        }
++      }
++
++      desk.focus("1");
++      desk
++    }
++
++    /// What `handle_display_settings_changed` does, for these displays.
++    fn change(&mut self, displays: &[(&str, i32)]) {
++      let before = Snapshot::take(&self.state);
++      let mut pending = self.state.monitors();
++      let mut unmatched = Vec::new();
++
++      for display in displays {
++        let properties = properties(*display);
++        let index = pending.iter().position(|monitor| {
++          monitor.native_properties().hardware_id == properties.hardware_id
++        });
++
++        match index {
++          Some(index) => {
++            pending.remove(index).set_native_properties(properties);
++          }
++          None => unmatched.push(properties),
++        }
++      }
++
++      for properties in unmatched {
++        if pending.is_empty() {
++          add_monitor(Display::mock(), properties, &mut self.state)
++            .unwrap();
++        } else {
++          pending.remove(0).set_native_properties(properties);
++        }
++      }
++
++      for monitor in pending {
++        if self.state.monitors().len() > 1 {
++          remove_monitor(monitor, &mut self.state, &self.config).unwrap();
++        }
++      }
++
++      sort_monitors(&self.state.root_container).unwrap();
++      let returns =
++        return_workspaces(&before, &mut self.state, &self.config).unwrap();
++
++      for monitor in self.state.monitors() {
++        if monitor.child_count() == 0 {
++          activate_workspace(
++            None,
++            Some(monitor),
++            &mut self.state,
++            &self.config,
++          )
++          .unwrap();
++        }
++      }
++
++      for window in self.state.windows() {
++        window.set_floating_placement(
++          window.floating_placement().translate_to_center(
++            &window.workspace().unwrap().to_rect().unwrap(),
++          ),
++        );
++      }
++
++      restore_placements(&returns, &mut self.state);
++    }
++
++    fn workspace(&self, name: &str) -> Workspace {
++      self.state.workspace_by_name(name).unwrap()
++    }
++
++    fn window(&self, name: &str) -> WindowContainer {
++      windows_in(&self.workspace(name).into()).next().unwrap()
++    }
++
++    fn focus(&self, name: &str) {
++      set_focused_descendant(&self.window(name).into(), None);
++    }
++
++    fn open(&self, name: &str, display: (&str, i32)) {
++      let workspace = Workspace::mock()
++        .name(name.into())
++        .tiling_containers(vec![TilingWindow::mock().call().into()])
++        .call();
++      let monitor = self.monitor(display);
++      attach_container(&workspace.into(), &monitor.into(), None).unwrap();
++    }
++
++    fn monitor(&self, display: (&str, i32)) -> Monitor {
++      let key = DisplayKey::of(&properties(display));
++      monitor_by_key(&key, &self.state).unwrap()
++    }
++
++    /// Such as `HPN: [2] 3, BOE: [1]`, where brackets are displayed.
++    fn layout(&self) -> String {
++      let monitors = self.state.monitors().into_iter().map(|monitor| {
++        let workspaces =
++          monitor.workspaces().into_iter().map(|workspace| {
++            let name = workspace.config().name;
++            if workspace.is_displayed() {
++              format!("[{name}]")
++            } else {
++              name
++            }
++          });
++
++        format!(
++          "{}: {}",
++          monitor.native_properties().hardware_id.unwrap(),
++          workspaces.collect::<Vec<_>>().join(" ")
++        )
++      });
++
++      monitors.collect::<Vec<_>>().join(", ")
++    }
++
++    fn focused(&self) -> String {
++      let focused = self.state.focused_container().unwrap();
++      focused.workspace().unwrap().config().name
++    }
++  }
++
++  const HOME: &str = "HPN: [2] 3, BOE: [1]";
++
++  #[test]
++  fn streaming_and_back() {
++    let mut desk = Desk::new();
++
++    for _ in 0..3 {
++      desk.change(&[STREAM]);
++      assert_eq!(desk.layout(), "RBY: [1] 2 3");
++      desk.change(&[MONITOR, LAPTOP]);
++      assert_eq!((desk.layout(), desk.focused()), (HOME.into(), "1".into()));
++    }
++  }
++
++  #[test]
++  fn displays_change_one_at_a_time() {
++    let both = [MONITOR, LAPTOP];
++
++    for first in both {
++      for last in both {
++        let mut desk = Desk::new();
++
++        desk.change(&[MONITOR, LAPTOP, STREAM]);
++        desk.change(&[first, STREAM]);
++        desk.change(&[STREAM]);
++        // A flicker.
++        desk.change(&[last]);
++        desk.change(&[STREAM]);
++
++        desk.change(&[last, STREAM]);
++        desk.change(&[last]);
++        desk.change(&both);
++        assert_eq!(desk.layout(), HOME, "{first:?} {last:?}");
++      }
++    }
++  }
++
++  #[test]
++  fn one_display_loses_nothing() {
++    let mut desk = Desk::new();
++    desk.change(&[LAPTOP]);
++    desk.state.display_memory = DisplayMemory::default();
++    let before = desk.layout();
++
++    desk.change(&[STREAM]);
++    desk.change(&[LAPTOP]);
++    assert_eq!(desk.layout(), before);
++  }
++
++  #[test]
++  fn unplugged_and_plugged_in_again() {
++    let mut desk = Desk::new();
++
++    desk.change(&[LAPTOP]);
++    assert_eq!(desk.layout(), "BOE: [1] 2 3");
++
++    // Meanwhile the user looks at 3, and the focus goes with it.
++    desk.focus("3");
++    desk.change(&[MONITOR, LAPTOP]);
++    assert_eq!(desk.focused(), "3");
++    assert_eq!(desk.layout(), "HPN: 2 [3], BOE: [1]");
++  }
++
++  #[test]
++  fn the_same_monitor_at_another_port() {
++    let mut desk = Desk::new();
++    let layout = Snapshot::take(&desk.state);
++    desk.change(&[LAPTOP]);
++
++    let mut key = layout.displays[0].clone();
++    key.path = Some("other path".into());
++    let other = [key.clone(), layout.displays[1].clone()];
++    assert_eq!(layout.displays[0].find(&other), Some(&key));
++
++    // With two of them nobody can tell.
++    let twins = [key.clone(), key];
++    assert_eq!(layout.displays[0].find(&twins[..1]), Some(&twins[0]));
++    let mut twins = twins;
++    twins[1].path = None;
++    assert_eq!(layout.displays[0].find(&twins), None);
++  }
++
++  #[test]
++  fn what_is_opened_meanwhile_stays() {
++    let mut desk = Desk::new();
++    desk.change(&[STREAM]);
++    desk.open("4", STREAM);
++    desk.change(&[MONITOR, LAPTOP]);
++
++    for name in ["1", "2", "3"] {
++      assert_ne!(desk.workspace(name).id(), desk.workspace("4").id());
++    }
++    assert!(desk.workspace("2").is_displayed());
++    assert!(desk.workspace("1").is_displayed());
++
++    // It doesn't belong to the stream.
++    let place = desk.layout();
++    desk.change(&[MONITOR, LAPTOP, STREAM]);
++    assert!(desk.layout().starts_with(&place), "{}", desk.layout());
++  }
++
++  #[test]
++  fn the_user_has_the_last_word() {
++    let other = ("DEL", 1920);
++    let mut desk = Desk::new();
++    desk.change(&[MONITOR, LAPTOP, other]);
++    desk.change(&[LAPTOP, other]);
++
++    // To the other display, and a window of 3 to 1.
++    move_container_within_tree(
++      &desk.workspace("2").into(),
++      &(if desk.workspace("2").monitor().unwrap().id()
++        == desk.monitor(other).id()
++      {
++        desk.monitor(LAPTOP)
++      } else {
++        desk.monitor(other)
++      })
++      .into(),
++      0,
++      &desk.state,
++    )
++    .unwrap();
++    let chosen = desk.workspace("2").monitor().unwrap().id();
++
++    desk.change(&[MONITOR, LAPTOP, other]);
++    assert_eq!(desk.workspace("2").monitor().unwrap().id(), chosen);
++    assert_eq!(
++      desk.workspace("3").monitor().unwrap().id(),
++      desk.monitor(MONITOR).id()
++    );
++  }
++
++  #[test]
++  fn closed_windows_are_forgotten() {
++    let mut desk = Desk::new();
++    desk.change(&[LAPTOP]);
++
++    // Other windows are on 2 now.
++    let workspace = desk.workspace("2");
++    let window = desk.window("2");
++    attach_container(
++      &TilingWindow::mock().call().into(),
++      &workspace.clone().into(),
++      None,
++    )
++    .unwrap();
++    crate::commands::container::detach_container(window.into()).unwrap();
++
++    desk.change(&[MONITOR, LAPTOP]);
++    assert_eq!(
++      workspace.monitor().unwrap().id(),
++      desk.monitor(LAPTOP).id()
++    );
++    assert!(desk.workspace("3").is_displayed());
++  }
++
++  #[test]
++  fn windows_keep_their_places_and_states() {
++    let mut desk = Desk::new();
++    let split = SplitContainer::mock()
++      .tiling_containers(vec![
++        TilingWindow::mock().call().into(),
++        TilingWindow::mock().call().into(),
++      ])
++      .call();
++    let workspace = desk.workspace("2");
++    attach_container(
++      &split.clone().into(),
++      &workspace.clone().into(),
++      None,
++    )
++    .unwrap();
++
++    let place = Rect::from_xy(-1800, 100, 500, 400);
++    let floating = NonTilingWindow::mock()
++      .floating_placement(place.clone())
++      .call();
++    let minimized = NonTilingWindow::mock()
++      .state(WindowState::Minimized)
++      .call();
++
++    for window in [&floating, &minimized] {
++      attach_container(
++        &window.clone().into(),
++        &workspace.clone().into(),
++        None,
++      )
++      .unwrap();
++    }
++
++    let size = split.tiling_size();
++    desk.change(&[STREAM]);
++    assert_ne!(floating.floating_placement(), place);
++    desk.change(&[MONITOR, LAPTOP]);
++
++    assert_eq!(floating.floating_placement(), place);
++    assert_eq!(minimized.state(), WindowState::Minimized);
++    assert_eq!(split.child_count(), 2);
++    assert!((split.tiling_size() - size).abs() < 0.001);
++    assert_eq!(split.workspace().unwrap().id(), workspace.id());
++  }
++
++  #[test]
++  fn displays_that_swap_handles() {
++    let mut desk = Desk::new();
++    let before = Snapshot::take(&desk.state);
++    let monitors = desk.state.monitors();
++
++    monitors[0].set_native_properties(properties(LAPTOP));
++    monitors[1].set_native_properties(properties(MONITOR));
++    sort_monitors(&desk.state.root_container).unwrap();
++    return_workspaces(&before, &mut desk.state, &desk.config).unwrap();
++
++    assert_eq!((desk.layout(), desk.focused()), (HOME.into(), "1".into()));
++  }
++
++  /// An empty display gets the number back that it had.
++  #[test]
++  fn empty_workspaces_come_back() {
++    let mut desk = Desk::new();
++    for name in ["2", "3"] {
++      let window = desk.window(name);
++      crate::commands::container::detach_container(window.into()).unwrap();
++    }
++
++    desk.change(&[STREAM]);
++    assert_eq!(desk.layout(), "RBY: [1]");
++    desk.change(&[MONITOR, LAPTOP]);
++    assert_eq!(desk.layout(), "HPN: [2], BOE: [1]");
++
++    desk.change(&[STREAM]);
++    desk.change(&[LAPTOP]);
++    desk.change(&[MONITOR, LAPTOP]);
++    assert_eq!(desk.layout(), "HPN: [2], BOE: [1]");
++  }
++}
 diff --git a/packages/wm/src/display_recheck.rs b/packages/wm/src/display_recheck.rs
 new file mode 100644
 index 00000000..bb925aa8
@@ -2834,10 +3775,10 @@ index 00000000..bb925aa8
 +}
 diff --git a/packages/wm/src/events/check_window_modes.rs b/packages/wm/src/events/check_window_modes.rs
 new file mode 100644
-index 00000000..d52d606a
+index 00000000..a11e451e
 --- /dev/null
 +++ b/packages/wm/src/events/check_window_modes.rs
-@@ -0,0 +1,295 @@
+@@ -0,0 +1,302 @@
 +use std::time::{Duration, Instant};
 +
 +use anyhow::Context;
@@ -2849,6 +3790,7 @@ index 00000000..d52d606a
 +use crate::{
 +  animations::AnimationKind,
 +  commands::window::update_window_state,
++  display_memory::postpone_mode_checks,
 +  models::WindowContainer,
 +  traits::{CommonGetters, PositionGetters, WindowGetters},
 +  user_config::UserConfig,
@@ -2915,7 +3857,13 @@ index 00000000..d52d606a
 +) -> anyhow::Result<()> {
 +  let now = Instant::now();
 +
-+  for id in state.mode_checks.take_due(now) {
++  let due = state.mode_checks.take_due(now);
++
++  if postpone_mode_checks(&due, state) {
++    return Ok(());
++  }
++
++  for id in due {
 +    let window = state
 +      .windows()
 +      .into_iter()
@@ -3134,10 +4082,17 @@ index 00000000..d52d606a
 +  Ok(result?)
 +}
 diff --git a/packages/wm/src/events/handle_display_settings_changed.rs b/packages/wm/src/events/handle_display_settings_changed.rs
-index 59b05721..4d5a1242 100644
+index 59b05721..57bb6cc0 100644
 --- a/packages/wm/src/events/handle_display_settings_changed.rs
 +++ b/packages/wm/src/events/handle_display_settings_changed.rs
-@@ -12,6 +12,46 @@ use crate::{
+@@ -6,12 +6,53 @@ use crate::{
+     add_monitor, move_bounded_workspaces_to_new_monitor, remove_monitor,
+     sort_monitors, update_monitor,
+   },
++  display_memory::{restore_placements, return_workspaces, Snapshot},
+   models::{Monitor, NativeMonitorProperties},
+   traits::{CommonGetters, PositionGetters, WindowGetters},
+   user_config::UserConfig,
    wm_state::WmState,
  };
  
@@ -3184,17 +4139,36 @@ index 59b05721..4d5a1242 100644
  pub fn handle_display_settings_changed(
    state: &mut WmState,
    config: &UserConfig,
-@@ -114,6 +154,9 @@ pub fn handle_display_settings_changed(
+@@ -34,6 +75,7 @@ pub fn handle_display_settings_changed(
+         .try_collect::<Vec<_>>()
+     }));
+ 
++  let layout_before = Snapshot::take(state);
+   let mut pending_monitors = state.monitors();
+   let mut unmatched_displays = Vec::new();
+ 
+@@ -77,6 +119,8 @@ pub fn handle_display_settings_changed(
+   // Sort monitors by position.
+   sort_monitors(&state.root_container)?;
+ 
++  let returns = return_workspaces(&layout_before, state, config)?;
++
+   for new_monitor in new_monitors {
+     move_bounded_workspaces_to_new_monitor(&new_monitor, state, config)?;
+   }
+@@ -114,6 +158,11 @@ pub fn handle_display_settings_changed(
      }
    }
  
++  restore_placements(&returns, state);
++
 +  // Windows may be anywhere after a display change or sleep.
 +  state.is_next_sync_instant = true;
 +
    // Redraw full container tree.
    state
      .pending_sync
-@@ -171,3 +214,39 @@ fn find_matching_monitor<'a>(
+@@ -171,3 +220,39 @@ fn find_matching_monitor<'a>(
      is_match.then_some((monitor, index))
    })
  }
@@ -3254,10 +4228,33 @@ index 3315f757..29477692 100644
        update_window_state(window.clone(), target_state, state, config)?;
      }
 diff --git a/packages/wm/src/events/handle_window_minimized.rs b/packages/wm/src/events/handle_window_minimized.rs
-index 4f0303c4..55eefc15 100644
+index 4f0303c4..e8e55d95 100644
 --- a/packages/wm/src/events/handle_window_minimized.rs
 +++ b/packages/wm/src/events/handle_window_minimized.rs
-@@ -36,6 +36,8 @@ pub fn handle_window_minimized(
+@@ -6,6 +6,7 @@ use crate::{
+   commands::{
+     container::set_focused_descendant, window::update_window_state,
+   },
++  display_memory::is_displaced_by_os,
+   traits::WindowGetters,
+   user_config::UserConfig,
+   wm_state::WmState,
+@@ -22,6 +23,14 @@ pub fn handle_window_minimized(
+   if let Some(window) = found_window {
+     let is_minimized = try_warn!(window.native().is_minimized());
+ 
++    // Windows minimizes the windows of a display that goes.
++    if is_minimized
++      && window.state() != WindowState::Minimized
++      && is_displaced_by_os(&window, state)
++    {
++      return Ok(());
++    }
++
+     window.update_native_properties(|properties| {
+       properties.is_minimized = is_minimized;
+     });
+@@ -36,6 +45,8 @@ pub fn handle_window_minimized(
          config,
        )?;
  
@@ -3267,14 +4264,15 @@ index 4f0303c4..55eefc15 100644
        // being dragged (e.g. via `toggle-minimized`).
        // TODO: Investigate other code paths where the drag state should be
 diff --git a/packages/wm/src/events/handle_window_moved_or_resized.rs b/packages/wm/src/events/handle_window_moved_or_resized.rs
-index d9bbb3b2..359a5f95 100644
+index d9bbb3b2..4ed7ec2f 100644
 --- a/packages/wm/src/events/handle_window_moved_or_resized.rs
 +++ b/packages/wm/src/events/handle_window_moved_or_resized.rs
-@@ -15,10 +15,11 @@ use crate::{
+@@ -15,10 +15,12 @@ use crate::{
      container::{flatten_split_container, move_container_within_tree},
      window::update_window_state,
    },
 -  events::handle_window_moved_or_resized_end,
++  display_memory::is_displaced_by_os,
 +  events::{handle_window_moved_or_resized_end, observe_window},
    models::{Monitor, NonTilingWindow, WindowContainer},
    traits::{CommonGetters, WindowGetters},
@@ -3283,7 +4281,7 @@ index d9bbb3b2..359a5f95 100644
    wm_state::WmState,
  };
  
-@@ -89,6 +90,11 @@ pub fn handle_window_moved_or_resized(
+@@ -89,6 +91,11 @@ pub fn handle_window_moved_or_resized(
          .is_animating(window.native().id(), AnimationKind::Move)
      {
        if old_is_maximized == is_maximized {
@@ -3295,7 +4293,7 @@ index d9bbb3b2..359a5f95 100644
          return Ok(());
        }
  
-@@ -251,121 +257,32 @@ pub fn handle_window_moved_or_resized(
+@@ -251,121 +258,39 @@ pub fn handle_window_moved_or_resized(
        }
      }
  
@@ -3411,15 +4409,20 @@ index d9bbb3b2..359a5f95 100644
 -          .pending_sync
 -          .dequeue_container_from_redraw(window.clone());
 -      }
--
--      // TODO: Handle a fullscreen window being moved from one monitor to
--      // another.
 +          .mode_checks
 +          .observe(window.native().id(), std::time::Instant::now());
  
--      return Ok(());
+-      // TODO: Handle a fullscreen window being moved from one monitor to
+-      // another.
 +        return Ok(());
 +      }
++    }
+ 
++    if (matches!(window.state(), WindowState::Floating(_))
++      || state.display_memory.is_settling())
++      && is_displaced_by_os(&window, state)
++    {
+       return Ok(());
      }
  
      match window.state() {
@@ -3437,7 +4440,7 @@ index d9bbb3b2..359a5f95 100644
        WindowState::Floating(_) => {
          if let WindowContainer::NonTilingWindow(window) = window {
            update_floating_window_position(
-@@ -484,6 +401,7 @@ fn update_drag_state(
+@@ -484,6 +409,7 @@ fn update_drag_state(
        window.state(),
        WindowState::Fullscreen(FullscreenStateConfig {
          maximized: true,
@@ -3445,7 +4448,7 @@ index d9bbb3b2..359a5f95 100644
          ..
        })
      );
-@@ -493,7 +411,8 @@ fn update_drag_state(
+@@ -493,7 +419,8 @@ fn update_drag_state(
  
        let is_fullscreen =
          matches!(window.state(), WindowState::Fullscreen(_))
@@ -3511,10 +4514,10 @@ index b4e1ad6b..ce57699b 100644
  pub use handle_mouse_move::*;
  pub use handle_window_destroyed::*;
 diff --git a/packages/wm/src/main.rs b/packages/wm/src/main.rs
-index 53c06df6..af25a4cc 100644
+index 53c06df6..b95500c1 100644
 --- a/packages/wm/src/main.rs
 +++ b/packages/wm/src/main.rs
-@@ -30,12 +30,13 @@ use wm_platform::{
+@@ -30,12 +30,14 @@ use wm_platform::{
  };
  
  use crate::{
@@ -3525,11 +4528,12 @@ index 53c06df6..af25a4cc 100644
  
  mod animations;
  mod commands;
++mod display_memory;
 +mod display_recheck;
  mod events;
  mod ipc_server;
  mod models;
-@@ -43,6 +44,7 @@ mod pending_sync;
+@@ -43,6 +45,7 @@ mod pending_sync;
  mod sys_tray;
  mod traits;
  mod user_config;
@@ -3537,7 +4541,7 @@ index 53c06df6..af25a4cc 100644
  mod wm;
  mod wm_state;
  
-@@ -170,6 +172,18 @@ async fn start_wm(
+@@ -170,6 +173,18 @@ async fn start_wm(
      dispatcher,
    )?;
  
@@ -3556,7 +4560,7 @@ index 53c06df6..af25a4cc 100644
    // Run user's startup commands.
    if let Err(err) = wm.process_commands(
      &config.value.general.startup_commands.clone(),
-@@ -185,41 +199,64 @@ async fn start_wm(
+@@ -185,41 +200,64 @@ async fn start_wm(
    cleanup_interval
      .set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
  
@@ -3634,7 +4638,7 @@ index 53c06df6..af25a4cc 100644
          }
        },
        Some((
-@@ -229,13 +266,15 @@ async fn start_wm(
+@@ -229,13 +267,15 @@ async fn start_wm(
        )) = ipc_server.message_rx.recv() => {
          tracing::info!("Received IPC message: {:?}", message);
  
@@ -3657,7 +4661,7 @@ index 53c06df6..af25a4cc 100644
            tracing::error!("{:?}", err);
          }
  
-@@ -263,13 +302,15 @@ async fn start_wm(
+@@ -263,13 +303,15 @@ async fn start_wm(
                .collect::<Vec<_>>(),
            );
  
@@ -3675,7 +4679,7 @@ index 53c06df6..af25a4cc 100644
          }
  
          if let Err(err) = ipc_server.process_event(wm_event) {
-@@ -279,11 +320,13 @@ async fn start_wm(
+@@ -279,11 +321,13 @@ async fn start_wm(
          Ok(())
        },
        Some(()) = tray.config_reload_rx.recv() => {
@@ -3694,7 +4698,7 @@ index 53c06df6..af25a4cc 100644
        },
      };
  
-@@ -291,14 +334,27 @@ async fn start_wm(
+@@ -291,14 +335,27 @@ async fn start_wm(
        tracing::error!("{:?}", err);
        dispatcher.show_error_dialog("Non-fatal error", &err.to_string());
      }
@@ -3724,7 +4728,7 @@ index 53c06df6..af25a4cc 100644
  /// Initialize logging with the specified verbosity level.
  ///
  /// Error logs are saved to `~/.glzr/glazewm/errors.log`.
-@@ -324,6 +380,8 @@ fn setup_logging(verbosity: &Verbosity) -> anyhow::Result<()> {
+@@ -324,6 +381,8 @@ fn setup_logging(verbosity: &Verbosity) -> anyhow::Result<()> {
  
    tracing::subscriber::set_global_default(subscriber)?;
  
@@ -3733,7 +4737,7 @@ index 53c06df6..af25a4cc 100644
    tracing::info!(
      "Starting WM with log level {:?}.",
      verbosity.level().to_string()
-@@ -384,3 +442,14 @@ fn update_path_env() {
+@@ -384,3 +443,14 @@ fn update_path_env() {
      );
    }
  }
@@ -4866,7 +5870,7 @@ index 10abcb10..62fe281d 100644
 +  }
 +}
 diff --git a/packages/wm/src/wm_state.rs b/packages/wm/src/wm_state.rs
-index 882c45f6..01c13044 100644
+index 882c45f6..af4e4462 100644
 --- a/packages/wm/src/wm_state.rs
 +++ b/packages/wm/src/wm_state.rs
 @@ -1,3 +1,5 @@
@@ -4888,7 +5892,15 @@ index 882c45f6..01c13044 100644
  
  use crate::{
    animations::{WindowAnimations, WorkspaceSlide},
-@@ -26,6 +28,7 @@ use crate::{
+@@ -19,6 +21,7 @@ use crate::{
+     monitor::{add_monitor, move_bounded_workspaces_to_new_monitor},
+     window::{manage_window, unmanage_window},
+   },
++  display_memory::DisplayMemory,
+   models::{
+     Container, Monitor, NativeMonitorProperties, RootContainer,
+     WindowContainer, Workspace, WorkspaceTarget,
+@@ -26,6 +29,7 @@ use crate::{
    pending_sync::PendingSync,
    traits::{CommonGetters, PositionGetters, WindowGetters},
    user_config::UserConfig,
@@ -4896,7 +5908,7 @@ index 882c45f6..01c13044 100644
  };
  
  pub struct WmState {
-@@ -56,6 +59,30 @@ pub struct WmState {
+@@ -56,6 +60,33 @@ pub struct WmState {
    /// Workspace switch to animate on the next platform sync.
    pub pending_workspace_slide: Option<WorkspaceSlide>,
  
@@ -4916,6 +5928,9 @@ index 882c45f6..01c13044 100644
 +  /// wait a moment before they take its place.
 +  pub has_just_minimized: bool,
 +
++  /// Which workspaces go back to which display once it returns.
++  pub display_memory: DisplayMemory,
++
 +  /// Windows to compare with how they really look.
 +  pub mode_checks: ModeChecks,
 +
@@ -4927,7 +5942,7 @@ index 882c45f6..01c13044 100644
    /// Time since a previously focused window was unmanaged or minimized.
    ///
    /// Used to decide whether to override incoming focus events.
-@@ -97,6 +124,13 @@ impl WmState {
+@@ -97,6 +128,14 @@ impl WmState {
        prev_effects_window: None,
        animations: WindowAnimations::default(),
        pending_workspace_slide: None,
@@ -4935,6 +5950,7 @@ index 882c45f6..01c13044 100644
 +      self_fullscreen_windows: Vec::new(),
 +      commanded_fullscreen_window: None,
 +      has_just_minimized: false,
++      display_memory: DisplayMemory::default(),
 +      mode_checks: ModeChecks::default(),
 +      #[cfg(target_os = "windows")]
 +      taken_frames: HashMap::new(),

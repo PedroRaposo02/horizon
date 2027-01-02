@@ -8,6 +8,7 @@ pub mod apps;
 pub mod archive;
 mod arke;
 pub mod audio;
+pub mod calm;
 pub mod clipboard;
 pub mod covers;
 pub mod chord;

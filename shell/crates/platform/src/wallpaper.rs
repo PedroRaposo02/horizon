@@ -148,7 +148,7 @@ impl Turn {
 }
 
 /// The process of Wallpaper Engine, if it is drawing on the desktop now.
-fn engine() -> Option<u32> {
+pub(crate) fn engine() -> Option<u32> {
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         let mut c = [0u16; 32];
         let n = GetClassNameW(h, &mut c) as usize;
@@ -175,15 +175,19 @@ fn engine() -> Option<u32> {
     }
     (pid != 0).then_some(pid)
 }
-fn engine_exe() -> Option<String> {
+pub(crate) fn engine_exe() -> Option<String> {
     use windows::Win32::System::Registry::HKEY_CURRENT_USER;
     crate::util::reg_text(HKEY_CURRENT_USER, r"Software\WallpaperEngine", "installPath")
 }
 /// `play` and `stop` are what its own menu says (https://help.wallpaperengine.io/en/functionality/cli.html).
-fn tell_engine(what: &str) {
+pub(crate) fn tell_engine(what: &str) {
     if let Some(exe) = engine_exe() {
         crate::util::run(&exe, &format!("-control {what}"), false);
     }
+}
+/// Does this process of it rest because a picture was chosen?
+pub(crate) fn stopped_by_us(pid: u32) -> bool {
+    Turn::read().rests == pid
 }
 /// Is it there to be told something, resting or not? Otherwise its own window would open.
 pub fn engine_runs() -> bool {

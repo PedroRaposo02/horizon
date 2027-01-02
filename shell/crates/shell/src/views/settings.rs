@@ -996,6 +996,8 @@ fn look_rows(l: &mut List) {
         if st.displays.len() > 1 {
             l.toggle(tr("One wallpaper across all displays"), tr("Of Wallpaper Engine, and only those that are wide enough. It counts from the next one you choose."), cfg.look.across, |c| c.look.across ^= true);
         }
+        l.toggle(tr("Still while streaming"), tr("Moving wallpapers stand still while Rubylight shows this PC on another device"), cfg.calm.stream, |c| c.calm.stream ^= true);
+        l.pick(tr("Still when nobody is there"), tr("Moving wallpapers go on with the first movement of the mouse, key or controller"), picks!(cfg.calm.idle, calm.idle; tr("Off") => 0, "2 min" => 2, "5 min" => 5, "15 min" => 15));
     } else if cfg.general.fan {
         l.section(tr("Wallpapers"));
         open(l);
