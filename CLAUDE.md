@@ -1,6 +1,6 @@
-# Horizon: Pedro's personal fork of Vitral
+# Horizon: Pedro's own desktop shell, built on Vitral
 
-Vitral is a liquid glass desktop shell for Windows 11, in Rust (upstream: https://github.com/1iFabi/vitral, GPL 3.0). This fork turns it into a black hole desktop that Pedro can change easily. It is for his own PC, not a product.
+Vitral is a liquid glass desktop shell for Windows 11, in Rust (upstream: https://github.com/1iFabi/vitral, GPL 3.0). Horizon turns it into a black hole desktop that Pedro can change easily. It is for his own PC, not a product.
 
 - What we are building and why: `docs/superpowers/specs/2026-12-30-horizon-design.md`
 - What to do, in which order: `docs/superpowers/plans/2026-12-30-horizon-stages.md`
@@ -76,6 +76,6 @@ Upstream's `CONTRIBUTING.md` says how the code is written. Keep "Rules of the co
 
 ## Git
 
-- `origin` is Pedro's fork, `upstream` is 1iFabi/vitral. Work on the branch `horizon`; `main` only follows upstream.
+- `origin` is Pedro's own repo (on GitHub no fork since 2 January 2027; the licence and the credit to Vitral stay), `upstream` is 1iFabi/vitral, only to fetch from. Work on the branch `horizon`; `main` only follows upstream.
 - Small commits, one subject each. Commit when a stage's step works. Push, or open anything on GitHub, only when he asks.
 - Getting upstream's news: `git fetch upstream`, then `git merge upstream/main` into `horizon`, build, test, let him try it.
