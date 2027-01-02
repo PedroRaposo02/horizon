@@ -102,12 +102,13 @@ pub fn runs() -> bool {
 }
 /// Fill a screen with this window: as the big tile of GlazeWM if that has it, maximised by Windows otherwise. `at`: the
 /// screen with this point of the desktop, or the one it is on. `new`: it has just opened, and GlazeWM may not have it yet.
-pub fn widen(h: isize, at: Option<(i32, i32)>, new: bool) {
+/// `back`: if it fills that screen already, it goes back to where it was before.
+pub fn widen(h: isize, at: Option<(i32, i32)>, new: bool, back: bool) {
     crate::util::thread("widen", move || {
         let wide = crate::wins::fullscreen(h).is_none()
-            && match runs().then(|| big(h, at, new)) {
+            && match runs().then(|| big(h, at, new, back)) {
                 Some(Ok(Some(wide))) => wide,
-                _ => maximise(h, at),
+                _ => maximise(h, at, back),
             };
         // To bring it back from being minimised as well would undo it.
         match wide {
@@ -116,10 +117,40 @@ pub fn widen(h: isize, at: Option<(i32, i32)>, new: bool) {
         }
     });
 }
-/// Whether GlazeWM has made it big. `None`: it does not have that window.
-fn big(h: isize, at: Option<(i32, i32)>, new: bool) -> std::io::Result<Option<bool>> {
+/// Those that were big when they were put away here. GlazeWM brings every window back to its tile.
+static AWAY: Mutex<Vec<isize>> = Mutex::new(vec![]);
+/// Minimise the window in front. `next`: another one of its program, which comes forward instead unless this one is big.
+pub fn put_away(h: isize, next: Option<isize>) {
+    crate::util::thread("put away", move || {
+        let big = runs() && shake(glaze::PORT).and_then(|mut s| ask(&mut s, glaze::SCREENS)).is_ok_and(|t| glaze::is_big(&t, h));
+        if let Some(n) = next.filter(|_| !big) {
+            return bring(n);
+        }
+        let mut away = AWAY.lock().unwrap();
+        away.retain(|x| *x != h);
+        if big {
+            away.push(h);
+        }
+        drop(away);
+        crate::wins::minimize(h);
+    });
+}
+/// Bring a window forward, as big as it was when it was put away.
+pub fn bring(h: isize) {
+    let mut away = AWAY.lock().unwrap();
+    let n = away.len();
+    away.retain(|x| *x != h);
+    let was = away.len() < n;
+    drop(away);
+    match was && unsafe { IsIconic(hwnd(h)).as_bool() } {
+        true => widen(h, None, false, false),
+        false => crate::wins::activate(h),
+    }
+}
+/// Whether GlazeWM has done what was wanted. `None`: it does not have that window.
+fn big(h: isize, at: Option<(i32, i32)>, new: bool, back: bool) -> std::io::Result<Option<bool>> {
     let mut s = shake(glaze::PORT)?;
-    let mut told = glaze::big(&ask(&mut s, glaze::SCREENS)?, h, at);
+    let mut told = glaze::big(&ask(&mut s, glaze::SCREENS)?, h, at, back);
     if new && told.is_none() {
         // Listen first, so that it cannot be missed between the question and the wait.
         let mut hears = shake(glaze::PORT)?;
@@ -127,7 +158,7 @@ fn big(h: isize, at: Option<(i32, i32)>, new: bool) -> std::io::Result<Option<bo
         hears.set_read_timeout(Some(ARRIVES))?;
         let (since, mut ear) = (Instant::now(), Ear::default());
         loop {
-            told = glaze::big(&ask(&mut s, glaze::SCREENS)?, h, at);
+            told = glaze::big(&ask(&mut s, glaze::SCREENS)?, h, at, back);
             if told.is_some() || since.elapsed() > ARRIVES || next(&mut hears, &mut ear).is_err() {
                 break;
             }
@@ -140,8 +171,11 @@ fn big(h: isize, at: Option<(i32, i32)>, new: bool) -> std::io::Result<Option<bo
     Ok(Some(!told.is_empty()))
 }
 /// By Windows itself.
-fn maximise(h: isize, at: Option<(i32, i32)>) -> bool {
+fn maximise(h: isize, at: Option<(i32, i32)>, back: bool) -> bool {
     let here = unsafe { MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST).0 as isize };
+    if back && crate::wins::maximised(h) && at.is_none_or(|(x, y)| crate::util::monitor_at(x, y) == here) {
+        return unsafe { ShowWindowAsync(hwnd(h), SW_RESTORE).as_bool() };
+    }
     match at.filter(|_| crate::wins::can_maximise(h)).and_then(|(x, y)| crate::wins::landing(h, x, y)).filter(|l| l.monitor != here) {
         Some(mut l) => {
             l.maximized = true;

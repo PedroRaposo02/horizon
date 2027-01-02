@@ -115,7 +115,7 @@ pub enum Said {
 }
 /// In its place, or as one big tile in front of the others.
 fn stands(state: &Value) -> bool {
-    state["type"] == "tiling" || state["type"] == "fullscreen" && state["maximized"] == true
+    state["type"] == "tiling" || one_big(state)
 }
 pub fn read(text: &str) -> Said {
     let v: Value = serde_json::from_str(text).unwrap_or_default();
@@ -131,13 +131,21 @@ pub fn read(text: &str) -> Said {
     }
 }
 
+fn one_big(state: &Value) -> bool {
+    state["type"] == "fullscreen" && state["maximized"] == true
+}
+fn within(v: &Value, window: isize) -> Option<&Value> {
+    v["children"].as_array()?.iter().find_map(|c| if c["handle"].as_i64() == Some(window as i64) { Some(c) } else { within(c, window) })
+}
+/// Whether this window is its one big tile now, from its answer to `SCREENS`.
+pub fn is_big(text: &str, window: isize) -> bool {
+    let v: Value = serde_json::from_str(text).unwrap_or_default();
+    v["data"]["monitors"].as_array().is_some_and(|all| all.iter().find_map(|m| within(m, window)).is_some_and(|w| one_big(&w["state"])))
+}
 /// What it is told to make this window its one big tile, from its answer to `SCREENS`: first to bring it to the display
 /// with this point of the desktop, if it is on another. Nothing: leave it, it is fullscreen or goes back to that. `None`:
-/// it does not have that window.
-pub fn big(text: &str, window: isize, at: Option<(i32, i32)>) -> Option<Vec<String>> {
-    fn within(v: &Value, window: isize) -> Option<&Value> {
-        v["children"].as_array()?.iter().find_map(|c| if c["handle"].as_i64() == Some(window as i64) { Some(c) } else { within(c, window) })
-    }
+/// it does not have that window. `back`: one that is that already goes back to its tile, or to floating.
+pub fn big(text: &str, window: isize, at: Option<(i32, i32)>, back: bool) -> Option<Vec<String>> {
     let v: Value = serde_json::from_str(text).ok()?;
     let all = v["data"]["monitors"].as_array()?;
     let (on, w) = all.iter().find_map(|m| Some((m, within(m, window)?)))?;
@@ -149,6 +157,9 @@ pub fn big(text: &str, window: isize, at: Option<(i32, i32)>) -> Option<Vec<Stri
     let holds = |m: &Value, (x, y): (i32, i32)| [("x", "width", x), ("y", "height", y)].iter().all(|(from, size, at)| m[*from].as_i64().zip(m[*size].as_i64()).is_some_and(|(f, s)| (f..f + s).contains(&(*at as i64))));
     let to = at.and_then(|p| all.iter().find(|m| holds(m, p))).filter(|m| m["id"] != on["id"]);
     let shown = to.and_then(|m| m["children"].as_array()?.iter().find(|w| w["isDisplayed"] == true)?["name"].as_str());
+    if back && to.is_none() && one_big(&w["state"]) {
+        return Some(vec![format!("command --id {id} toggle-fullscreen --maximized=true")]);
+    }
     let there = shown.map(|name| format!("command --id {id} move --workspace {name}"));
     Some(there.into_iter().chain([format!("command --id {id} set-fullscreen --maximized=true")]).collect())
 }
@@ -247,8 +258,21 @@ mod tests {
     fn makes_the_right_window_big() {
         let all = screens();
         let say = |n: u8| Some(vec![format!("command --id id{n} set-fullscreen --maximized=true")]);
-        assert_eq!([1, 2, 3, 4, 5, 6].map(|h| big(&all, h, None)), [say(1), Some(vec![]), say(3), Some(vec![]), say(5), None]);
-        assert_eq!(big("", 1, None), None);
+        assert_eq!([1, 2, 3, 4, 5, 6].map(|h| big(&all, h, None, false)), [say(1), Some(vec![]), say(3), Some(vec![]), say(5), None]);
+        assert_eq!(big("", 1, None, false), None);
+    }
+    #[test]
+    fn a_big_one_goes_back_to_its_place() {
+        let all = screens();
+        let back = Some(vec!["command --id id5 toggle-fullscreen --maximized=true".to_string()]);
+        let (left, main) = (Some((-1, 500)), Some((0, 1079)));
+        assert_eq!([left, None].map(|at| big(&all, 5, at, true)), [back.clone(), back]);
+        // On the other display, not big yet, or a game: as without it.
+        for (h, at) in [(5, main), (1, left), (3, left), (2, main), (4, left)] {
+            assert_eq!(big(&all, h, at, true), big(&all, h, at, false), "{h}");
+        }
+        assert_eq!([1, 2, 3, 4, 5, 6].map(|h| is_big(&all, h)), [false, false, false, false, true, false]);
+        assert!(!is_big("", 5));
     }
     #[test]
     fn brings_it_to_the_display_of_the_mouse() {
@@ -256,14 +280,14 @@ mod tests {
         let (left, main) = (Some((-1, 500)), Some((0, 1079)));
         let moved = |n: u8, to: u8| Some(vec![format!("command --id id{n} move --workspace {to}"), format!("command --id id{n} set-fullscreen --maximized=true")]);
         // Tiled, minimised between others, and big already where nobody sees it.
-        assert_eq!([1, 3, 5].map(|h| big(&all, h, main)), [moved(1, 2), moved(3, 2), moved(5, 2)]);
-        assert_eq!(big(&all, 1, left), big(&all, 1, None), "it is there");
-        assert_eq!([2, 4].map(|h| big(&all, h, left)), [Some(vec![]), Some(vec![])], "games stay where they are");
-        assert_eq!(big(&all, 1, Some((5000, 0))), big(&all, 1, None), "no display there");
+        assert_eq!([1, 3, 5].map(|h| big(&all, h, main, false)), [moved(1, 2), moved(3, 2), moved(5, 2)]);
+        assert_eq!(big(&all, 1, left, false), big(&all, 1, None, false), "it is there");
+        assert_eq!([2, 4].map(|h| big(&all, h, left, false)), [Some(vec![]), Some(vec![])], "games stay where they are");
+        assert_eq!(big(&all, 1, Some((5000, 0)), false), big(&all, 1, None, false), "no display there");
         // With one display there is nowhere to go.
         let mut one: Value = serde_json::from_str(&all).unwrap();
         one["data"]["monitors"].as_array_mut().unwrap().pop();
-        assert_eq!(big(&one.to_string(), 1, main), big(&all, 1, None));
+        assert_eq!(big(&one.to_string(), 1, main, false), big(&all, 1, None, false));
     }
     #[test]
     fn understands_what_it_says() {

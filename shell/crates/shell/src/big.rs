@@ -1,4 +1,5 @@
-//! Ctrl and the left button, in the dock and in the switcher: that window fills the screen that the mouse is on.
+//! Ctrl and the left button, in the dock and in the switcher: that window fills the screen that the mouse is on,
+//! or goes back to its place if it does that already.
 use crate::app::{App, Tick};
 use crate::state::Act;
 use crate::surface::{Poke, STEP};
@@ -54,7 +55,9 @@ impl App {
     }
     pub fn make_big(&self, h: isize) {
         // Our own window changes screens in its own way.
-        tiles::widen(h, (!self.st.is_own(h)).then(util::cursor), false);
+        let at = (!self.st.is_own(h)).then(util::cursor);
+        // Behind another one it comes forward first.
+        tiles::widen(h, at, false, self.st.active == h);
     }
     fn big_app(&mut self, id: &str) {
         // On whatever screen it is.
@@ -75,7 +78,7 @@ impl App {
         let Some(w) = self.st.wins.iter().find(|w| c.is(w, self.st.owner.get(&w.hwnd)) && wins::can_maximise(w.hwnd)) else { return };
         // Games are about to choose their own place and size.
         if !wins::listed_game(&w.exe.to_lowercase()) {
-            tiles::widen(w.hwnd, Some(c.at), true);
+            tiles::widen(w.hwnd, Some(c.at), true, false);
         }
         self.coming = None;
         self.cancel(Tick::Coming);
