@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+pub mod fall;
 pub mod gate;
 
 /// A mass-1 spring. `omega` is the undamped angular frequency in rad/s, `zeta` the damping ratio.

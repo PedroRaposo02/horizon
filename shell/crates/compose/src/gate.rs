@@ -3,6 +3,7 @@
 //!
 //! The liquid glass is painted only once, where the glass ends: what grows is the window onto it. So it cannot lag behind.
 use super::*;
+use vitral_motion::fall::{Turns, MOST};
 use vitral_motion::gate::{Leg, Way};
 use vitral_motion::Motion;
 
@@ -28,8 +29,13 @@ pub(super) struct Gate {
     home: Option<(f32, f32)>,
 }
 
-/// So many petals or leaves come down.
-const FALL: usize = 7;
+thread_local! {
+    /// Sheets that open together share what falls.
+    static TURNS: RefCell<Turns> = RefCell::default();
+}
+/// The room of a petal or a leaf, and how large the usual one is there: some are larger.
+const LEAF: (f32, f32) = (24.0, 20.0);
+const USUAL: f32 = 13.0;
 
 fn keys(o: &impl Interface, name: &HSTRING, keys: &[(f32, f32)], time: Duration) -> Result<()> {
     let o: CompositionObject = o.cast()?;
@@ -38,6 +44,19 @@ fn keys(o: &impl Interface, name: &HSTRING, keys: &[(f32, f32)], time: Duration)
     let soft = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.3, Y: 0.0 }, Vector2 { X: 0.4, Y: 1.0 })?;
     keys.iter().try_for_each(|(t, v)| a.InsertKeyFrameWithEasingFunction(*t, *v, &soft))?;
     a.SetDuration(span(time))?;
+    o.StartAnimation(name, &a)
+}
+
+/// Through all of these at an even pace.
+fn along(o: &impl Interface, name: &HSTRING, keys: impl Iterator<Item = (f32, f32)>, time: Duration, after: Duration) -> Result<()> {
+    let o: CompositionObject = o.cast()?;
+    let c = o.Compositor()?;
+    let (a, even) = (c.CreateScalarKeyFrameAnimation()?, c.CreateLinearEasingFunction()?);
+    for (t, v) in keys {
+        a.InsertKeyFrameWithEasingFunction(t, v, &even)?;
+    }
+    a.SetDuration(span(time))?;
+    a.SetDelayTime(span(after))?;
     o.StartAnimation(name, &a)
 }
 
@@ -145,7 +164,7 @@ impl Glass {
             }
         }
         self.halo_for(way, light, k)?;
-        self.shine_out(from, to.rect, true, m, !back)
+        self.shine_out(from, to.rect, true, m, !back, k)
     }
 
     /// Go back into where it belongs, and be gone.
@@ -170,7 +189,7 @@ impl Glass {
             }
         }
         self.halo_for(way, light, k)?;
-        self.shine_out(from, rest.rect, false, m, false)
+        self.shine_out(from, rest.rect, false, m, false, k)
     }
 
     fn halo_for(&self, way: Way, light: Color, k: f32) -> Result<()> {
@@ -221,9 +240,9 @@ impl Glass {
             }
             Way::Seasons => {
                 let (all, leaf) = (c.CreateContainerVisual()?, self.gfx.layer()?);
-                let side = 16.0;
-                leaf.paint(side, side, k, |p| p.motif(vitral_shapes::season::mood(), (side / 2.0, side / 2.0), 13.0, 0.0, light.alpha(0.9)))?;
-                for _ in 0..FALL {
+                let side = LEAF.0;
+                leaf.paint(side, side, k, |p| p.motif(vitral_shapes::season::mood(), (side / 2.0, side / 2.0), LEAF.1, 0.0, light.alpha(0.9)))?;
+                for _ in 0..MOST {
                     let v = c.CreateSpriteVisual()?;
                     v.SetSize(Vector2 { X: side * k, Y: side * k })?;
                     v.SetCenterPoint(Vector3 { X: side * k / 2.0, Y: side * k / 2.0, Z: 0.0 })?;
@@ -276,16 +295,18 @@ impl Glass {
         Ok(())
     }
 
-    fn shine_out(&self, from: Rect, to: Rect, open: bool, m: Motion, fresh: bool) -> Result<()> {
+    fn shine_out(&self, from: Rect, to: Rect, open: bool, m: Motion, fresh: bool, k: f32) -> Result<()> {
         let gate = self.gate.borrow();
         let Some(h) = &gate.halo else { return Ok(()) };
         let time = if open { m.glow(h.way) } else { m.shut_time() };
         for (i, v) in h.lights.iter().enumerate() {
+            if h.way == Way::Seasons && open {
+                continue;
+            }
             let way: &[(f32, f32)] = match (h.way, i, open) {
                 (Way::Orbit, _, true) => &[(0.08, 1.0), (0.55, 1.0), (1.0, 0.0)],
                 (Way::Orbit, _, false) => &[(0.2, 0.9), (0.7, 0.9), (1.0, 0.0)],
-                (Way::Seasons, _, true) => &[(0.1, 0.0), (0.3, 1.0), (0.6, 1.0), (1.0, 0.0)],
-                (Way::Seasons, _, false) => &[(1.0, 0.0)],
+                (Way::Seasons, ..) => &[(1.0, 0.0)],
                 // The beam of a tube that warms up.
                 (Way::Cockpit, 0, true) => &[(0.05, 1.0), (0.25, 1.0), (0.6, 0.0), (1.0, 0.0)],
                 (Way::Cockpit, 0, false) => &[(0.3, 0.7), (0.8, 1.0), (1.0, 0.0)],
@@ -304,14 +325,8 @@ impl Glass {
             }
             keys(g, h!("TrimOffset"), &[(1.0, if open { 1.0 } else { 0.0 })], time)?;
         }
-        for (i, v) in h.falling.iter().enumerate().filter(|_| open) {
-            // Each from a place of its own, swaying as it comes down.
-            let (t, n) = (i as f32, FALL as f32);
-            let (x, y) = (to.x + to.w * (0.10 + 0.80 * (t * 0.618 + 0.2).fract()), to.y + to.h.min(420.0) * (0.05 + 0.25 * (t * 0.37).fract()));
-            let sway = (10.0 + 14.0 * t / n) * if i % 2 == 0 { 1.0 } else { -1.0 };
-            keys(v, h!("Offset.Y"), &[(0.0, y), (1.0, y + to.h.min(420.0) * (0.30 + 0.25 * (t * 0.73).fract()))], time)?;
-            keys(v, h!("Offset.X"), &[(0.0, x), (0.35, x + sway), (0.7, x - sway * 0.4), (1.0, x + sway * 1.3)], time)?;
-            keys(v, h!("RotationAngleInDegrees"), &[(0.0, t * 70.0), (1.0, t * 70.0 + sway * 9.0)], time)?;
+        if h.way == Way::Seasons && open {
+            self.fall(h, from, to, time, k)?;
         }
         let (a, b) = if open { (from, to) } else { (to, from) };
         let at = |r: Rect, i: usize| (if i % 2 == 0 { r.x } else { r.right() }, if i < 2 { r.y } else { r.bottom() });
@@ -321,6 +336,30 @@ impl Glass {
             for (n, a, b) in [(h!("Offset.X"), a.0, b.0), (h!("Offset.Y"), a.1, b.1)] {
                 go(v, n, fresh.then_some(a), b, on, Duration::ZERO)?;
             }
+        }
+        Ok(())
+    }
+
+    /// Petals, leaves or snow over a sheet that opens, each time in another way.
+    fn fall(&self, h: &Halo, from: Rect, to: Rect, time: Duration, k: f32) -> Result<()> {
+        let size = (to.w / k, to.h / k);
+        let cast = TURNS.with_borrow_mut(|t| t.next(Instant::now(), size));
+        let (time, half) = (time.mul_f32(cast.fall.lasts()), LEAF.0 * k / 2.0);
+        for v in &h.lights {
+            let seen = if cast.pieces > 0 { 1.0 } else { 0.0 };
+            along(v, h!("Opacity"), [(0.0, 0.0), (0.08, 0.0), (0.28, seen), (0.62, seen), (1.0, 0.0)].into_iter(), time, cast.after)?;
+        }
+        for (i, v) in h.falling.iter().enumerate() {
+            v.SetIsVisible(i < cast.pieces)?;
+            if i >= cast.pieces {
+                continue;
+            }
+            let much = cast.size(i) * USUAL / LEAF.1;
+            v.SetScale(Vector3 { X: much, Y: much, Z: 1.0 })?;
+            let way = cast.path(i, size, ((from.cx() - to.x) / k, (from.cy() - to.y) / k));
+            along(v, h!("Offset.X"), way.iter().map(|p| (p.at, to.x + p.x * k - half)), time, cast.after)?;
+            along(v, h!("Offset.Y"), way.iter().map(|p| (p.at, to.y + p.y * k - half)), time, cast.after)?;
+            along(v, h!("RotationAngleInDegrees"), way.iter().map(|p| (p.at, p.turn)), time, cast.after)?;
         }
         Ok(())
     }
