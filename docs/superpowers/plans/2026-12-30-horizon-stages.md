@@ -49,6 +49,7 @@ To do, in this order:
 - [ ] The dock: what is around an open app moves with its icon, Eclipse and Cockpit mark open apps in their own way (`around` in `shell/src/views/look.rs`). Pedro has not judged it yet.
 - [x] Vitral 2.4.0: merged. Its page about what is new took no clicks when it opened while the bar was made; mended in `win.rs`.
 - [x] Vitral 2.4.2: merged, in two steps, because upstream renamed its crates (`smooth_*` is `vitral_*` now). Ours stayed: Win + Shift + F for the wallpapers, the signature of every program in the Task Manager, all looks. Frosted glass has no body of ours (`Look::body`).
+- [x] Vitral 2.5.1: merged and tried by Pedro on 2 January 2027. His glass stays (Vitral's is a switch in Appearance), its tiling cannot be reached because GlazeWM does that, its tools are off until switched on.
 - [x] Version 1.0.0, a setup that asks for the folder, updates from Pedro's repository and a workflow that builds releases.
 - [ ] The first release is published, and an update from it to the next one works.
 - [ ] Orbit's and Cockpit's Alt+Tab on the Intel display: the background at half size, as Eclipse does it.
