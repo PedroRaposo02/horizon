@@ -66,17 +66,10 @@ impl Turns {
         self.last = Some((now, nth));
         let fall = Fall::ALL[self.turn as usize % Fall::ALL.len()];
         let room = ((w * h / 14_000.0) as usize).clamp(2, if fall == Fall::Rock { 3 } else { MOST });
-        // Of those that come along, one in two stays still.
-        let pieces = match nth {
-            0 => room,
-            n if n % 2 == 1 => 0,
-            n if n < 7 => room.min(2),
-            _ => 0,
-        };
+        // Those that come along have one or two each, and every one its own way.
+        let pieces = if nth == 0 { room } else { room.min(1 + nth % 2) };
         let cast = Cast { fall, pieces, after: Duration::from_millis(70 * nth.min(6) as u64), seed: self.turn };
-        if pieces > 0 {
-            self.turn = self.turn.wrapping_add(1);
-        }
+        self.turn = self.turn.wrapping_add(1);
         cast
     }
 }
@@ -157,10 +150,9 @@ mod tests {
     fn six_panes_at_once_are_calm_and_none_is_like_another() {
         let (now, mut t) = (Instant::now(), Turns::default());
         let all: Vec<_> = (0..6).map(|i| t.next(now + Duration::from_millis(i), PANE)).collect();
-        let some: Vec<_> = all.iter().filter(|c| c.pieces > 0).collect();
-        assert!(some.len() == 3 && all.iter().map(|c| c.pieces).sum::<usize>() <= 8, "{all:?}");
-        for (i, a) in some.iter().enumerate() {
-            assert!(some[..i].iter().all(|b| a.fall != b.fall && a.after != b.after), "{all:?}");
+        assert!(all.iter().all(|c| c.pieces > 0) && all.iter().map(|c| c.pieces).sum::<usize>() <= 10, "{all:?}");
+        for (i, a) in all.iter().enumerate() {
+            assert!(all[..i].iter().all(|b| a.fall != b.fall && a.after != b.after), "{all:?}");
         }
     }
     #[test]
