@@ -2036,6 +2036,11 @@ impl App {
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
         let mut owner = HashMap::new();
         for w in &list {
+            if vitral_tasks::is_window(w.hwnd) {
+                owner.insert(w.hwnd, crate::icons::TASKS.to_string());
+                st.names.insert(crate::icons::TASKS.into(), tr("Task Manager").into());
+                continue;
+            }
             let own = vitral_core::tasks::own_shortcut(&w.aumid, &st.shortcuts, &apps).map(str::to_string);
             let app = || vitral_core::tasks::match_app(&w.aumid, &w.exe, &apps).map(|i| st.apps[i].id.clone());
             let id = own.or_else(app).unwrap_or_else(|| {

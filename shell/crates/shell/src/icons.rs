@@ -18,6 +18,9 @@ pub const BIG: &str = "big:";
 /// Pictures that came inside the program, for the first pages.
 pub const SHOW: &str = "show:";
 
+/// The Task Manager. It is part of the program, so its window goes by this and not by the path.
+pub const TASKS: &str = "show:tasks-icon";
+
 /// The wallpaper as it is now, for the settings. What follows only tells one from the next.
 pub const NOW: &str = "now:";
 /// What is on the desktop of one screen: `x,y,w,h`.
@@ -64,6 +67,7 @@ const SHOWN: &[(&str, &[u8])] = &[
     ("home-en", include_bytes!("../res/show/home-en.jpg")),
     ("home-es", include_bytes!("../res/show/home-es.jpg")),
     ("logo", include_bytes!("../res/show/logo.jpg")),
+    ("tasks-icon", include_bytes!("../res/show/tasks-icon.png")),
     ("light", include_bytes!("../res/show/light.jpg")),
     ("memory", include_bytes!("../res/show/memory.jpg")),
     ("menu-en", include_bytes!("../res/show/menu-en.jpg")),
@@ -171,4 +175,16 @@ pub fn load(key: &str) -> Option<Pixels> {
         return image::load(key, 96).ok();
     }
     apps::icon(key, SIZE.load(Relaxed)).or_else(|| apps::sender_icon(key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn our_own_icons_come_with_the_program() {
+        let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+        for key in [TASKS, "show:logo"] {
+            assert_eq!(load(key).map(|p| (p.w, p.h)), Some((256, 256)), "{key}");
+        }
+    }
 }

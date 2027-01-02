@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="sky" cx=".5" cy=".46" r=".56"><stop offset="0" stop-color="#3a1c12"/><stop offset=".55" stop-color="#150d16"/><stop offset="1" stop-color="#05060d"/></radialGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset=".5" stop-color="#ff8a2a" stop-opacity=".75"/><stop offset="1" stop-color="#ff6a10" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3d6"/><stop offset=".5" stop-color="#ffb347"/><stop offset="1" stop-color="#ff7a1c"/></linearGradient>
+    <linearGradient id="disk" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff7a1c" stop-opacity="0"/><stop offset=".16" stop-color="#ff8f2e"/><stop offset=".5" stop-color="#fff6e2"/><stop offset=".84" stop-color="#ff8f2e"/><stop offset="1" stop-color="#ff7a1c" stop-opacity="0"/></linearGradient>
+    <clipPath id="front"><rect x="0" y="128" width="256" height="128"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="124" fill="url(#sky)"/>
+  <circle cx="128" cy="128" r="122" fill="none" stroke="#ffb876" stroke-opacity=".28" stroke-width="4"/>
+  <circle cx="128" cy="124" r="104" fill="url(#glow)"/>
+  <g transform="rotate(-14 128 128)">
+    <ellipse cx="128" cy="128" rx="112" ry="23" fill="none" stroke="url(#disk)" stroke-width="13"/>
+    <circle cx="128" cy="126" r="58" fill="#030308"/>
+    <circle cx="128" cy="126" r="61" fill="none" stroke="url(#ring)" stroke-width="11"/>
+    <ellipse clip-path="url(#front)" cx="128" cy="128" rx="112" ry="23" fill="none" stroke="url(#disk)" stroke-width="16"/>
+  </g>
+</svg>

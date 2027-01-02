@@ -330,7 +330,7 @@ fn desk(st: &State, d: Desk) -> Items {
             }
             head.push(top(g::PICTURE, tr("Background"), if st.cfg.general.fan { Act::Walls } else { Act::Url("ms-settings:personalization-background".into()) }));
             let mut v = layout();
-            v.extend([i(g::SPEED, tr("Task Manager"), Act::Tasks), i(g::SETTINGS, tr("Horizon settings"), Act::Open(What::Settings(Page::General))), None, to(g::MORE, tr("More options"), Desk::More)]);
+            v.extend([i(g::TASKS, tr("Task Manager"), Act::Tasks), i(g::SETTINGS, tr("Horizon settings"), Act::Open(What::Settings(Page::General))), None, to(g::MORE, tr("More options"), Desk::More)]);
             return (head, v);
         }
         Desk::More => {

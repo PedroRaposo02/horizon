@@ -43,6 +43,11 @@ pub fn is_open() -> bool {
     single::appeared(Duration::ZERO)
 }
 
+/// Whether this is the window of the Task Manager.
+pub fn is_window(h: isize) -> bool {
+    single::is_marked(h as _)
+}
+
 /// Leaves what Horizon looks like where the window (open or not yet) finds it, and tells an open one.
 pub fn wear(dir: &std::path::Path, dark: bool, seed: vitral_shapes::color::Color, font: &str, skin: u8) {
     let look = ui::Look { dark, seed, font: font.to_string(), skin: Skin::of(skin) };
@@ -97,10 +102,10 @@ pub fn run(dir: std::path::PathBuf, args: &[String]) {
     let cfg = store::load();
     let page = NAV.get(cfg.view).map_or(Page::Processes, |n| n.0);
 
-    // иконки из ресурса exe (id 1); если ресурса нет — системная
+    // иконки из ресурса exe (id 2); если ресурса нет — системная
     let embed = nwg::EmbedResource::load(None).ok();
     let load_icon = |out: &mut nwg::Icon, size: (u32, u32)| {
-        let ok = embed.as_ref().is_some_and(|e| nwg::Icon::builder().source_embed(Some(e)).source_embed_id(1).size(Some(size)).build(out).is_ok());
+        let ok = embed.as_ref().is_some_and(|e| nwg::Icon::builder().source_embed(Some(e)).source_embed_id(2).size(Some(size)).build(out).is_ok());
         if !ok {
             nwg::Icon::builder().source_system(Some(nwg::OemIcon::Information)).build(out).unwrap();
         }

@@ -213,7 +213,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
         ("Clipboard", g::STASH, Act::Open(What::Clips)),
         ("Colour picker", g::PICKER, Act::ColorPicker),
-        ("Task Manager", g::SPEED, Act::Tasks),
+        ("Task Manager", g::TASKS, Act::Tasks),
         ("Restart Explorer", g::RESTART, Act::RestartExplorer),
         ("Home", g::HOME, Act::Open(What::Home)),
         // Without a forecast yet, to where the town is chosen.
@@ -226,7 +226,8 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
         let also: &[&str] = if name == "Weather" { &["Clima", "Temperatura", "Temperature", "Pronóstico", "Forecast"] } else { &[] };
         if let Some(s) = also.iter().chain(&[tr(name), name]).filter_map(|n| search::score(q, n)).max() {
-            v.push(hit(tr(name), vitral_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
+            let icon = if glyph == g::TASKS { IconRef::App(crate::icons::TASKS.into()) } else { IconRef::Glyph(glyph) };
+            v.push(hit(tr(name), vitral_core::APP, icon, tr("Command"), act, s - 30));
         }
     }
     for (name, url, glyph, words) in PAGES {

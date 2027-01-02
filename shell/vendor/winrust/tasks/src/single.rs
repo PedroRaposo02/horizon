@@ -91,6 +91,10 @@ pub fn mark_window(hwnd: HWND) {
     unsafe { SetPropW(hwnd, wide(MARK).as_ptr(), 1 as HANDLE) };
 }
 
+pub fn is_marked(hwnd: HWND) -> bool {
+    unsafe { !GetPropW(hwnd, wide(MARK).as_ptr()).is_null() }
+}
+
 /// Tells the open window, if there is one, that Vitral looks different.
 pub fn look_again() {
     unsafe {

@@ -850,7 +850,11 @@ impl App {
         self.close(false);
         self.starts(&id);
         util::thread("launch", move || {
-            apps::launch(&id, admin);
+            if id == crate::icons::TASKS {
+                util::run(&std::env::current_exe().unwrap_or_default().to_string_lossy(), vitral_tasks::FLAG, admin);
+            } else {
+                apps::launch(&id, admin);
+            }
         });
     }
     fn timer(&mut self, secs: i64, focus: bool) {
