@@ -572,7 +572,7 @@ impl Overlay {
             let s = views::size(st, &sh, cx.ctx, &p.what);
             match &p.what {
                 What::Switcher => views::switcher::place(st, cx.ctx, s),
-                w if in_the_middle(w) => layout::middle(cx.ctx, s),
+                w if in_the_middle(w) || *w == What::Themes => layout::middle(cx.ctx, s),
                 What::Menu(Menu::Desk(d)) if *d != crate::state::Desk::Main => layout::beside(cx.ctx, p.from, s),
                 What::Menu(_) => layout::at(cx.ctx, p.from.x, p.from.y, s),
                 What::Tip(_) => layout::above(cx.ctx, p.from, s, reach(p, 16.0, 9.0)),

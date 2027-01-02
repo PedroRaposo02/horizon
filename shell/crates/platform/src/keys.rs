@@ -32,6 +32,8 @@ pub enum Key {
     Tasks,
     /// Another wallpaper.
     Walls,
+    /// Another look.
+    Themes,
     /// Alt+Tab pressed; true goes backwards.
     Switch(bool),
     /// Alt released: go to the chosen window.
@@ -55,7 +57,7 @@ pub static BAR: AtomicBool = AtomicBool::new(false);
 /// Win+S.
 pub static SEARCH: AtomicBool = AtomicBool::new(false);
 /// The shortcuts that can be changed, each at the place of its `Cut`; 0 while it is off.
-static CUTS: [AtomicU32; 6] = [const { AtomicU32::new(0) }; 6];
+static CUTS: [AtomicU32; 7] = [const { AtomicU32::new(0) }; 7];
 /// The next keys pressed in a window of ours are a new shortcut.
 pub static TELL: AtomicBool = AtomicBool::new(false);
 pub static ALT_TAB: AtomicBool = AtomicBool::new(false);
@@ -83,7 +85,7 @@ pub fn set(g: &General, bar: bool, fan: bool, tasks: bool, clips: bool) {
             Cut::Walls => fan,
             Cut::Tasks => tasks,
             Cut::Clips => clips,
-            Cut::Quick | Cut::Tray | Cut::Home => bar,
+            Cut::Quick | Cut::Tray | Cut::Home | Cut::Themes => bar,
         };
         CUTS[c as usize].store(if on { g.combo(c).0 } else { 0 }, Relaxed);
     }
@@ -128,7 +130,7 @@ struct On {
     /// It together with what is on the bar.
     bar: bool,
     search: bool,
-    cuts: [u32; 6],
+    cuts: [u32; 7],
     tell: bool,
     alt_tab: bool,
     volume: bool,
@@ -276,6 +278,7 @@ impl Machine {
                 Cut::Home => Key::Home,
                 Cut::Clips => Key::Clips,
                 Cut::Tasks => Key::Tasks,
+                Cut::Themes => Key::Themes,
             };
             return Verdict { swallow: true, mask: false, key: (down && !was).then_some(k) };
         }
@@ -649,8 +652,8 @@ pub fn stop() {
 mod tests {
     use super::*;
     /// Those of `Cut`, in its order.
-    const CUTS: [u32; 6] = [Combo::WIN | Combo::SHIFT | 0x46, Combo::WIN | 0x41, Combo::WIN | 0x42, Combo::WIN | 0x4E, Combo::WIN | 0x56, Combo::CTRL | Combo::SHIFT | 0x1B];
-    const fn without(c: Cut) -> [u32; 6] {
+    const CUTS: [u32; 7] = [Combo::WIN | Combo::SHIFT | 0x46, Combo::WIN | 0x41, Combo::WIN | 0x42, Combo::WIN | 0x4E, Combo::WIN | 0x56, Combo::CTRL | Combo::SHIFT | 0x1B, Combo::WIN | Combo::SHIFT | 0x54];
+    const fn without(c: Cut) -> [u32; 7] {
         let mut v = CUTS;
         v[c as usize] = 0;
         v
@@ -775,7 +778,7 @@ mod tests {
     }
     #[test]
     fn tools_alone_take_only_their_keys() {
-        let on = On { win: true, bar: false, search: true, cuts: [CUTS[0], 0, 0, 0, 0, CUTS[5]], tell: false, alt_tab: false, volume: false, switching: false, peek: false, peeking: false };
+        let on = On { win: true, bar: false, search: true, cuts: [CUTS[0], 0, 0, 0, 0, CUTS[5], 0], tell: false, alt_tab: false, volume: false, switching: false, peek: false, peeking: false };
         let v = run(&mut Machine::default(), &on, &[(LWIN, true), (LWIN, false)]);
         assert_eq!(v[1], Verdict { swallow: false, mask: true, key: Some(Key::Win) }, "the search, and not start");
         // What belongs to the bar of Vitral stays with Windows.
@@ -786,7 +789,7 @@ mod tests {
         assert_eq!((v[1].key, v[3].mask, v[3].key), (Some(Key::Search), true, None), "start must not open afterwards");
         let v = run(&mut Machine::default(), &on, &[(VK_LCONTROL.0, true), (VK_LSHIFT.0, true), (VK_ESCAPE.0, true)]);
         assert_eq!(v[2].key, Some(Key::Tasks));
-        let off = On { win: false, search: false, cuts: [0; 6], ..on };
+        let off = On { win: false, search: false, cuts: [0; 7], ..on };
         for k in [0x53, 0x41] {
             assert!(run(&mut Machine::default(), &off, &[(LWIN, true), (LWIN, false), (LWIN, true), (k, true), (k, false), (LWIN, false)]).iter().all(|v| *v == Verdict::default()));
         }
@@ -801,6 +804,19 @@ mod tests {
         assert_eq!(v[6], Verdict { swallow: false, mask: true, key: None }, "start must not open afterwards");
         // Win+W belongs to Windows.
         for (on, keys) in [(ALL, &[(LWIN, true), (W, true), (W, false)][..]), (On { cuts: without(Cut::Walls), ..ALL }, &press)] {
+            assert!(run(&mut Machine::default(), &on, keys).iter().all(|v| *v == Verdict::default()));
+        }
+    }
+    #[test]
+    fn another_look() {
+        const T: u16 = 0x54;
+        let press = [(LWIN, true), (VK_LSHIFT.0, true), (T, true), (T, true), (T, false), (VK_LSHIFT.0, false), (LWIN, false)];
+        let v = run(&mut Machine::default(), &ALL, &press);
+        assert_eq!(v[2], Verdict { swallow: true, mask: false, key: Some(Key::Themes) });
+        assert_eq!((v[3].key, v[3].swallow, v[4].swallow), (None, true, true), "holding it opens one");
+        assert_eq!(v[6], Verdict { swallow: false, mask: true, key: None }, "start must not open afterwards");
+        // Win+T belongs to Windows.
+        for (on, keys) in [(ALL, &[(LWIN, true), (T, true), (T, false)][..]), (On { cuts: without(Cut::Themes), ..ALL }, &press)] {
             assert!(run(&mut Machine::default(), &on, keys).iter().all(|v| *v == Verdict::default()));
         }
     }
@@ -943,7 +959,7 @@ mod tests {
     }
     #[test]
     fn everything_off_changes_nothing() {
-        let off = On { win: false, bar: false, search: false, cuts: [0; 6], tell: false, alt_tab: false, volume: false, switching: false, peek: false, peeking: false };
+        let off = On { win: false, bar: false, search: false, cuts: [0; 7], tell: false, alt_tab: false, volume: false, switching: false, peek: false, peeking: false };
         let v = run(&mut Machine::default(), &off, &[(LWIN, true), (0x31, true), (0x56, true), (LWIN, false), (ALT, true), (TAB, true), (ALT, false), (VK_VOLUME_UP.0, true)]);
         assert!(v.iter().all(|v| *v == Verdict::default()));
     }

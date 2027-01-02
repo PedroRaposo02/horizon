@@ -156,6 +156,7 @@ pub fn publish(a: &App) {
     let chosen = match a.panel() {
         Some(What::Start) => a.st.results.get(a.st.selected).map(|h| format!("{}, {}", h.title, h.kind)),
         Some(What::Clips) => a.st.clips.get(a.st.selected).and_then(|id| a.st.stash.get(*id)).map(crate::views::clips::title),
+        Some(What::Themes) => crate::views::themes::said(&a.st),
         Some(What::Switcher) => a.st.switch.get(a.st.selected).and_then(|h| a.st.win(*h)).map(|w| w.title.clone()),
         _ if a.glass.as_ref().is_some_and(|g| g.shown) => a.st.switch.get(a.st.selected).and_then(|h| a.st.win(*h)).map(|w| w.title.clone()),
         _ => None,

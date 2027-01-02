@@ -24,6 +24,7 @@ mod stained;
 mod state;
 mod surface;
 mod take;
+mod themes;
 mod tiles;
 mod tiny;
 mod ui;

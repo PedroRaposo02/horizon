@@ -16,6 +16,7 @@ pub mod stage;
 pub mod start;
 pub mod scene;
 pub mod switcher;
+pub mod themes;
 pub mod update;
 pub mod user;
 pub mod welcome;
@@ -74,6 +75,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Start => tr("Start").into(),
         What::Code => tr("Login code").into(),
         What::Clips => tr("Clipboard").into(),
+        What::Themes => tr("Choose a look").into(),
         What::Shot => tr("Screenshot").into(),
         What::Update => tr("New version").into(),
         What::User => tr("Your folders").into(),
@@ -126,6 +128,7 @@ pub fn topics(w: &What) -> u32 {
         What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Code => PILL | VIEW,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
+        What::Themes => VIEW,
         What::Shot => PILL | LISTS | ICONS | VIEW,
         What::Update => UPDATE | VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
@@ -223,6 +226,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Code => bar::CODE_SIZE,
         What::User => user::size(st, ctx),
         What::Clips => clips::size(ctx),
+        What::Themes => themes::size(ctx),
         What::Shot => clips::shot_size(st),
         What::Update => update::size(st, sh, ctx),
         What::Switcher => switcher::size(st, ctx),
@@ -293,6 +297,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Code => bar::code(ui),
         What::User => user::draw(ui),
         What::Clips => clips::draw(ui),
+        What::Themes => themes::draw(ui),
         What::Shot => clips::shot(ui),
         What::Update => update::draw(ui),
         What::Switcher => switcher::draw(ui),

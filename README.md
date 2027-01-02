@@ -109,7 +109,7 @@ Most of those of space are painted by the code in this repository; the others ar
 
 Wallpapers belong to sets (space, seasons and other), and every set has its look: a wallpaper of another set brings the look of that set with it. *The look follows the wallpapers*, on the same page, turns this off, and below it each set can have another look. How a wallpaper joins a set is in [`wallpapers/README.md`](wallpapers/README.md).
 
-They are under *Settings > Appearance* and change at once. Corners, edges, tint and how much the glass bends can then be set one by one.
+<kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> shows them side by side, and a number, Enter or a click changes to another. They are also under *Settings > Appearance* and change at once. Corners, edges, tint and how much the glass bends can then be set one by one.
 
 The glass has a body of its own. **Drop** is curved from edge to edge, **Slab** is a thick plate that catches the light of a window, and **Cast** has a raised lip around a sunken face. *Body of the glass* on the same page chooses one, and *Flat* is the glass of Vitral.
 

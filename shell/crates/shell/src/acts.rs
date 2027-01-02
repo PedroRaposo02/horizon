@@ -244,6 +244,7 @@ impl App {
             Act::HeardClear => self.clear_heard(),
             Act::Copy(t) => self.copy_and_say(t),
             Act::Town(t) => self.choose_town(t),
+            Act::Wear(s) => self.wear_look(s),
             Act::Set(f) => self.set(|c| f(c)),
             Act::Autostart(on) if self.st.setup => {
                 self.st.autostart = on;

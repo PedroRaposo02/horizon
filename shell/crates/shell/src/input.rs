@@ -1444,7 +1444,7 @@ impl App {
                 return;
             }
             VK_F4 if own && win::held(VK_MENU) => return self.leave_window(),
-            _ if self.clips_key(k, ctrl) => return,
+            _ if self.clips_key(k, ctrl) || self.themes_key(k, ctrl, shift) => return,
             VK_TAB if searching && self.focus.is_none() && !menu => return self.choose_result(if shift { -1 } else { 1 }, true),
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
@@ -1689,6 +1689,7 @@ impl App {
             }
             Key::Search => toggle(self, What::Start),
             Key::Clips => toggle(self, What::Clips),
+            Key::Themes => toggle(self, What::Themes),
             Key::Home => toggle(self, What::Home),
             Key::Mixer => toggle(self, What::Quick(Quick::Only(crate::state::Bead::Sound))),
             Key::Tasks => self.act(Act::Tasks, self.keyboard()),

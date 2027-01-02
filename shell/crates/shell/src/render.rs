@@ -358,6 +358,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.peek = Some(Peek::new(f, 1.0, Rc::new(Gfx::fonts().ok()?)));
             What::Peek
         }
+        // `themes-all`: for everything, and another one is chosen.
+        "themes" | "themes-all" => {
+            let all = name == "themes-all";
+            (st.cfg.look.set, st.cfg.look.follow) = (Some(vitral_core::sets::Set::Space), !all);
+            st.selected = (st.cfg.look.skin as usize + all as usize) % 4;
+            What::Themes
+        }
         "switcher" | "switcher-grid" => What::Switcher,
         "switcher-live" | "switcher-groups" | "switcher-arrange" => {
             st.cfg.general.alt_tab_style = if name == "switcher-live" { SwitchStyle::Live } else { SwitchStyle::Groups };

@@ -42,6 +42,8 @@ pub enum What {
     Code,
     /// What was copied, to choose from.
     Clips,
+    /// The looks, to choose from.
+    Themes,
     /// The screenshot that was just taken.
     Shot,
     /// A new version, and what is new in it.
@@ -566,6 +568,8 @@ pub enum Act {
     Wallpaper(String),
     /// The fan of wallpapers.
     Walls,
+    /// Choose this look in the picker.
+    Wear(vitral_core::config::Skin),
     /// The wallpaper that was there before.
     WallsBack,
     ScreenDay(i64),

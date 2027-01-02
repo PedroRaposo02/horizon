@@ -530,9 +530,10 @@ pub enum Cut {
     Home,
     Clips,
     Tasks,
+    Themes,
 }
 impl Cut {
-    pub const ALL: [Cut; 6] = [Cut::Quick, Cut::Tray, Cut::Home, Cut::Clips, Cut::Walls, Cut::Tasks];
+    pub const ALL: [Cut; 7] = [Cut::Quick, Cut::Tray, Cut::Home, Cut::Clips, Cut::Walls, Cut::Tasks, Cut::Themes];
     pub fn usual(self) -> Combo {
         Combo(match self {
             Cut::Walls => Combo::WIN | Combo::SHIFT | 0x46,
@@ -541,6 +542,7 @@ impl Cut {
             Cut::Home => Combo::WIN | 0x4E,
             Cut::Clips => Combo::WIN | 0x56,
             Cut::Tasks => Combo::CTRL | Combo::SHIFT | Combo::ESC,
+            Cut::Themes => Combo::WIN | Combo::SHIFT | 0x54,
         })
     }
 }
@@ -832,6 +834,11 @@ impl Config {
             }
         }
         self.general.keys.retain(|_, k| k.refused().is_none());
+        // Saved before the looks had keys: whoever gave theirs to something else keeps that.
+        let (t, keys) = (Cut::Themes, &mut self.general.keys);
+        if !keys.contains_key(&t) && keys.values().any(|k| *k == t.usual()) {
+            keys.insert(t, Combo(Combo::CTRL | Combo::ALT | 0x54));
+        }
         if Cut::ALL.iter().any(|c| self.general.refused(*c, self.general.combo(*c)).is_some()) {
             // Written by hand: one shortcut for two things.
             self.general.keys.clear();
@@ -923,6 +930,14 @@ mod tests {
         back.general.rekey(Cut::Quick, a);
         back.repair();
         assert!(back.general.keys.is_empty(), "one for two");
+    }
+    #[test]
+    fn shortcuts_saved_before_there_was_one_for_the_looks_stay() {
+        let free = |k: u32| Config::parse(&format!("[general.keys]\nclips = {k}")).general;
+        let g = free(Combo::CTRL | Combo::ALT | 0x56);
+        assert_eq!((g.keys.len(), g.combo(Cut::Themes)), (1, Cut::Themes.usual()));
+        let g = free(Cut::Themes.usual().0);
+        assert_eq!((g.combo(Cut::Clips), g.combo(Cut::Themes)), (Cut::Themes.usual(), Combo(Combo::CTRL | Combo::ALT | 0x54)));
     }
     #[test]
     fn only_the_tools_and_back() {

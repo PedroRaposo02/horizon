@@ -91,7 +91,7 @@ pub fn sample(gfx: &Rc<Gfx>, st: &State, what: What, out: &str, args: &[String])
         }
         What::Menu(_) => vec![(what.clone(), layout::at(ctx, from.x, from.y, size), (0.0, 0.0))],
         What::Start => vec![(what.clone(), layout::launcher(ctx, size), (0.5, 0.0))],
-        w if in_the_middle(w) || matches!(w, What::Settings(_)) => vec![(what.clone(), layout::middle(ctx, size), (0.5, 0.5))],
+        w if in_the_middle(w) || matches!(w, What::Settings(_) | What::Themes) => vec![(what.clone(), layout::middle(ctx, size), (0.5, 0.5))],
         _ => vec![(what.clone(), layout::above(ctx, from, size, layout::GAP), (0.5, if foot { 1.0 } else { 0.0 }))],
     };
     // Pictures on it that have to be read first.

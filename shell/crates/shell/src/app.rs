@@ -2403,6 +2403,7 @@ impl App {
             }
             What::User => self.act_folder(os::apps::Folder::Recent),
             What::Clips => self.open_clips(),
+            What::Themes => self.st.selected = self.st.cfg.look.skin as usize,
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
