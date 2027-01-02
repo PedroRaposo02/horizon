@@ -233,12 +233,12 @@ fn target(o: &Over, s: &Carousel, c: &Card, (i, n): (usize, usize), w: &Shown, a
     let (long, wide) = (30.0, 2.5);
     let on = lamp.alpha(a * (0.4 + 0.6 * c.lit));
     for (x, y, sx, sy) in [(l, t, 1.0, 1.0), (r, t, -1.0, 1.0), (r, d, -1.0, -1.0), (l, d, 1.0, -1.0)] {
-        o.p.line((x, y), (x + sx * long, y), wide, on);
-        o.p.line((x, y), (x, y + sy * long), wide, on);
+        o.p.beam((x, y), (x + sx * long, y), wide, on);
+        o.p.beam((x, y), (x, y + sy * long), wide, on);
     }
     let (mx, my) = ((l + r) / 2.0, (t + d) / 2.0);
     for (x, y, dx, dy) in [(mx, t, 0.0, -1.0), (l, my, -1.0, 0.0), (r, my, 1.0, 0.0)] {
-        o.p.line((x - dx * 4.0, y - dy * 4.0), (x + dx * 12.0, y + dy * 12.0), 1.5, on);
+        o.p.beam((x - dx * 4.0, y - dy * 4.0), (x + dx * 12.0, y + dy * 12.0), 1.5, on);
     }
     let seen = a * ((c.lit - 0.6) * 2.5).max(0.0);
     // Its plate hangs on the frame.
@@ -264,8 +264,8 @@ fn target(o: &Over, s: &Carousel, c: &Card, (i, n): (usize, usize), w: &Shown, a
     for k in 0..=20 {
         let y = t + 40.0 + (d - t - 80.0) * k as f32 / 20.0;
         let long = if k % 5 == 0 { 9.0 } else { 4.0 };
-        o.p.line((r + 6.0, y), (r + 6.0 + long, y), 1.0, o.ink.alpha(0.45 * a));
-        o.p.line((l - 6.0, y), (l - 6.0 - long, y), 1.0, o.ink.alpha(0.45 * a));
+        o.p.beam((r + 6.0, y), (r + 6.0 + long, y), 1.0, o.ink.alpha(0.45 * a));
+        o.p.beam((l - 6.0, y), (l - 6.0 - long, y), 1.0, o.ink.alpha(0.45 * a));
     }
     let v = 1.0 - c.lit;
     let y = t + 40.0 + (d - t - 80.0) * (0.5 + 0.5 * v);
@@ -280,13 +280,13 @@ fn bridge(o: &Over, s: &Carousel, told: &Told) {
     let (x0, y) = (w / 2.0, 42.0);
     let each = 58.0;
     o.p.fill(rect(x0 - half - 18.0, 12.0, 2.0 * half + 36.0, 46.0), 0.0, o.dark.alpha(0.72 * a));
-    o.p.line((x0 - half - 18.0, 58.0), (x0 + half + 18.0, 58.0), 1.0, o.lamp.alpha(0.6 * a));
+    o.p.beam((x0 - half - 18.0, 58.0), (x0 + half + 18.0, 58.0), 1.0, o.lamp.alpha(0.6 * a));
     let edge = |x: f32| ((half - (x - x0).abs()) / 60.0).clamp(0.0, 1.0);
     let from = ((s.at - half / each) * 6.0).ceil() as i32;
     for k in from..=((s.at + half / each) * 6.0) as i32 {
         let x = x0 + (k as f32 / 6.0 - s.at) * each;
         let long = if k % 6 == 0 { 0.0 } else if k % 3 == 0 { 9.0 } else { 5.0 };
-        o.p.line((x, 58.0 - long), (x, 58.0), 1.0, o.ink.alpha(0.5 * a * edge(x)));
+        o.p.beam((x, 58.0 - long), (x, 58.0), 1.0, o.ink.alpha(0.5 * a * edge(x)));
     }
     if n > 0 {
         let many = (half / each).ceil() as i32;
@@ -306,6 +306,6 @@ fn bridge(o: &Over, s: &Carousel, told: &Told) {
         }
     }
     // The needle.
-    o.p.line((x0, 58.0), (x0, 72.0), 2.0, o.lamp.alpha(a));
-    o.p.line((x0 - 7.0, 72.0), (x0 + 7.0, 72.0), 2.0, o.lamp.alpha(a));
+    o.p.beam((x0, 58.0), (x0, 72.0), 2.0, o.lamp.alpha(a));
+    o.p.beam((x0 - 7.0, 72.0), (x0 + 7.0, 72.0), 2.0, o.lamp.alpha(a));
 }

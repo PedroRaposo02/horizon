@@ -148,6 +148,7 @@ impl Tiles {
         self.with(n, gap, wins, |t, r| t.insert(h, t.roomiest(last, r), r))
     }
     /// Whether windows stand side by side on that screen.
+    #[allow(dead_code)]
     pub fn on(&self, monitor: isize, wins: &[wins::Win]) -> bool {
         self.desks.iter().any(|d| d.id == monitor && wins.iter().any(|w| !w.minimized && d.tree.has(w.hwnd)))
     }

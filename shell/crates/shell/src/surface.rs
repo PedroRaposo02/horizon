@@ -1074,18 +1074,19 @@ mod tests {
     fn the_veil_of_the_glass_is_the_one_from_before() {
         use vitral_core::config::{Glass as Kind, Look};
         let seed = vitral_core::color::rgb(0xf0a24c);
-        for tint in [0.3, 0.5, 0.62, 0.8, 0.95] {
+        for tint in [0.3f32, 0.5, 0.62, 0.8, 0.95] {
             for dark in [true, false] {
                 let mut look = Look { glass: Kind::Liquid, tint, ..Default::default() };
                 let least = if dark { 0.3 } else { 0.566 };
                 let was = |a: f32| ((a - least).max(0.0) / (0.95 - least)).powi(2).min(1.0);
-                let low = if dark { tint } else { (tint + 0.06).min(0.97) };
+                let top = if dark { tint } else { 1.0 - (1.0 - tint) * 0.62 };
+                let low = if dark { top } else { (top + 0.06).min(0.97) };
                 let pal = look.palette(dark, seed);
                 for live in [true, false] {
                     let p = super::panel(pal, look.own_sheer, live);
                     assert!(!p.held);
                     for (p, more) in [(pal, 0.0), (p, 0.21)] {
-                        for (t, a) in [(p.tint.0, tint + more), (p.tint.1, low + more)] {
+                        for (t, a) in [(p.tint.0, top + more), (p.tint.1, low + more)] {
                             assert!((t.a - a.min(1.0)).abs() < 1e-6, "{tint} {dark}");
                             assert!((vitral_compose::glass::thin(t, &p).a - was(a.min(1.0))).abs() < 1e-5, "{tint} {dark}");
                         }

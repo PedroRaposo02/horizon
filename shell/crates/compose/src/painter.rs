@@ -496,7 +496,7 @@ impl<'a> Painter<'a> {
         self.arc(x, y, 11.0 * u, 1.3 * u, 0.0, 1.0, Color::WHITE.alpha(0.5 * there));
     }
     #[allow(clippy::too_many_arguments)]
-    pub fn line(&self, a: (f32, f32), b: (f32, f32), width: f32, col: Color) {
+    pub fn beam(&self, a: (f32, f32), b: (f32, f32), width: f32, col: Color) {
         if let Some(brush) = self.brush(col) {
             unsafe { self.dc.DrawLine(v2(a.0, a.1), v2(b.0, b.1), &brush, width, None) }
         }

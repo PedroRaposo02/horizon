@@ -122,7 +122,7 @@ impl Painter<'_> {
                     s.EndFigure(D2D1_FIGURE_END_CLOSED);
                 });
                 let (a, b) = (at(0.0, 0.3), at(0.05, 1.05));
-                self.line((a.X, a.Y), (b.X, b.Y), (size * 0.06).max(0.6), col);
+                self.beam((a.X, a.Y), (b.X, b.Y), (size * 0.06).max(0.6), col);
             }
             AUTUMN => {
                 self.filled(col, |s| unsafe {
@@ -136,11 +136,11 @@ impl Painter<'_> {
                     s.EndFigure(D2D1_FIGURE_END_CLOSED);
                 });
                 let (a, b) = (at(0.0, 0.1), at(0.06, 1.0));
-                self.line((a.X, a.Y), (b.X, b.Y), (size * 0.06).max(0.6), col);
+                self.beam((a.X, a.Y), (b.X, b.Y), (size * 0.06).max(0.6), col);
             }
             _ => {
                 let w = (size * 0.075).max(0.7);
-                let line = |a: Vector2, b: Vector2| self.line((a.X, a.Y), (b.X, b.Y), w, col);
+                let line = |a: Vector2, b: Vector2| self.beam((a.X, a.Y), (b.X, b.Y), w, col);
                 for i in 0..6 {
                     let arm = placed(o, size / 2.0, turn + i as f32 * TAU / 6.0);
                     line(arm(0.0, 0.0), arm(0.0, -0.96));
@@ -170,7 +170,7 @@ impl Painter<'_> {
                     let (s, c) = (i as f32 * TAU / 10.0).sin_cos();
                     let (a, b) = (size * 0.33, size * if i % 2 == 0 { 0.49 } else { 0.43 });
                     let on = part * 10.0 > i as f32 + 0.01;
-                    self.line((o.0 + s * a, o.1 - c * a), (o.0 + s * b, o.1 - c * b), (size * 0.065).max(0.8), heart.alpha(heart.a * if on { 1.0 } else { 0.3 }));
+                    self.beam((o.0 + s * a, o.1 - c * a), (o.0 + s * b, o.1 - c * b), (size * 0.065).max(0.8), heart.alpha(heart.a * if on { 1.0 } else { 0.3 }));
                 }
             }
             _ => {

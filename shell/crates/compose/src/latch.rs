@@ -51,8 +51,8 @@ fn hot(c: &Palette) -> Color {
     c.accent.mix(if c.dark { Color::WHITE } else { c.accent }, 0.35)
 }
 fn chevron(p: &Painter, x: f32, y: f32, (w, h): (f32, f32), thick: f32, col: Color) {
-    p.line((x - w, y + h), (x, y - h), thick, col);
-    p.line((x, y - h), (x + w, y + h), thick, col);
+    p.beam((x - w, y + h), (x, y - h), thick, col);
+    p.beam((x, y - h), (x + w, y + h), thick, col);
     for (x, y) in [(x - w, y + h), (x, y - h), (x + w, y + h)] {
         p.circle(x, y, thick / 2.0, col);
     }

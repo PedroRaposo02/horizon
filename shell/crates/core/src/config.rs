@@ -1005,12 +1005,13 @@ mod tests {
     fn the_glass_stays_as_it_was_until_asked() {
         let seed = Color::parse("#fb923c").unwrap();
         for (glass, liquid) in [("liquid", "clear"), ("liquid", "early"), ("live", "clear"), ("wallpaper", "clear")] {
-            for tint in [0.3, 0.5, 0.62, 0.95] {
+            for tint in [0.3f32, 0.5, 0.62, 0.95] {
                 let mut look = Config::parse(&format!("[look]\nglass = \"{glass}\"\nliquid = \"{liquid}\"\ntint = {tint}\n")).look;
                 for dark in [true, false] {
                     let p = look.palette(dark, seed);
-                    let low = if dark { tint } else { (tint + 0.06).min(0.97) };
-                    assert!((p.tint.0.a - tint).abs() < 1e-6 && (p.tint.1.a - low).abs() < 1e-6, "{glass} {liquid} {tint} {dark}");
+                    let top = if dark { tint } else { 1.0 - (1.0 - tint) * 0.62 };
+                    let low = if dark { top } else { (top + 0.06).min(0.97) };
+                    assert!((p.tint.0.a - top).abs() < 1e-6 && (p.tint.1.a - low).abs() < 1e-6, "{glass} {liquid} {tint} {dark}");
                     assert_eq!((p.cover, p.held), (0.0, false));
                 }
                 let was = look.tint;

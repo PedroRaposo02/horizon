@@ -95,8 +95,8 @@ pub fn over(ui: &mut Ui, w: &What) {
         if !c.dark {
             // As on a chart of the sky.
             let l = 1.0 + 2.2 * s * s;
-            ui.p.line((x - l, y), (x + l, y), 0.7, c.text.alpha(0.3));
-            ui.p.line((x, y - l), (x, y + l), 0.7, c.text.alpha(0.3));
+            ui.p.beam((x - l, y), (x + l, y), 0.7, c.text.alpha(0.3));
+            ui.p.beam((x, y - l), (x, y + l), 0.7, c.text.alpha(0.3));
             continue;
         }
         let col = if i % 7 == 0 { c.accent } else { Color::WHITE };
@@ -161,7 +161,7 @@ pub(super) fn panel(ui: &mut Ui, a: Rect, small: bool) {
         ui.p.text(&plate, rect(a.x + 16.0, a.bottom() - 11.0, 160.0, 9.0), Ui::style(7.5, 600, ink.alpha(0.45), Align::Left));
         for i in 0..7 {
             let x = a.right() - 60.0 + i as f32 * 6.0;
-            ui.p.line((x, a.bottom() - 3.0), (x + 5.0, a.bottom() - 9.0), 2.0, ui.c.accent.alpha(0.8));
+            ui.p.beam((x, a.bottom() - 3.0), (x + 5.0, a.bottom() - 9.0), 2.0, ui.c.accent.alpha(0.8));
         }
     }
     let (l, t, c) = ((a.h * 0.22).min(14.0), 1.5, ui.c.accent);
@@ -522,8 +522,8 @@ pub fn around(p: &Painter, c: &Palette, r: Rect, windows: usize, front: bool, al
             p.fill(rect(x - h, y - h, 2.0 * h, 2.0 * h), 0.0, col.alpha(0.1));
             for (sx, sy) in [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
                 let (cx, cy) = (x + h * sx, y + h * sy);
-                p.line((cx + 0.8 * sx, cy), (cx - l * sx, cy), 1.6, col);
-                p.line((cx, cy), (cx, cy - l * sy), 1.6, col);
+                p.beam((cx + 0.8 * sx, cy), (cx - l * sx, cy), 1.6, col);
+                p.beam((cx, cy), (cx, cy - l * sy), 1.6, col);
             }
         }
         COCKPIT => {}
@@ -573,7 +573,7 @@ pub fn mark(p: &Painter, c: &Palette, t: Rect) {
             p.arc(x, y, 12.5, 1.4, 0.0, 1.0, c.text.alpha(0.8));
             for i in 0..4 {
                 let (s, k) = (TAU * i as f32 / 4.0).sin_cos();
-                p.line((x + 8.0 * s, y - 8.0 * k), (x + 17.0 * s, y - 17.0 * k), 1.6, c.text);
+                p.beam((x + 8.0 * s, y - 8.0 * k), (x + 17.0 * s, y - 17.0 * k), 1.6, c.text);
                 let at = 0.045 + i as f32 / 4.0;
                 p.arc(x, y, 6.5, 2.2, at, at + 0.16, c.accent);
             }

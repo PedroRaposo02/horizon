@@ -806,7 +806,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
-        for s in out.sprites.iter().rev() {
+        // As in surface.rs: dots and what is around an app lie under the rest, the first of them on top.
+        let under = |s: &&crate::ui::Sprite| matches!(s.draw, crate::ui::Drawn::Dot(_) | crate::ui::Drawn::Around(..));
+        for s in out.sprites.iter().rev().filter(under).chain(out.sprites.iter().filter(|s| !under(s))) {
             draw_sprite(p, &st.pal, &s.draw, s.r);
         }
         if let Some((r, c)) = out.wave {

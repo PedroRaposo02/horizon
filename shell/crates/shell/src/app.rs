@@ -1846,7 +1846,7 @@ impl App {
         if !self.run.trial && !self.run.hands_off {
             let (a, shots) = (&self.st.cfg.alerts, self.offers_shots());
             let told = a.in_pill && a.once && !self.st.notes_denied;
-            notify::hide_banners(|id| shots && id.starts_with(notify::SNIPPING) || told && !a.muted.iter().any(|m| m == id));
+            notify::hide_banners(|id| shots && id.starts_with(notify::SNIPPING) || told && !a.muted.contains(&vitral_core::sender::lasting(id)));
         }
     }
     /// Show the keys of a shortcut. Not a reason to paint anything else, so it does not go through `dirty`.

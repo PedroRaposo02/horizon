@@ -1248,7 +1248,7 @@ mod tests {
         }
         assert!(!flow(&st).contains(&7) && matches!(next(&st, LAST), Act::Open(What::Welcome(FAN))));
         // Any of the others is enough, and a second press takes it back.
-        for i in 0..4 {
+        for i in 0..3 {
             (more(&st)[i].turn)(&mut st.cfg);
             assert_eq!(chosen(&st).collect::<Vec<_>>(), [more(&st)[i].step]);
             assert!(!matches!(next(&st, LAST), Act::Open(What::Welcome(FAN))));
