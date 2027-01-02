@@ -971,13 +971,14 @@ pub fn run(args: &[String]) -> Result<()> {
     let has_ours = engine && wallpaper::has_ours();
     let sets = if has_ours { fan_sets::known() } else { vec![] };
     let only_sets = !sets.is_empty();
+    let first = wallpaper::workshop().filter(|_| only_sets).and_then(|w| fan_sets::first(&sets, &w.1, wallpaper::engine_shows().as_deref()));
     let mut c = Chooser {
         engine,
         // Whoever has one of those now most likely wants another.
         live: engine && (has_ours || wallpaper::engine_draws()),
         ours: has_ours,
         has_ours,
-        set: sets.first().copied().unwrap_or(Set::Space),
+        set: first.unwrap_or(Set::Space),
         sets,
         side,
         items: around(std::iter::once(From::Now).chain(std::iter::repeat_n(From::Later, MANY - 1)).map(|f| Item::new(f, grey)).collect()),
