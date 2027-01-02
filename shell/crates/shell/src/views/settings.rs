@@ -970,6 +970,9 @@ fn look_rows(l: &mut List) {
     l.section(tr("Look"));
     l.pick(tr("Look"), tr("Changes the corners, the edges, the tint and the letters together"), &sets::skins(cfg.look.skin, |c, s| s.put_on(&mut c.look)));
     sets::rows(l);
+    if cfg.general.win_key && !cfg.general.only {
+        l.button(&keys(l.ui.st, Cut::Themes), tr("Choose a look"), tr("Open"), Act::Open(What::Themes));
+    }
     if let Some(q) = l.row(tr("Corners"), tr("From square to round"), 230.0) {
         let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
         l.ui.slider(r, cfg.look.corners, None, tr("Corners"), Slide::Corners);
@@ -1366,7 +1369,7 @@ fn tools_rows(l: &mut List) {
         l.pictured(tr("Windows key"), tr("The search, also with Win+S; the Start button opens the menu of Windows"), cfg.general.search_key, |c| c.general.search_key ^= true);
         l.toggle(&keys(l.ui.st, Cut::Tasks), tr("Task Manager"), cfg.general.tasks, |c| c.general.tasks ^= true);
     } else {
-        l.pictured(tr("Windows key"), &tr("Start, Win+1–9, Win+S, {}").replace("{}", &[Cut::Quick, Cut::Tray, Cut::Home, Cut::Tasks].map(|c| keys(l.ui.st, c)).join(", ")), cfg.general.win_key, |c| c.general.win_key ^= true);
+        l.pictured(tr("Windows key"), &tr("Start, Win+1–9, Win+S, {}").replace("{}", &[Cut::Quick, Cut::Tray, Cut::Home, Cut::Tasks, Cut::Themes].map(|c| keys(l.ui.st, c)).join(", ")), cfg.general.win_key, |c| c.general.win_key ^= true);
     }
     l.pictured(&keys(l.ui.st, Cut::Walls), tr("Choose wallpapers"), cfg.general.fan, |c| c.general.fan ^= true);
     l.pick(
@@ -1428,6 +1431,7 @@ fn cut_name(c: Cut) -> &'static str {
         Cut::Home => tr("Home panel"),
         Cut::Clips => tr("What you copied"),
         Cut::Tasks => tr("Task Manager"),
+        Cut::Themes => tr("Choose a look"),
     }
 }
 impl List<'_, '_, '_> {
@@ -1476,7 +1480,7 @@ fn keys_rows(l: &mut List) {
     // Only those that work now, as in `take_keys`.
     let k = &cfg.general;
     let whole = k.win_key && !k.only;
-    for (c, on) in [(Cut::Walls, k.fan), (Cut::Quick, whole), (Cut::Tray, whole), (Cut::Home, whole), (Cut::Clips, k.clips_key && cfg.feeds.clipboard), (Cut::Tasks, (whole || k.only) && k.tasks)] {
+    for (c, on) in [(Cut::Walls, k.fan), (Cut::Themes, whole), (Cut::Quick, whole), (Cut::Tray, whole), (Cut::Home, whole), (Cut::Clips, k.clips_key && cfg.feeds.clipboard), (Cut::Tasks, (whole || k.only) && k.tasks)] {
         if on {
             l.cut(c);
         }

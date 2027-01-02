@@ -7,7 +7,7 @@ use vitral_core::color::{rgb, Color, Palette};
 use vitral_core::{rect, Rect};
 use vitral_core::seasons::season::{self, AUTUMN, SPRING, SUMMER};
 
-fn second(c: &Palette) -> Color {
+pub fn second(c: &Palette) -> Color {
     season::second(season::mood(), c.dark)
 }
 /// What grows and falls: the accent, but the leaves of summer are green.
@@ -18,7 +18,7 @@ fn leaf(c: &Palette) -> Color {
 fn paint(c: &Palette) -> Color {
     if c.dark { c.accent } else { c.accent.mix(c.glass, 0.45) }
 }
-fn emblem(p: &Painter, c: &Palette, at: (f32, f32), size: f32, part: f32) {
+pub fn emblem(p: &Painter, c: &Palette, at: (f32, f32), size: f32, part: f32) {
     let (one, two) = (paint(c), second(c));
     let colours = match season::mood() {
         SPRING => (one, if c.dark { Color::WHITE } else { two }),

@@ -55,7 +55,7 @@ pub fn under(ui: &mut Ui, w: &What) {
 }
 
 /// The colour of light, as bright by day as at night: letters cannot have it there.
-fn lamp(c: &Palette) -> Color {
+pub(super) fn lamp(c: &Palette) -> Color {
     if c.dark {
         return c.accent;
     }
@@ -120,7 +120,7 @@ fn world(p: &Painter, c: &Palette, shape: Rect, a: Rect, q: f32) {
     p.circle(x, y, 2.6, c.accent.mix(Color::WHITE, if c.dark { 0.35 } else { 0.0 }));
 }
 
-fn space(p: &Painter, c: &Palette, a: Rect) {
+pub(super) fn space(p: &Painter, c: &Palette, a: Rect) {
     // A planet far below, with the light of the wallpaper along its horizon. Only its rim shows, below all rows.
     let far = a.w * 2.2;
     let (x, y) = (a.cx(), a.bottom() + far - 9.0);
@@ -140,7 +140,7 @@ fn space(p: &Painter, c: &Palette, a: Rect) {
     }
 }
 
-fn panel(ui: &mut Ui, a: Rect, small: bool) {
+pub(super) fn panel(ui: &mut Ui, a: Rect, small: bool) {
     let ink = ui.c.text;
     if !small {
         for i in 1..(a.w / 24.0) as i32 {
@@ -180,7 +180,7 @@ fn cells(ui: &mut Ui, r: Rect, v: f32) {
     }
 }
 
-fn light(p: &Painter, c: &Palette, a: Rect, small: bool) {
+pub(super) fn light(p: &Painter, c: &Palette, a: Rect, small: bool) {
     if small {
         return p.glow(a.x + a.w * 0.12, a.y, a.h * 1.6, lamp(c).alpha(if c.dark { 0.42 } else { 0.7 }));
     }
@@ -198,12 +198,12 @@ fn light(p: &Painter, c: &Palette, a: Rect, small: bool) {
 }
 
 /// A dark body in front of its sun.
-fn eclipse(p: &Painter, x: f32, y: f32, r: f32, c: Color) {
+pub(super) fn eclipse(p: &Painter, x: f32, y: f32, r: f32, c: Color) {
     p.glow(x, y, r * 2.3, c.alpha(0.75));
     p.circle(x, y, r * 1.12, c.mix(Color::WHITE, 0.35));
     p.circle(x - r * 0.05, y + r * 0.05, r, Color::BLACK);
 }
-fn planet(p: &Painter, x: f32, y: f32, r: f32, c: Color) {
+pub(super) fn planet(p: &Painter, x: f32, y: f32, r: f32, c: Color) {
     p.glow(x, y, r * 2.2, c.alpha(0.45));
     p.circle(x, y, r, c);
     if r > 10.0 {
