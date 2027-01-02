@@ -45,7 +45,7 @@ To do, in this order:
 - [x] The look Seasons with four moods (`shapes/src/season.rs`, `core/src/seasons.rs`, `compose/src/painter/ink.rs`, `compose/src/scenes/seasons.hlsl`, `shell/src/views/seasons.rs`, `shell/vendor/winrust/tasks/src/draw/seasons.rs`). On his desktop since 2 January 2027; the look follows the wallpaper there.
 - [x] The theme picker on Win + Shift + T (`shell/src/themes.rs`, `shell/src/views/themes.rs`), and the wallpaper picker set by set with Tab (`shell/src/fan_sets.rs`).
 - [x] Twenty wallpapers more: sixteen of the seasons, Eclipse, and the set "other" with Cat, Starlight Dragon and Red Thread.
-- [ ] Better wallpapers for the seasons: these are flat pictures with particles, and Pedro finds them stale and soft. He has them remade with `wallpapers/kit/BRIEF.md`, Petal Canal first; then they are built here and take the place of the old ones.
+- [ ] Better wallpapers for the seasons: these are flat pictures with particles, and Pedro finds them stale and soft. He has them remade with `wallpapers/kit/BRIEF.md`, Petal Canal first; then they are built here and take the place of the old ones. Petal Canal is done, day and night; seven scenes are left.
 - [ ] The dock: what is around an open app moves with its icon, Eclipse and Cockpit mark open apps in their own way (`around` in `shell/src/views/look.rs`). Pedro has not judged it yet.
 - [x] Vitral 2.4.0: merged. Its page about what is new took no clicks when it opened while the bar was made; mended in `win.rs`.
 - [x] Vitral 2.4.2: merged, in two steps, because upstream renamed its crates (`smooth_*` is `vitral_*` now). Ours stayed: Win + Shift + F for the wallpapers, the signature of every program in the Task Manager, all looks. Frosted glass has no body of ours (`Look::body`).
