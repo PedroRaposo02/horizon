@@ -262,7 +262,7 @@ pub struct Landing {
     pub seen: Rect,
     /// Its real place, which includes the invisible edges that are there to be grabbed.
     place: Rect,
-    maximized: bool,
+    pub maximized: bool,
 }
 fn from(r: RECT) -> Rect {
     rect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32)
@@ -355,7 +355,10 @@ pub fn minimize(h: isize) {
 }
 /// On the screen it is on. `false`: it cannot be maximised, or does not let us.
 pub fn maximise(h: isize) -> bool {
-    unsafe { WINDOW_STYLE(GetWindowLongW(hwnd(h), GWL_STYLE) as u32).contains(WS_MAXIMIZEBOX) && ShowWindowAsync(hwnd(h), SW_MAXIMIZE).as_bool() }
+    can_maximise(h) && unsafe { ShowWindowAsync(hwnd(h), SW_MAXIMIZE).as_bool() }
+}
+pub fn can_maximise(h: isize) -> bool {
+    unsafe { WINDOW_STYLE(GetWindowLongW(hwnd(h), GWL_STYLE) as u32).contains(WS_MAXIMIZEBOX) }
 }
 pub fn close(h: isize) {
     unsafe {

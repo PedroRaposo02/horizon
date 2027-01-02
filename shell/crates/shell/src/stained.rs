@@ -38,6 +38,8 @@ const LINGER: Duration = Duration::from_secs(60);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Answer {
     Take(isize),
+    /// Take it, and let it fill the screen.
+    Big(isize),
     Close(isize),
     /// The wheel was turned.
     Turn(isize),
@@ -70,6 +72,7 @@ impl Glass {
                     say(match what {
                         "close" => Answer::Close(h),
                         "turn" => Answer::Turn(h),
+                        "big" => Answer::Big(h),
                         _ => Answer::Take(h),
                     });
                 }
@@ -582,6 +585,7 @@ fn mouse(o: &mut Open, m: &Monitor, e: Ev) {
         }
         Ev::Press(_, b, x, y) if !o.s.going() => {
             (o.at, o.from) = ((x, y), None);
+            crate::big::press();
             o.pressed = match b {
                 Button::Left => o.on_close().map(|k| (k, true)).or_else(|| o.near(m).map(|k| (k, false))),
                 Button::Middle => o.near(m).map(|k| (k, true)),
@@ -590,10 +594,10 @@ fn mouse(o: &mut Open, m: &Monitor, e: Ev) {
         }
         Ev::Release(_, b, x, y) => {
             o.at = (x, y);
-            let Some((key, close)) = o.pressed.take() else { return };
+            let (big, Some((key, close))) = (crate::big::release(), o.pressed.take()) else { return };
             let still = if close && b == Button::Left { o.on_close() } else { o.near(m) };
             if still == Some(key) {
-                answer(if close { "close" } else { "take" }, key);
+                answer(if close { "close" } else if big { "big" } else { "take" }, key);
             }
         }
         _ => {}

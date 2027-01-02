@@ -115,7 +115,7 @@ impl App {
             Act::CloseWindow(h) => self.close_window(h),
             Act::Widen(h) => {
                 self.close(false);
-                vitral_platform::tiles::widen(h);
+                vitral_platform::tiles::widen(h, None, false);
             }
             Act::Rename(group) => self.rename(group),
             Act::NewGroup => self.new_group(None),
@@ -790,7 +790,7 @@ impl App {
         self.poke(id, Poke::Hop(STEP));
         wins::activate(w);
     }
-    fn launch(&mut self, id: String, admin: bool) {
+    pub fn launch(&mut self, id: String, admin: bool) {
         self.expect();
         self.close(false);
         self.starts(&id);

@@ -58,6 +58,8 @@ pub enum Tick {
     Unhover,
     /// Nothing has come of what was started.
     Passing,
+    /// The same, where its window was to be big.
+    Coming,
     /// Put what was chosen where the user was writing.
     Paste,
     /// The picture of a screenshot reaches the pill.
@@ -247,6 +249,7 @@ pub struct App {
     active: bool,
     tray_menu: Option<TrayMenu>,
     passing: Option<Passing>,
+    pub coming: Option<crate::big::Coming>,
     // The world outside.
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
@@ -403,6 +406,7 @@ impl App {
             fronting: false,
             before: 0,
             passing: None,
+            coming: None,
             active: false,
             tray_menu: None,
             covered: vec![],
@@ -779,6 +783,7 @@ impl App {
                     }
                 }
             }
+            Tick::Coming => self.coming = None,
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
@@ -1950,6 +1955,7 @@ impl App {
                 self.pass_to(h);
             }
         }
+        self.came();
     }
 
     /// Step aside on screens where something covers everything; let go of the keys during games.

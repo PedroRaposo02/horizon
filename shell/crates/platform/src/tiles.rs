@@ -84,6 +84,8 @@ const AGAIN: Duration = Duration::from_secs(2);
 const TRIES: u8 = 5;
 /// Both are started together, and it may be the later one.
 const AWAITED: Duration = Duration::from_secs(40);
+/// It takes in a new window within this time, or not at all.
+const ARRIVES: Duration = Duration::from_secs(2);
 
 /// Is it running? The same question it asks itself before it starts.
 pub fn runs() -> bool {
@@ -98,13 +100,14 @@ pub fn runs() -> bool {
         }
     }
 }
-/// Fill the screen that this window is on: as the big tile of GlazeWM if that has it, maximised by Windows otherwise.
-pub fn widen(h: isize) {
+/// Fill a screen with this window: as the big tile of GlazeWM if that has it, maximised by Windows otherwise. `at`: the
+/// screen with this point of the desktop, or the one it is on. `new`: it has just opened, and GlazeWM may not have it yet.
+pub fn widen(h: isize, at: Option<(i32, i32)>, new: bool) {
     crate::util::thread("widen", move || {
         let wide = crate::wins::fullscreen(h).is_none()
-            && match runs().then(|| big(h)) {
+            && match runs().then(|| big(h, at, new)) {
                 Some(Ok(Some(wide))) => wide,
-                _ => crate::wins::maximise(h),
+                _ => maximise(h, at),
             };
         // To bring it back from being minimised as well would undo it.
         match wide {
@@ -114,18 +117,46 @@ pub fn widen(h: isize) {
     });
 }
 /// Whether GlazeWM has made it big. `None`: it does not have that window.
-fn big(h: isize) -> std::io::Result<Option<bool>> {
+fn big(h: isize, at: Option<(i32, i32)>, new: bool) -> std::io::Result<Option<bool>> {
     let mut s = shake(glaze::PORT)?;
-    Ok(match glaze::big(&ask(&mut s, glaze::ASK)?, h) {
-        Some(Some(what)) => ask(&mut s, &what).map(|_| Some(true))?,
-        Some(None) => Some(false),
-        None => None,
-    })
+    let mut told = glaze::big(&ask(&mut s, glaze::SCREENS)?, h, at);
+    if new && told.is_none() {
+        // Listen first, so that it cannot be missed between the question and the wait.
+        let mut hears = shake(glaze::PORT)?;
+        ask(&mut hears, glaze::ARRIVALS)?;
+        hears.set_read_timeout(Some(ARRIVES))?;
+        let (since, mut ear) = (Instant::now(), Ear::default());
+        loop {
+            told = glaze::big(&ask(&mut s, glaze::SCREENS)?, h, at);
+            if told.is_some() || since.elapsed() > ARRIVES || next(&mut hears, &mut ear).is_err() {
+                break;
+            }
+        }
+    }
+    let Some(told) = told else { return Ok(None) };
+    for what in &told {
+        ask(&mut s, what)?;
+    }
+    Ok(Some(!told.is_empty()))
+}
+/// By Windows itself.
+fn maximise(h: isize, at: Option<(i32, i32)>) -> bool {
+    let here = unsafe { MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST).0 as isize };
+    match at.filter(|_| crate::wins::can_maximise(h)).and_then(|(x, y)| crate::wins::landing(h, x, y)).filter(|l| l.monitor != here) {
+        Some(mut l) => {
+            l.maximized = true;
+            crate::wins::move_to(h, &l)
+        }
+        None => crate::wins::maximise(h),
+    }
 }
 /// Its first answer.
 fn ask(s: &mut TcpStream, what: &str) -> std::io::Result<String> {
     s.write_all(&glaze::say(what))?;
-    let (mut ear, mut b) = (Ear::default(), vec![0u8; 16 << 10]);
+    next(s, &mut Ear::default())
+}
+fn next(s: &mut TcpStream, ear: &mut Ear) -> std::io::Result<String> {
+    let mut b = vec![0u8; 16 << 10];
     loop {
         let n = s.read(&mut b)?;
         for h in ear.hear(&b[..n]) {
