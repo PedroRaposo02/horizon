@@ -25,7 +25,7 @@ mod state;
 mod surface;
 mod take;
 mod themes;
-mod tiles;
+mod frames;
 mod tiny;
 mod ui;
 mod uia;

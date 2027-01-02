@@ -44,7 +44,7 @@ pub fn run(args: &[String]) -> Result<()> {
             return body::sample(&args[1..]);
         }
         if args.first().is_some_and(|a| a == "tiles") {
-            return crate::tiles::sample(args);
+            return crate::frames::sample(args);
         }
         if args.first().is_some_and(|a| a == "switcher") {
             return crate::carousel::sample(&args[1..]);
