@@ -67,6 +67,8 @@ float4 ps_seasons(VSOut o) : SV_TARGET {
             y -= step(0.45, k) * max(0.0, 1.0 - e * 1.25) * (0.030 + 0.030 * k) * (1.0 - 0.28 * frac((1.0 - e) * 3.0));
         }
         float d = P.y - y, in_ = smoothstep(-px, px, d);
+        // Most of the picture is not on this hill, or is on a nearer one.
+        [branch] if (in_ <= 0.0 || (i < 3 && P.y > 0.17 + 0.095 * (fi + 1.0) + px)) continue;
         float3 col = lerp(lerp(LOW[at], LAND[at], 0.34 + 0.22 * fi), lamp.rgb, 0.08) * (0.93 + 0.14 * soft3(P * (6.0 + fi) + fi * 9.0));
         if (mood == 3) col = lerp(col, LOW[at] * lerp(0.82, 0.55, night), smoothstep(0.03, 0.0, d) * 0.55);
         col *= 1.0 - 0.10 * smoothstep(0.012, 0.0, d);
@@ -83,11 +85,13 @@ float4 ps_seasons(VSOut o) : SV_TARGET {
         // Trees hang in from above at both sides.
         float2 e = float2(wide * 0.5 - abs(P.x), P.y + 0.5);
         float much = 1.05 - e.x * 2.3 - e.y * 2.9 + (soft3(P * 4.5 + 3.0) - 0.5) * 0.9;
+        [branch] if (much > 0.0) {
         float sway = sin(flow * 1.3 + P.x * 5.0) * 0.0025;
         [loop] for (int k = 0; k < 2; k++) {
             float2 w = crown(P + sway * (k + 1.0), 21.0 - 5.0 * k, 3.0 + 40.0 * k, saturate(much - 0.14 * k), mood, px);
             float3 leaf = lerp(LEAF[at], k ? lamp.rgb : two, w.y * 0.42) * (0.84 + 0.10 * k + 0.22 * w.y);
             c = lerp(c, leaf, w.x * (0.62 + 0.24 * k));
+        }
         }
         if (mood == 1) {
             // Sunlight between the leaves.
