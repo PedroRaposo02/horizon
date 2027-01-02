@@ -206,9 +206,12 @@ impl Told {
         self.away.push((n, now));
         ids
     }
-    fn clear(&mut self, now: Instant) {
-        self.gone.extend(self.last.iter().map(|n| n.id));
+    /// All of them. `held`: the numbers Windows has. Says which ones it should let go.
+    fn clear(&mut self, held: &[u32], now: Instant) -> HashSet<u32> {
+        let ids: HashSet<u32> = self.last.iter().map(|n| n.id).chain(held.iter().copied()).collect();
+        self.gone.extend(&ids);
         self.away.extend(self.last.drain(..).map(|n| (n, now)));
+        ids
     }
     /// What there is to show of `all`, the latest first, which of it is news, and what came back and should go again.
     fn look(&mut self, all: Vec<Note>, now: Instant) -> (Vec<Note>, Vec<u32>, Vec<u32>) {
@@ -255,9 +258,12 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                     shown = once(&told.last);
                 }
                 Ok(Cmd::Clear) => {
-                    told.clear(Instant::now());
+                    // One by one, also those that are not shown: `ClearNotifications` left them in Windows, and they were back
+                    // after the next start.
+                    for id in told.clear(&looked, Instant::now()) {
+                        let _ = l.RemoveNotification(id);
+                    }
                     shown.clear();
-                    let _ = l.ClearNotifications();
                 }
                 Ok(Cmd::Often(yes)) => every = if yes { 400 } else { 1500 },
                 Ok(Cmd::Look) | Err(RecvTimeoutError::Timeout) => {}
@@ -346,7 +352,7 @@ mod tests {
         assert_eq!(t.look(vec![a.clone()], now).1, NONE);
         // Later the same words are a message like any other.
         assert_eq!(t.look(vec![note(5, "chat", "there"), a], now + AWAY).1, [5]);
-        t.clear(now);
+        assert_eq!(t.clear(&[5, 9], now), HashSet::from([1, 5, 9]), "also one that Windows has and we do not show");
         assert_eq!(ids(&t.look(vec![note(5, "chat", "there")], now).0), NONE);
     }
     #[test]
