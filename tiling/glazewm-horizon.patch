@@ -3774,10 +3774,10 @@ index dc7db886..4f066d1e 100644
    fn display_state(&self) -> DisplayState;
 diff --git a/packages/wm/src/window_mode.rs b/packages/wm/src/window_mode.rs
 new file mode 100644
-index 00000000..662b7488
+index 00000000..f126fab1
 --- /dev/null
 +++ b/packages/wm/src/window_mode.rs
-@@ -0,0 +1,741 @@
+@@ -0,0 +1,765 @@
 +//! How a window goes between its normal place, fullscreen and maximized.
 +
 +use std::{
@@ -3926,6 +3926,18 @@ index 00000000..662b7488
 +  is_game: bool,
 +) -> bool {
 +  new_mode == WindowMode::Fullscreen && mode != new_mode && !is_game
++}
++
++/// Whether a key that asks for fullscreen leaves a window alone: a game that
++/// is fullscreen by itself. Out of it by key, it would still take itself for
++/// fullscreen, and neither its own setting nor the key would bring it back.
++/// `by_key`: a key made it fullscreen, so a key may end it.
++pub fn is_games_own_fullscreen(
++  mode: Option<WindowMode>,
++  is_game: bool,
++  by_key: bool,
++) -> bool {
++  mode == Some(WindowMode::Fullscreen) && is_game && !by_key
 +}
 +
 +/// Gets where a maximized window should return to when Windows restores it:
@@ -4155,9 +4167,9 @@ index 00000000..662b7488
 +  use wm_platform::{Rect, WindowId};
 +
 +  use super::{
-+    covers, needs_repaint, restore_rect, Decision, ModeChecks, ObservedWindow,
-+    WindowMode, ARRIVE_TIME, INSIST_TIME, PLACING_TIME, QUIET_TIME, UNZOOMS_TIME,
-+    UNZOOM_TIME,
++    covers, is_games_own_fullscreen, needs_repaint, restore_rect, Decision,
++    ModeChecks, ObservedWindow, WindowMode, ARRIVE_TIME, INSIST_TIME,
++    PLACING_TIME, QUIET_TIME, UNZOOMS_TIME, UNZOOM_TIME,
 +  };
 +  use WindowMode::{Fullscreen, Maximized, MaximizedTile, Normal};
 +
@@ -4476,6 +4488,18 @@ index 00000000..662b7488
 +  }
 +
 +  #[test]
++  fn a_key_leaves_a_game_in_its_own_fullscreen() {
++    assert!(is_games_own_fullscreen(Some(Fullscreen), true, false));
++
++    // One that a key made fullscreen goes back, one in a window goes
++    // fullscreen, and a video is no game.
++    assert!(!is_games_own_fullscreen(Some(Fullscreen), true, true));
++    assert!(!is_games_own_fullscreen(Some(Normal), true, false));
++    assert!(!is_games_own_fullscreen(Some(Fullscreen), false, false));
++    assert!(!is_games_own_fullscreen(None, true, false));
++  }
++
++  #[test]
 +  fn free_area_is_not_the_display() {
 +    let display = Rect::from_xy(0, 0, 1920, 1080);
 +
@@ -4520,7 +4544,7 @@ index 00000000..662b7488
 +  }
 +}
 diff --git a/packages/wm/src/wm.rs b/packages/wm/src/wm.rs
-index 10abcb10..0f82d2bf 100644
+index 10abcb10..58c32a03 100644
 --- a/packages/wm/src/wm.rs
 +++ b/packages/wm/src/wm.rs
 @@ -43,9 +43,10 @@ use crate::{
@@ -4531,7 +4555,7 @@ index 10abcb10..0f82d2bf 100644
 +  models::{Container, WindowContainer, WorkspaceTarget},
    traits::{CommonGetters, WindowGetters},
    user_config::UserConfig,
-+  window_mode::WindowMode,
++  window_mode::{is_games_own_fullscreen, WindowMode},
    wm_state::WmState,
  };
  
@@ -4574,8 +4598,19 @@ index 10abcb10..0f82d2bf 100644
                shown_on_top: shown_on_top
                  .unwrap_or(fullscreen_defaults.shown_on_top),
              }),
-@@ -682,22 +702,42 @@ impl WindowManager {
+@@ -680,24 +700,53 @@ impl WindowManager {
+         shown_on_top,
+       } => match subject_container.as_window_container() {
          Ok(window) => {
++          #[cfg(target_os = "windows")]
++          if is_games_own_fullscreen(
++            WindowMode::of(&window.state()),
++            window.native().is_game(),
++            state.taken_frames.contains_key(&window.native().id()),
++          ) {
++            return Ok(());
++          }
++
            let fullscreen_defaults =
              &config.value.window_behavior.state_defaults.fullscreen;
 +          state.commanded_fullscreen_window = Some(window.native().id());
@@ -4619,7 +4654,7 @@ index 10abcb10..0f82d2bf 100644
            Ok(())
          }
          _ => Ok(()),
-@@ -819,3 +859,36 @@ impl WindowManager {
+@@ -819,3 +868,42 @@ impl WindowManager {
      }
    }
  }
@@ -4637,9 +4672,15 @@ index 10abcb10..0f82d2bf 100644
 +    state.commanded_fullscreen_window = None;
 +
 +    let styles = native.take_frame();
++    let shadow = window.native_properties().shadow_borders;
++
++    // Also if it had no frame: this says that it was the key.
++    state
++      .taken_frames
++      .entry(native.id())
++      .or_insert((styles, shadow));
++
 +    if styles != 0 {
-+      let shadow = window.native_properties().shadow_borders;
-+      state.taken_frames.insert(native.id(), (styles, shadow));
 +      window.update_native_properties(|properties| {
 +        properties.shadow_borders = RectDelta::zero();
 +      });
