@@ -19,7 +19,7 @@ macro_rules! named {
         }
     };
 }
-named!(Set { Space = "space", Seasons = "seasons" });
+named!(Set { Space = "space", Seasons = "seasons", Other = "other" });
 named!(
     /// What time of the year a wallpaper of `Seasons` shows.
     Mood { Spring = "spring", Summer = "summer", Autumn = "autumn", Winter = "winter" }
@@ -66,6 +66,7 @@ impl Set {
         match self {
             Set::Space => Skin::Orbit,
             Set::Seasons => Skin::Seasons,
+            Set::Other => Skin::Orbit,
         }
     }
 }
@@ -186,7 +187,7 @@ mod tests {
     #[test]
     fn the_picker_says_it_in_one_number() {
         let c = rgb(0xf0a24c);
-        for of in [None, SPACE, SPRING, Some((Set::Seasons, None)), Some((Set::Seasons, Some(Mood::Winter)))] {
+        for of in [None, SPACE, SPRING, Some((Set::Seasons, None)), Some((Set::Seasons, Some(Mood::Winter))), Some((Set::Other, None))] {
             assert_eq!(unpack(pack(c, of)), (c, of));
         }
         assert_eq!(unpack(0xffff_ffff).1, None);

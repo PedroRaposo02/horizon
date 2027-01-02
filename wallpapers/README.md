@@ -1,6 +1,6 @@
 # Horizon wallpapers
 
-Fourteen moving wallpapers for Wallpaper Engine and Horizon's picker: Black Hole, Violet Nebula, Blue Galaxy, Aurora, Crimson Pillars, Dying Red Star, Red Quasar, Star Birth, Supernova Remnant, Ringed Giant, Comet, Broken Moon (`shatter`), Silver Rings (`silver`) and Ivory (`ivory-girl`). Open any `ready\horizon-*\index.html` in a browser to look at one.
+34 moving wallpapers for Wallpaper Engine and Horizon's picker: Black Hole, Violet Nebula, Blue Galaxy, Aurora, Crimson Pillars, Dying Red Star, Red Quasar, Star Birth, Supernova Remnant, Ringed Giant, Comet, Broken Moon (`shatter`), Silver Rings (`silver`), Ivory (`ivory-girl`) and Eclipse (`eclipse-swords`). For the seasons, each as `-day` and `-night`: `spring`, `summer`, `autumn`, `winter` and `spring-vista`, `summer-vista`, `autumn-vista`, `winter-vista`. Others: `cat`, `dragon`, `thread`. Open any `ready\horizon-*\index.html` in a browser to look at one.
 
 ## How it works, and why it is light
 
@@ -37,7 +37,7 @@ python bake/bake.py blackhole gas 0 8
 python bake/pack.py blackhole
 ```
 
-nebula: `flow`, `gas`, `sky`. aurora: `all 0 6`. For the galaxy and the seven newer ones `bash bake/all.sh <name>` does every step, the laptop's part included. `SAMPLES` sets how clean the pictures get (56 for the newer ones). For a quick look: `DRAFT=1 SIZE=1280x720 SAMPLES=10`. Comet, Broken Moon and Ivory came painted: their `bake/scenes/` files are not here, so only their movement can be changed. Silver Rings took the place of the pulsar and has its pictures (`bake/scenes/pulsar.js`); its `wind` is painted with `jets=0` in the address.
+nebula: `flow`, `gas`, `sky`. aurora: `all 0 6`. For the galaxy and the seven newer ones `bash bake/all.sh <name>` does every step, the laptop's part included. `SAMPLES` sets how clean the pictures get (56 for the newer ones). For a quick look: `DRAFT=1 SIZE=1280x720 SAMPLES=10`. Comet, Broken Moon, Ivory, Eclipse, the seasons and the others came painted: their `bake/scenes/` files are not here, so only their movement can be changed. Silver Rings took the place of the pulsar and has its pictures (`bake/scenes/pulsar.js`); its `wind` is painted with `jets=0` in the address.
 
 - Titles and the colours for the UI: `src/list.json`. `ready/` is built, never edit it by hand.
 - For the laptop's parts set `LEFT=1` first. The small worlds and the streams: `extras 10` to `13` (`SIZE=512x512`) and `20` to `23` (`SIZE=2048x512`).
@@ -58,6 +58,6 @@ nebula: `flow`, `gas`, `sky`. aurora: `all 0 6`. For the galaxy and the seven ne
 
 Title and colours are taken from the picture. To choose them, write `wide\name.json`: `{ "title": "...", "accent": "#f0a24c", "second": "#7f9fd8", "surface": "#170e08" }`, any of them.
 
-**Sets.** A wallpaper says where it belongs in its `vitral.json`: `"set": "space"` or `"set": "seasons"`, and for the seasons `"mood": "spring"`, `"summer"`, `"autumn"` or `"winter"` (without one, the season of today). Horizon puts on the look of a set when its first wallpaper comes onto the desktop: Settings, Appearance. For the painted ones it is written in `src\list.json`, for a picture in `wide\name.json`: `{ "set": "seasons", "mood": "spring" }`. Any other project of Wallpaper Engine can have a `vitral.json` too; only `accent` is needed beside it if the colour is to be exact.
+**Sets.** A wallpaper says where it belongs in its `vitral.json`: `"set": "space"`, `"seasons"` or `"other"` (everything else), and for the seasons `"mood": "spring"`, `"summer"`, `"autumn"` or `"winter"` (without one, the season of today). Horizon puts on the look of a set when its first wallpaper comes onto the desktop: Settings, Appearance. For the painted ones it is written in `src\list.json`, for a picture in `wide\name.json`: `{ "set": "seasons", "mood": "spring" }`. Any other project of Wallpaper Engine can have a `vitral.json` too; only `accent` is needed beside it if the colour is to be exact.
 
 It appears once from the left, over both displays, and then nothing runs. Both start on the same tick of the clock, so it can take up to three seconds to begin. Building needs Edge or Chrome, which reads the picture without a window.

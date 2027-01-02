@@ -1,6 +1,6 @@
 # Horizon
 
-A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled windows, fourteen moving wallpapers that run over two displays, and four looks that everything wears.
+A black hole desktop for Windows 11: glass islands instead of the taskbar, tiled windows, 34 moving wallpapers that run over two displays, and four looks that everything wears.
 
 ![The desktop in Eclipse: islands above, the dock below, the black hole behind](docs/horizon/desk.jpg)
 
@@ -45,7 +45,7 @@ The lower edges are level, with 20 mm between the two pictures. Each display fin
 |---|---|
 | One display | Nothing. |
 | A laptop on the left, other sizes or another gap | Change `DESK` in [`wallpapers/src/engine.js`](wallpapers/src/engine.js) and build. If the laptop's part moves by more than about 4 mm, paint it again. |
-| The second display on the right, or three of them | The fourteen scenes do not know this yet. Each display shows the whole scene. |
+| The second display on the right, or three of them | The moving scenes do not know this yet. Each display shows the whole scene. |
 | A wide picture of your own | Describe your displays in [`wallpapers/desk.json`](wallpapers/desk.json), then `node wide.mjs <name>`. |
 | A wide scene from the Wallpaper Engine workshop | Turn on *One wallpaper across all displays* in Settings. Horizon reads the sizes from the displays. |
 
@@ -55,7 +55,9 @@ The details are in [`wallpapers/README.md`](wallpapers/README.md).
 
 ![Ten of the wallpapers, each over the laptop and the main display](docs/horizon/wallpapers.jpg)
 
-From the top left, and Red Quasar above. Silver Rings is there as it was before, with two beams, and the last three are not in the picture yet:
+From the top left, and Red Quasar above. Silver Rings is there as it was before, with two beams, and those from Comet on are not in the picture yet:
+
+**Space**
 
 | | |
 |---|---|
@@ -73,10 +75,28 @@ From the top left, and Red Quasar above. Silver Rings is there as it was before,
 | **Comet** | A blue and a golden tail that stream over both displays |
 | **Broken Moon** | A moon torn open, its core beating, and its stones adrift |
 | **Ivory** | A woman in white before a pale black hole, over a still sea |
+| **Eclipse** | A huge covered sun over a black floor, with swords of light |
+
+**Seasons**, each by day and by night
+
+| | |
+|---|---|
+| **Spring** | *Blossom Room*, by an open window; *Petal Canal*, in an old town |
+| **Summer** | *Sea Breeze*, a nap by the sea; *Cape Wind*, on a green cliff |
+| **Autumn** | *Rainy Pages*, a book on the sofa; *Maple Steps*, in the rain |
+| **Winter** | *First Snow*, a warm cup by the window; *Aurora Lodge*, over a frozen lake |
+
+**Other**
+
+| | |
+|---|---|
+| **Cat** | It sleeps over both displays, in front of a city at night |
+| **Starlight Dragon** | A dragon of dark clouds and blue light |
+| **Red Thread** | A thread in the snow, from a girl to a small cat on the other display |
 
 They run in Wallpaper Engine. <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker, and the whole desktop takes the colour of the one you choose.
 
-All of it is painted by the code in this repository. The heavy work is done once, beforehand, so little runs while you use the PC.
+Most of those of space are painted by the code in this repository; the others are pictures that this code sets in motion. The heavy work is done once, beforehand, so little runs while you use the PC.
 
 ## Four looks
 
@@ -87,7 +107,7 @@ All of it is painted by the code in this repository. The heavy work is done once
 - **Eclipse:** black and warm light, thin strands, and a covered sun wherever something is chosen.
 - **Seasons:** paper and watercolour, thin lines of ink, and hills at the foot of every panel. It has four moods, by the wallpaper or else by the date: cherry petals in spring, sun and leaves in summer, maple in autumn, snow and lamp light in winter.
 
-Wallpapers belong to sets, and every set has its look: a wallpaper of another set brings the look of that set with it. *The look follows the wallpapers*, on the same page, turns this off, and below it each set can have another look. How a wallpaper joins a set is in [`wallpapers/README.md`](wallpapers/README.md).
+Wallpapers belong to sets (space, seasons and other), and every set has its look: a wallpaper of another set brings the look of that set with it. *The look follows the wallpapers*, on the same page, turns this off, and below it each set can have another look. How a wallpaper joins a set is in [`wallpapers/README.md`](wallpapers/README.md).
 
 They are under *Settings > Appearance* and change at once. Corners, edges, tint and how much the glass bends can then be set one by one.
 

@@ -1116,6 +1116,8 @@ Wallpapers belong to sets. One of another set brings the look of that set with i
 Black holes, stars and nebulas = Agujeros negros, estrellas y nebulosas
 Seasons = Estaciones
 Spring, summer, autumn and winter = Primavera, verano, otoño e invierno
+Other = Otros
+Everything that is neither = Todo lo que no es ni lo uno ni lo otro
 Changes the corners, the edges, the tint and the letters together = Cambia a la vez las esquinas, los bordes, el tinte y las letras
 Corners = Esquinas
 From square to round = De cuadradas a redondas

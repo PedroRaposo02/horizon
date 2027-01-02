@@ -23,6 +23,7 @@ pub(super) fn rows(l: &mut List) {
             let (title, sub) = match s {
                 Set::Space => (tr("Space"), tr("Black holes, stars and nebulas")),
                 Set::Seasons => (tr("Seasons"), tr("Spring, summer, autumn and winter")),
+                Set::Other => (tr("Other"), tr("Everything that is neither")),
             };
             let on = look.sets.get(s).map_or(Skin::default(), |w| w.look);
             l.pick(title, sub, &skins(on, move |c, k| c.look.dress(*s, k)));
