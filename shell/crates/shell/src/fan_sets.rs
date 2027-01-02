@@ -17,6 +17,11 @@ pub fn known() -> Vec<Set> {
     let found: Vec<Set> = ours.filter_map(|d| Some(theme::belongs(&d.path().join("project.json"), None)?.0)).collect();
     Set::ALL.iter().copied().filter(|s| found.contains(s)).collect()
 }
+/// The set to open with: that of the wallpaper on the desktop, by the name of its folder.
+pub fn first(all: &[Set], mine: &Path, shown: Option<&str>) -> Option<Set> {
+    let now = shown.and_then(|n| of(&mine.join(n).join("project.json").to_string_lossy())).map(|b| b.0);
+    now.filter(|s| all.contains(s)).or(all.first().copied())
+}
 pub fn next(all: &[Set], now: Set) -> Set {
     all[all.iter().position(|s| *s == now).map_or(0, |i| (i + 1) % all.len())]
 }
@@ -65,6 +70,9 @@ mod tests {
         assert_eq!(names("", Set::Space), ["Hole"]);
         assert_eq!(names("night", Set::Seasons), ["S night"]);
         assert!(names("", Set::Other).is_empty());
+        let opens = |sets: &[Set], shown| first(sets, &home, shown);
+        assert_eq!([Some("horizon-hole"), Some("horizon-s1"), Some("horizon-none"), Some("gone"), None].map(|n| opens(Set::ALL, n)), [Set::Space, Set::Seasons, Set::Space, Set::Space, Set::Space].map(Some));
+        assert_eq!([opens(&[Set::Space], Some("horizon-s1")), opens(&[], Some("horizon-s1"))], [Some(Set::Space), None]);
         let _ = std::fs::remove_dir_all(home);
     }
     #[test]

@@ -64,6 +64,8 @@ pub enum Tick {
     RollUp,
     /// Nothing has come of what was started.
     Passing,
+    /// The same, where its window was to be big.
+    Coming,
     /// Put what was chosen where the user was writing.
     Paste,
     /// The picture of a screenshot reaches the pill.
@@ -265,6 +267,7 @@ pub struct App {
     active: bool,
     tray_menu: Option<TrayMenu>,
     passing: Option<Passing>,
+    pub coming: Option<crate::big::Coming>,
     // The world outside.
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
@@ -432,6 +435,7 @@ impl App {
             before: 0,
             asked: 0,
             passing: None,
+            coming: None,
             active: false,
             tray_menu: None,
             covered: vec![],
@@ -830,6 +834,7 @@ impl App {
                     }
                 }
             }
+            Tick::Coming => self.coming = None,
             Tick::Haul => self.haul(),
             Tick::Tiles => self.tile(),
             Tick::Look => {
@@ -1474,6 +1479,8 @@ impl App {
             }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q {
+                    // Whoever has chosen one already keeps it.
+                    let chosen = st.results.get(st.selected).filter(|_| st.selected > 0).map(|h| (h.title.clone(), h.icon.clone(), h.kind));
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
                     st.results.extend(v.iter().enumerate().map(crate::search::file_hit));
                     // Whoever types a path wants what is there, before anything that is only called alike.
@@ -1481,7 +1488,8 @@ impl App {
                         st.results.iter_mut().filter(|h| matches!(h.icon, IconRef::File(_))).for_each(|h| h.score += 2000);
                     }
                     crate::search::sort(&mut st.results);
-                    st.pick(st.selected);
+                    let at = chosen.and_then(|c| st.results.iter().position(|h| (&h.title, &h.icon, h.kind) == (&c.0, &c.1, c.2)));
+                    st.pick(at.unwrap_or(st.selected));
                     self.dirty |= topic::SEARCH;
                 }
             }
@@ -2075,6 +2083,7 @@ impl App {
                 self.pass_to(h);
             }
         }
+        self.came();
     }
 
     /// Step aside on screens where something covers everything; let go of the keys during games.

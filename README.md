@@ -94,7 +94,7 @@ From the top left, and Red Quasar above. Silver Rings is there as it was before,
 | **Starlight Dragon** | A dragon of dark clouds and blue light |
 | **Red Thread** | A thread in the snow, from a girl to a small cat on the other display |
 
-They run in Wallpaper Engine. <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker with the wallpapers of space, and <kbd>Tab</kbd> goes on to the seasons and the others. Only these sets are offered, without the wallpaper that is already there, and the whole desktop takes the colour of the one you choose. They stand still while Rubylight streams the PC to another device and after five minutes without input; both can be changed in *Settings > Appearance > Wallpapers*.
+They run in Wallpaper Engine. <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> opens the picker with the set of the wallpaper you have (space, seasons or the others), and <kbd>Tab</kbd> goes on to the next set. Only these sets are offered, without the wallpaper that is already there, and the whole desktop takes the colour of the one you choose. They stand still while Rubylight streams the PC to another device and after five minutes without input; both can be changed in *Settings > Appearance > Wallpapers*.
 
 Most of those of space are painted by the code in this repository; the others are pictures that this code sets in motion. The heavy work is done once, beforehand, so little runs while you use the PC.
 
@@ -178,7 +178,7 @@ Four themes and a small plugin that changes them along with Horizon. It also ope
 
 | Keys | |
 |---|---|
-| <kbd>Win</kbd> | Search |
+| <kbd>Win</kbd> | Search. It takes paths too: some letters of each name are enough, and <kbd>Tab</kbd> or <kbd>→</kbd> writes out the chosen one |
 | <kbd>Win</kbd> + <kbd>N</kbd> | Main panel |
 | <kbd>Win</kbd> + <kbd>A</kbd> | Quick settings |
 | <kbd>Win</kbd> + <kbd>B</kbd> | Background apps |
@@ -188,6 +188,7 @@ Four themes and a small plugin that changes them along with Horizon. It also ope
 | <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> | Choose a look |
 | <kbd>Win</kbd> + <kbd>1</kbd>…<kbd>9</kbd> | That app on the dock |
 | Right click on a preview above the dock | That window fills its screen |
+| <kbd>Ctrl</kbd> + click in the dock, its previews or <kbd>Alt</kbd> + <kbd>Tab</kbd> | It opens filling the screen the mouse is on, or goes back to its place if it does that already |
 | <kbd>Alt</kbd> + <kbd>Tab</kbd> | Switch windows |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> | Task Manager |
 | <kbd>Space</kbd> | Look at the chosen file |

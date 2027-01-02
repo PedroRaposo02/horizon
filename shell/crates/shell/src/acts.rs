@@ -123,7 +123,7 @@ impl App {
             Act::CloseWindow(h) => self.close_window(h),
             Act::Widen(h) => {
                 self.close(false);
-                vitral_platform::tiles::widen(h);
+                vitral_platform::tiles::widen(h, None, false, false);
             }
             Act::Rename(group) => self.rename(group),
             Act::NewGroup => self.new_group(None),
@@ -819,18 +819,18 @@ impl App {
             Some(i) if w.len() == 1 => {
                 self.close(false);
                 self.poke(id, Poke::Dip);
-                wins::minimize(w[i]);
+                vitral_platform::tiles::put_away(w[i], None);
             }
-            Some(_) => {
+            Some(i) => {
                 self.close(false);
                 self.poke(id, Poke::Hop(STEP));
-                // The one at the very back comes next, so clicking again goes through all of them.
-                wins::activate(*w.last().unwrap());
+                // The one at the very back comes next, so clicking again goes through all of them. A big one is put away.
+                vitral_platform::tiles::put_away(w[i], w.last().copied());
             }
             None => {
                 self.close(false);
                 self.poke(id, Poke::Hop(STEP));
-                wins::activate(first);
+                vitral_platform::tiles::bring(first);
             }
         }
     }
@@ -845,7 +845,7 @@ impl App {
         self.poke(id, Poke::Hop(STEP));
         wins::activate(w);
     }
-    fn launch(&mut self, id: String, admin: bool) {
+    pub fn launch(&mut self, id: String, admin: bool) {
         self.expect();
         self.close(false);
         self.starts(&id);

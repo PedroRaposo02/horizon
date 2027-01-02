@@ -45,7 +45,7 @@ To do, in this order:
 - [x] The look Seasons with four moods (`shapes/src/season.rs`, `core/src/seasons.rs`, `compose/src/painter/ink.rs`, `compose/src/scenes/seasons.hlsl`, `shell/src/views/seasons.rs`, `shell/vendor/winrust/tasks/src/draw/seasons.rs`). On his desktop since 2 January 2027; the look follows the wallpaper there.
 - [x] The theme picker on Win + Shift + T (`shell/src/themes.rs`, `shell/src/views/themes.rs`), and the wallpaper picker set by set with Tab (`shell/src/fan_sets.rs`).
 - [x] Twenty wallpapers more: sixteen of the seasons, Eclipse, and the set "other" with Cat, Starlight Dragon and Red Thread.
-- [ ] Better wallpapers for the seasons: these are flat pictures with particles, and Pedro finds them stale and soft. He has them remade with `wallpapers/kit/BRIEF.md`, Petal Canal first; then they are built here and take the place of the old ones. Petal Canal is done, day and night; seven scenes are left.
+- [ ] Better wallpapers for the seasons: these are flat pictures with particles, and Pedro finds them stale and soft. He has them remade with `wallpapers/kit/BRIEF.md`, Petal Canal first; then they are built here and take the place of the old ones. Petal Canal and Blossom Room are done, day and night; six scenes are left.
 - [ ] The dock: what is around an open app moves with its icon, Eclipse and Cockpit mark open apps in their own way (`around` in `shell/src/views/look.rs`). Pedro has not judged it yet.
 - [x] Vitral 2.4.0: merged. Its page about what is new took no clicks when it opened while the bar was made; mended in `win.rs`.
 - [x] Vitral 2.4.2: merged, in two steps, because upstream renamed its crates (`smooth_*` is `vitral_*` now). Ours stayed: Win + Shift + F for the wallpapers, the signature of every program in the Task Manager, all looks. Frosted glass has no body of ours (`Look::body`).
@@ -69,6 +69,10 @@ Pedro stopped here. Nothing of this starts without his word.
 **Pedro still has to try:** the faster Task Manager, the marks around open apps in the dock, Restart Horizon, shortcuts of his own, full-screen games.
 
 **Ours, suggested order:** Orbit's and Cockpit's Alt+Tab on the Intel display; then the open points of the list above, and fewer pictures of the wallpaper while windows cover both displays, smooth colour changes (stage 5), `theme.toml` (stage 6), more light in Eclipse's Alt+Tab.
+
+**A file explorer in Horizon's looks** (Pedro's wish, 2 January 2027): in Rust, all that Windows' explorer does, folders and Win+E open in it, a command of its own. He likes Glint (https://github.com/shadijhade/glint, MIT, Rust on GPUI): themes as files, `Glint.exe <folder>` and Win+E are there; its theme cannot be changed from outside while it runs. Not decided yet: Glint with our themes, a small fork of it that follows Horizon, or our own.
+
+- [ ] Backburner: previews of Nextcloud photos that are not downloaded. Nextcloud registers a provider of previews with Windows (`CfApiShellExtensions.dll`) that asks the server. On 2 January it failed for every file in the folder, downloaded or not, after up to 10 s, while the VPN was off. First try it in Windows' explorer with the VPN on.
 
 **Ideas from Vitral's issues** (https://github.com/1iFabi/vitral/issues; look first whether upstream has built them):
 

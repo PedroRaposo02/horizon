@@ -558,6 +558,7 @@ impl App {
     }
     fn press(&mut self, h: isize, button: Button, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
+        crate::big::press();
         if matches!(self.grab, Grab::Window) {
             // Any other button means "never mind".
             win::capture(None);
@@ -767,6 +768,7 @@ impl App {
                 }
                 let at = At { monitor, slot, from, x, y };
                 match button {
+                    Button::Left if crate::big::release() && self.big_click(&spot.act) => {}
                     Button::Left => self.act(spot.act, at),
                     Button::Right => {
                         // The menu is about this one, so the card next to the results should be too.
@@ -1486,6 +1488,7 @@ impl App {
             }
             VK_F4 if own && win::held(VK_MENU) => return self.leave_window(),
             _ if self.clips_key(k, ctrl) || self.themes_key(k, ctrl, shift) => return,
+            VK_TAB | VK_RIGHT if searching && self.focus.is_none() && !menu && !shift && !ctrl && self.complete_path(k == VK_TAB) => return,
             VK_TAB if searching && self.focus.is_none() && !menu => return self.choose_result(if shift { -1 } else { 1 }, true),
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
@@ -1537,6 +1540,26 @@ impl App {
         let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
         let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.surface(Slot::Pop).map(|p| p.rect).or(s.island(Island::Apps))).unwrap_or_default();
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
+    }
+    /// A path in the search becomes the chosen result. `false`: the key means what it always does.
+    fn complete_path(&mut self, tab: bool) -> bool {
+        let Some(t) = self.st.drafts.get(&Field::Search) else { return false };
+        let at_end = t.caret == t.len() && t.anchor == t.caret;
+        if vitral_platform::typed::path(&t.text).is_none() || !(tab || at_end) {
+            return false;
+        }
+        match self.st.results.get(self.st.selected).and_then(crate::search::completed) {
+            // It is written out already: on to what it may become.
+            Some(p) if p == t.text => !tab,
+            Some(p) => {
+                self.st.drafts.entry(Field::Search).or_default().set(&p);
+                self.dirty |= topic::EDIT;
+                self.edited(Field::Search);
+                true
+            }
+            // Perhaps the disk has not answered yet.
+            None => tab,
+        }
     }
     /// Another of the results. `round`: from the last one back to the first.
     fn choose_result(&mut self, by: isize, round: bool) {
@@ -1839,13 +1862,13 @@ impl App {
                     keys::SWITCHING.store(false, Relaxed);
                     self.kept = Some(true);
                 } else {
-                    self.take_switch();
+                    self.take_switch(crate::big::held());
                 }
             }
         }
     }
     /// Go to the chosen window.
-    fn take_switch(&mut self) {
+    fn take_switch(&mut self, big: bool) {
         let to = self.st.switch.get(self.st.selected).copied();
         if let (Some(g), Some(h)) = (self.glass.as_mut().filter(|g| g.shown), to) {
             g.say(format!("take\t{h}"));
@@ -1854,8 +1877,10 @@ impl App {
         // Nobody else gets the keyboard on the way.
         self.kept = self.kept.filter(|_| to.is_none());
         self.end_switch();
-        if let Some(h) = to {
-            wins::activate(h);
+        match to {
+            Some(h) if big => self.make_big(h),
+            Some(h) => wins::activate(h),
+            None => {}
         }
     }
     /// The windows of the open switcher are in groups.
@@ -2062,10 +2087,10 @@ impl App {
         }
         match a {
             Answer::Gone(well) => self.glass_gone(well),
-            Answer::Take(h) => {
+            Answer::Take(h) | Answer::Big(h) => {
                 if let Some(i) = self.st.switch.iter().position(|x| *x == h) {
                     self.st.selected = i;
-                    self.take_switch();
+                    self.take_switch(matches!(a, Answer::Big(_)));
                 }
             }
             Answer::Close(h) if self.st.switch.contains(&h) => {
@@ -2150,12 +2175,12 @@ impl App {
                 }
                 return;
             }
-            VK_RETURN => return self.take_switch(),
+            VK_RETURN => return self.take_switch(crate::big::held()),
             VIRTUAL_KEY(0x31..=0x39) if !filter => {
                 let i = (k.0 - VK_1.0) as usize;
                 if i < self.st.switch.len() {
                     self.st.selected = i;
-                    self.take_switch();
+                    self.take_switch(crate::big::held());
                 }
                 return;
             }
