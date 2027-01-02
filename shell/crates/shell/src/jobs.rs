@@ -375,7 +375,8 @@ pub fn files(link: &Link, query: String, arke: Option<String>) {
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
-        let hits = arke.and_then(|a| from_arke(&a, &query, || QUERY.load(SeqCst) == turn)).unwrap_or_else(|| {
+        let typed = os::typed::path(&query).map(|p| os::typed::look(&p, 8)).filter(|v| !v.is_empty());
+        let hits = typed.or_else(|| arke.and_then(|a| from_arke(&a, &query, || QUERY.load(SeqCst) == turn))).unwrap_or_else(|| {
             // Closed, or its search is switched off: from now on Vitral looks by itself.
             os::files::keep(true);
             os::files::search(&query, 8)

@@ -1476,6 +1476,10 @@ impl App {
                 if st.draft(Field::Search).trim() == q {
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
                     st.results.extend(v.iter().enumerate().map(crate::search::file_hit));
+                    // Whoever types a path wants what is there, before anything that is only called alike.
+                    if os::typed::path(&q).is_some() {
+                        st.results.iter_mut().filter(|h| matches!(h.icon, IconRef::File(_))).for_each(|h| h.score += 2000);
+                    }
                     crate::search::sort(&mut st.results);
                     st.pick(st.selected);
                     self.dirty |= topic::SEARCH;
