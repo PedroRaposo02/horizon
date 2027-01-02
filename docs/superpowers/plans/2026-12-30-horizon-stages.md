@@ -65,7 +65,7 @@ To do, in this order:
 
 Pedro stopped here. Nothing of this starts without his word.
 
-**The release:** 1.0.0 was tagged and never published. 1.1.0 takes its place: the tag lets GitHub build a draft, and Pedro presses Publish. Updates can only be tried with a second release.
+**The release:** 1.0.0 was tagged and never published. 1.1.0 took its place and is public since 2 January 2027. For the next one: the tag lets GitHub build a draft with the files, and Pedro publishes that draft instead of making a release by hand. Updates can only be tried with a second release.
 
 **Pedro still has to try:** the faster Task Manager, the marks around open apps in the dock, Restart Horizon, shortcuts of his own, full-screen games.
 
