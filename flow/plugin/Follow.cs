@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -23,12 +24,23 @@ public class Follow : IPlugin, IDisposable
         api = context.API;
         themes = Path.GetFullPath(Path.Combine(context.CurrentPluginMetadata.PluginDirectory, "..", "..", "Themes"));
         if (!Directory.Exists(themes)) return;
+        Alone();
         watch = new FileSystemWatcher(themes, Mark) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite };
         watch.Created += (_, _) => Later(true);
         watch.Changed += (_, _) => Later(true);
         watch.Renamed += (_, _) => Later(true);
         watch.EnableRaisingEvents = true;
         Later(false);
+    }
+
+    /// The PC was shut down with Horizon on: its look is still named there, but nobody wears it. Horizon names it again when it starts.
+    void Alone()
+    {
+        var mark = Path.Combine(themes, Mark);
+        if (Process.GetProcessesByName("vitral-shell").Length > 0) return;
+        try { if (File.Exists(mark)) File.WriteAllText(mark, "off"); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     void Later(bool dyed) => Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => Wear(dyed));

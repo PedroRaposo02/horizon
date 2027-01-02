@@ -11,7 +11,7 @@ Then choose one in Flow: Settings, Appearance, Theme. Sizes and fonts stay those
 
 **Following.** When the look or the colour changes, Horizon writes its colour into the three files (`HzAccent`, `HzHot`) and the name of the look into `horizon.look` beside them. Flow reads a theme only when it is set, so the plugin (`plugin/`) sets it again. It waits for Windows to say that the file changed, and only acts while a Horizon theme is chosen. Flow has to be restarted once after installing it.
 
-**On and off.** `tiling/toggle.ps1` writes `off` into `horizon.look` when it turns Horizon off, and Flow gets its own theme back (`horizon.own`). When Horizon starts again, so does its theme.
+**On and off.** `tiling/toggle.ps1` writes `off` into `horizon.look` when it turns Horizon off, and Flow gets its own theme back (`horizon.own`). When Horizon starts again, so does its theme. If the PC was shut down with Horizon on, the plugin sees at its next start that Horizon is not running and does the same.
 
 **Folders.** `D:/Apps` lists what is inside: Enter opens, Tab goes in. Flow itself only knows `D:\Apps`. (`plugin/Paths.cs`)
 
