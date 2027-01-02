@@ -2,7 +2,7 @@
 // roll, and the sea is made here: it mirrors the sky above it, bent by waves. Her hair and dress follow a wind that was
 // simulated beforehand: small maps (wind) say where every part of her sharp picture is at each moment of a 24 s loop.
 const IVORY = `
-const vec2 AT=vec2(.58,.30); const float HZ=-.42, WL=-.755; const vec4 BOX=vec4(.1380,-.7677,.8022,.7478); // left, bottom, width, height of her picture
+const vec2 AT=vec2(.58,.30); const float HZ=-.42, WL=-.755; const vec4 BOX=vec4(.0011,-.7677,.9391,.7478); // left, bottom, width, height of her picture
 vec2 along(vec2 p,vec4 f,float t){ float a=f.w*t, k=a*a<1e-4?1.:sin(a)/a, n=a*a<1e-4?a*.5:(1.-cos(a))/a; return p+t*(f.xy*k+vec2(-f.y,f.x)*n)*glide; }
 // Everything above the horizon. soft_: how much calmer and softer, for the mirror image
 vec3 above(vec2 uv,vec2 s,float soft_){
@@ -19,7 +19,7 @@ vec3 above(vec2 uv,vec2 s,float soft_){
 #ifdef HAS_wind
 // Her picture at p (0 to 1 inside BOX), as light times cover, and the cover. Dress and hair each follow their own map.
 vec4 her(vec2 p,float l){ if(p.x<0.||p.y<0.||p.x>1.||p.y>1.) return vec4(0.);
-  float t=fract(time/24.)*72., i=floor(t), j=mod(i+1.,72.); vec2 q=clamp(p,vec2(.5/48.,.5/45.),vec2(1.-.5/48.,1.-.5/45.)), n=vec2(12.,6.); vec4 w=mix(textureLod(wind,(vec2(mod(i,12.),floor(i/12.))+q)/n,0.),textureLod(wind,(vec2(mod(j,12.),floor(j/12.))+q)/n,0.),t-i);
+  float t=fract(time/24.)*72., i=floor(t), j=mod(i+1.,72.); vec2 q=clamp(p,vec2(.5/56.,.5/45.),vec2(1.-.5/56.,1.-.5/45.)), n=vec2(12.,6.); vec4 w=mix(textureLod(wind,(vec2(mod(i,12.),floor(i/12.))+q)/n,0.),textureLod(wind,(vec2(mod(j,12.),floor(j/12.))+q)/n,0.),t-i);
   vec2 a=p-w.xy, b=p-w.zw; vec3 g=textureLod(dress,a,l).rgb, h=textureLod(hair,b,l).rgb; float ga=textureLod(cut,a,l).r, ha=textureLod(cut,b,l).g; if(min(b.x,b.y)<.003||max(b.x,b.y)>.997){ h=vec3(0.); ha=0.; } return vec4(g*g*(1.-ha)+h*h,1.-(1.-ga)*(1.-ha)); }
 #endif
 vec3 scene(vec2 uv,vec2 s){ vec3 c;
