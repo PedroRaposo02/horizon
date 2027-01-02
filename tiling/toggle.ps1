@@ -6,7 +6,12 @@ $exe = "$data\app\vitral-shell.exe"
 # Nothing if there is no GlazeWM, or if the setup was told to leave it out.
 $wm = if (-not (Test-Path "$data\no-tiling.txt")) { & "$PSScriptRoot\find.ps1" }
 Add-Type 'using System;using System.Runtime.InteropServices;public class Bar{[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);public static bool Shown(){return IsWindowVisible(FindWindow("Shell_TrayWnd",null));}}'
-function Get-Horizon { Get-Process vitral-shell -ErrorAction SilentlyContinue }
+# Its Task Manager is the same program, and stays open when Horizon goes. Of one run as administrator no command line is told.
+function Get-Horizon {
+    if (Get-Process vitral-shell -ErrorAction SilentlyContinue) {
+        Get-CimInstance Win32_Process -Filter "Name='vitral-shell.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine -notmatch ' --(tasks|view)\b' }
+    }
+}
 function Wait-Until([scriptblock]$that, [int]$seconds) {
     for ($i = 0; $i -lt $seconds * 5; $i++) { if (& $that) { return $true }; Start-Sleep -Milliseconds 200 }
     return $false
