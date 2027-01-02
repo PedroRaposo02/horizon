@@ -2,6 +2,7 @@
 use crate::Post;
 use windows::core::*;
 use windows::Win32::Foundation::*;
+use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::Threading::*;
 
@@ -31,6 +32,22 @@ fn children(path: &str) -> Vec<String> {
         out
     }
 }
+/// Is this program running? Windows never notes the end of one that crashed while it listened.
+fn runs(path: &str) -> bool {
+    let name = path.rsplit('\\').next().unwrap_or_default();
+    unsafe {
+        let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return true };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let (mut more, mut found) = (Process32FirstW(s, &mut e).is_ok(), false);
+        while more && !found {
+            // One that does not say where it is may well be it.
+            found = crate::util::text(&e.szExeFile).eq_ignore_ascii_case(name) && crate::util::process_path(e.th32ProcessID).is_none_or(|p| p.eq_ignore_ascii_case(path));
+            more = Process32NextW(s, &mut e).is_ok();
+        }
+        let _ = CloseHandle(s);
+        found
+    }
+}
 fn using(what: &str) -> Vec<String> {
     let base = format!("{STORE}\\{what}");
     let active = |p: &str| {
@@ -39,7 +56,7 @@ fn using(what: &str) -> Vec<String> {
     };
     let mut out: Vec<String> = children(&base).into_iter().filter(|c| c != "NonPackaged" && active(&format!("{base}\\{c}"))).collect();
     let desktop = format!("{base}\\NonPackaged");
-    out.extend(children(&desktop).into_iter().filter(|c| active(&format!("{desktop}\\{c}"))).map(|c| c.replace('#', "\\")));
+    out.extend(children(&desktop).into_iter().filter(|c| active(&format!("{desktop}\\{c}"))).map(|c| c.replace('#', "\\")).filter(|p| runs(p)));
     // Windows' own parts are not worth an alert.
     out.retain(|p| !p.to_lowercase().contains("\\windows\\system32\\"));
     out
@@ -68,4 +85,18 @@ pub fn watch(post: Post<InUse>) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::runs;
+
+    #[test]
+    fn an_old_version_does_not_listen() {
+        let me = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        assert!(runs(&me) && runs(&me.to_uppercase()));
+        let (folder, name) = me.rsplit_once('\\').unwrap();
+        assert!(!runs(&format!(r"{folder}\app-1.0.9198\{name}")));
+        assert!(!runs(r"C:\nowhere\no such program.exe"));
+    }
 }
