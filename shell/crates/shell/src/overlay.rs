@@ -164,6 +164,25 @@ impl Drop for Desk {
     }
 }
 
+/// In which order glass is painted. All of it is one picture, and each piece shows whatever is painted where it is. So
+/// what lies further in front comes later, but what lies on panels, or is on its way out, is painted before them, or its
+/// outline would show through them while it fades.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Depth {
+    Gone,
+    Desk,
+    Window,
+    Menu,
+    Bar,
+    Panel,
+    Carried,
+    Keys,
+}
+fn stack<T>(mut all: Vec<(Depth, T)>) -> Vec<T> {
+    all.sort_by_key(|p| p.0);
+    all.into_iter().map(|p| p.1).collect()
+}
+
 /// The keys of a shortcut, each a piece of glass, in a window that takes no clicks: on the desktop or over everything.
 struct Caps {
     show: isize,
@@ -980,25 +999,28 @@ impl Overlay {
     /// Tell the liquid glass where glass is.
     pub fn pour(&self, st: &State) {
         let Some(l) = &self.liquid else { return };
-        let bar = self.bar.iter().filter(|b| self.side.shows(b.0)).map(|(_, s)| s.glass.pane());
         // So a menu on a panel is not its own glass, but frosts that of the panel. Elsewhere it has a body like the rest.
         for s in [&self.menu, &self.sub].into_iter().flatten() {
             let r = s.rect.inset(2.0, 2.0);
             let on = |o: &Rect| o.x < r.right() && r.x < o.right() && o.y < r.bottom() && r.y < o.bottom();
             let _ = s.glass.bed([&self.pop, &self.sheet].into_iter().flatten().chain(self.bar.iter().map(|b| &b.1)).chain(self.beads.iter().map(|b| &b.1)).any(|o| on(&o.rect)));
         }
-        // All glass is one picture, and a panel shows whatever is painted where it is. So what lies on panels, or is
-        // on its way out, is painted before them, or its outline would show through them while it fades.
-        let first = self.leaving.iter().map(|x| &x.0).chain([&self.sub, &self.menu].into_iter().flatten());
-        let above = [&self.pop, &self.sheet, &self.cargo].into_iter().flatten().chain(self.beads.iter().map(|b| &b.1));
-        let desk = self.desk.iter().chain(&self.nook).chain(&self.own).chain(&self.parting).filter(|d| !d.covered).map(|d| Pane { under: d.show, ..d.surface.glass.pane() }).chain(self.caps.iter().flat_map(|c| c.surfaces()).map(|s| s.glass.pane()));
+        // Of a window of ours that is covered, and its glass with it, `Liquid` knows itself.
+        let low = |d: &Option<Desk>, at| d.as_ref().filter(|d| !d.covered).map(|d| (if d.carried { Depth::Carried } else { at }, Pane { under: d.show, ..d.surface.glass.pane() }));
+        let mut all: Vec<(Depth, Pane)> = [(&self.parting, Depth::Gone), (&self.desk, Depth::Desk), (&self.nook, Depth::Desk), (&self.own, Depth::Window)].into_iter().filter_map(|(d, at)| low(d, at)).collect();
+        // A tip is one plain colour and needs no glass.
+        let gone = self.leaving.iter().map(|x| (Depth::Gone, &x.0));
+        let menus = [&self.sub, &self.menu].into_iter().flatten().map(|s| (Depth::Menu, s));
+        all.extend(gone.chain(menus).filter(|(_, s)| !matches!(s.what, What::Tip(_))).map(|(at, s)| (at, s.glass.pane())));
+        all.extend(self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| (Depth::Bar, b.1.glass.pane())));
+        all.extend([&self.pop, &self.sheet, &self.cargo].into_iter().flatten().chain(self.beads.iter().map(|b| &b.1)).map(|s| (Depth::Panel, s.glass.pane())));
+        all.extend(self.caps.iter().flat_map(|c| c.surfaces().map(|s| (if c.top { Depth::Keys } else { Depth::Desk }, s.glass.pane()))));
         let theme = match st.cfg.look.light(st.pal.dark) {
             Some(LightGlass::Strong) => (Shade::Strong, st.pal.glass),
             Some(LightGlass::Soft) => (Shade::Soft, st.pal.glass),
             _ => (if st.pal.dark { Shade::Dark } else { Shade::White }, st.pal.accent),
         };
-        // A tip is one plain colour and needs no glass.
-        l.panes(first.filter(|s| !matches!(s.what, What::Tip(_))).map(|s| s.glass.pane()).chain(bar).chain(above.map(|s| s.glass.pane())).chain(desk).collect(), (theme.0, theme.1, st.cfg.look.liquid == LiquidStyle::Early, st.cfg.look.bend));
+        l.panes(stack(all), (theme.0, theme.1, st.cfg.look.liquid == LiquidStyle::Early, st.cfg.look.bend));
     }
 
     /// The picture of a carried window, if any of it is on this screen.
@@ -1584,6 +1606,12 @@ impl Drop for Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn what_lies_in_front_is_painted_last() {
+        use Depth::*;
+        let all = vec![(Keys, "keys"), (Panel, "panel"), (Panel, "sheet"), (Carried, "carried player"), (Menu, "menu"), (Bar, "bar"), (Window, "settings"), (Desk, "player"), (Desk, "slit"), (Gone, "old panel")];
+        assert_eq!(stack(all), ["old panel", "player", "slit", "settings", "menu", "bar", "panel", "sheet", "carried player", "keys"]);
+    }
     /// Frames of a file coming out of its icon and going back, from a window beside all screens.
     /// `PEEK`: the file, `ICON`: its icon as `x,y,side`, `OUT`: a folder for the frames, `VITRAL_EXE`: the program.
     #[test]

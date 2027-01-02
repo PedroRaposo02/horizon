@@ -408,7 +408,9 @@ impl Lens {
             };
             let base = Params { canvas: [self.w as f32, self.h as f32], scale: self.scale, dark, tint: [tint.r, tint.g, tint.b, 1.0], more: [bend, 0.0, 0.0, 0.0], ..Default::default() };
             let [a, b] = &self.soft;
-            for Place { r, radius, rainbow, glow, bare, under, cover } in panes {
+            // Those that a program covers are behind everything, also behind what is on its way out.
+            let hidden = |p: &&Place| p.under != 0 && !self.out.contains(&p.under);
+            for Place { r, radius, rainbow, glow, bare, under, cover } in panes.iter().filter(hidden).chain(panes.iter().filter(|p| !hidden(p))) {
                 let behind = self.clean.as_ref().filter(|_| *under != 0).map_or(&self.behind_view, |c| &c.1);
                 let whole = cut(*r, 1.0, self.w, self.h, 1.0);
                 if empty(&whole) {
@@ -783,6 +785,17 @@ mod tests {
             };
             let (clear, old) = (spread(0), spread(1));
             assert!(clear > 15 && old < 4, "{clear} {old}");
+            // Where a panel lies over one that a program covers, there is only the panel, whichever comes first.
+            let over = |all: &[Place]| {
+                lens.ctx.UpdateSubresource(&out, 0, None, px.as_ptr() as _, w * 4, 0);
+                lens.draw(&target(&d, &out).unwrap(), all, (Shade::Dark, Color::WHITE, false, 1.0), 0.0);
+                pixels()
+            };
+            let (low, panel) = (Place { under: 1, ..Place::new(rect(300.0, 30.0, 300.0, 140.0), 20.0, false) }, Place::new(rect(40.0, 10.0, 400.0, 180.0), 20.0, false));
+            let (alone, one, two) = (over(&[panel]), over(&[low, panel]), over(&[panel, low]));
+            let inside = |p: &[u8]| (20..180).flat_map(|y| (50..430).map(move |x| (x, y))).map(|(x, y)| green(p, x, y)).collect::<Vec<_>>();
+            assert!(inside(&alone) == inside(&one) && one == two);
+            assert!(green(&one, 560, 100) != green(&alone, 560, 100), "the other is there beside it");
             // Light glass shows the colour that was chosen, and dark letters stay readable on it.
             let pink = Color { r: 0.97, g: 0.6, b: 0.73, a: 1.0 };
             let apart = |s: Shade| {
