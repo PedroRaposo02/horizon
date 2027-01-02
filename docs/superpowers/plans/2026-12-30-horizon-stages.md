@@ -65,7 +65,7 @@ To do, in this order:
 
 Pedro stopped here. Nothing of this starts without his word.
 
-**First, to finish 1.0.0:** the fix for the release (`cf5a610`) is committed but not pushed. Push `horizon` and `main`, move the tag `1.0.0` to the newest commit, let GitHub build the draft, check its files, and Pedro presses Publish. Updates can only be tried with a second release.
+**The release:** 1.0.0 was tagged and never published. 1.1.0 takes its place: the tag lets GitHub build a draft, and Pedro presses Publish. Updates can only be tried with a second release.
 
 **Pedro still has to try:** the faster Task Manager, the marks around open apps in the dock, Restart Horizon, shortcuts of his own, full-screen games.
 
