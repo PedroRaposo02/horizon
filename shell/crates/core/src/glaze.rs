@@ -138,6 +138,24 @@ pub fn big(text: &str, window: isize) -> Option<Option<String>> {
     Some((!full).then_some(w["id"].as_str()?).map(|id| format!("command --id {id} set-fullscreen --maximized=true")))
 }
 
+/// What it is told to keep this window over the others, or no longer, from its answer to `ASK`. By itself it puts every
+/// window back among the others with the next change of focus. `tiled`: it had a place of its own before, and goes back to it.
+pub fn kept(text: &str, window: isize, up: bool, tiled: bool) -> Option<String> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    let w = v["data"]["windows"].as_array()?.iter().find(|w| w["handle"].as_i64() == Some(window as i64))?;
+    let to = match w["state"]["type"].as_str()? {
+        "floating" if !up && tiled => "set-tiling".into(),
+        "floating" | "tiling" if up => "set-floating --shown-on-top=true --centered=false".to_string(),
+        "floating" => "set-floating --shown-on-top=false --centered=false".into(),
+        _ => return None,
+    };
+    Some(format!("command --id {} {to}", w["id"].as_str()?))
+}
+/// Whether this window has a place among the others.
+pub fn tiled(text: &str, window: isize) -> bool {
+    matches!(read(text), Said::Tiled(all) if all.contains(&window))
+}
+
 /// What it leaves free above the windows, in its own words. The islands keep their room themselves, on their display only.
 const ABOVE: &str = "12px";
 /// How its settings are to be. `None`: that stays as the user has it.
@@ -215,6 +233,17 @@ mod tests {
         let mut e = Ear::default();
         let all: Vec<_> = raw.chunks(7).flat_map(|c| e.hear(c)).collect();
         assert_eq!(all, [Heard::Answer(sent(PONG, b"!")), Heard::Text("abc".into()), Heard::Text(long), Heard::End]);
+    }
+    #[test]
+    fn a_pinned_window_floats_and_finds_its_place_again() {
+        let w = |h: i32, state: &str| format!(r#"{{"id":"id{h}","handle":{h},"state":{{"type":"{state}"}}}}"#);
+        let all = format!(r#"{{"messageType":"client_response","clientMessage":"{ASK}","data":{{"windows":[{},{},{}]}}}}"#, w(1, "tiling"), w(2, "floating"), w(3, "minimized"));
+        let up = |h| Some(format!("command --id id{h} set-floating --shown-on-top=true --centered=false"));
+        assert_eq!([1, 2, 3, 4].map(|h| kept(&all, h, true, false)), [up(1), up(2), None, None]);
+        assert_eq!(kept(&all, 2, false, true), Some("command --id id2 set-tiling".into()));
+        assert_eq!(kept(&all, 2, false, false), Some("command --id id2 set-floating --shown-on-top=false --centered=false".into()));
+        assert_eq!(kept(&all, 1, false, true), None, "it has its place already");
+        assert!(tiled(&all, 1) && !tiled(&all, 2));
     }
     #[test]
     fn makes_the_right_window_big() {

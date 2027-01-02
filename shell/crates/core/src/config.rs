@@ -39,6 +39,10 @@ choice!(
     Count { Left, Used }
 );
 choice!(
+    /// How a limit of an AI account says when it is back: in how long, or at what time.
+    Until { Left, Hour }
+);
+choice!(
     /// How much of the AI limits the bar shows: only rings, one inside the other, or also words.
     Detail { Rings, Numbers, Names }
 );
@@ -148,8 +152,42 @@ impl Look {
     pub fn light(&self, dark: bool) -> Option<LightGlass> {
         (!dark && self.glass == Glass::Liquid && self.body == Body::Flat && self.liquid == LiquidStyle::Clear).then_some(self.light)
     }
+    /// How much shows through the glass that is chosen, 0–1. Each kind has its own.
+    pub fn sheer(&self) -> f32 {
+        let tint = match self.glass {
+            Glass::Solid => 0.95,
+            Glass::Liquid if !self.frosted() => self.liquid_tint,
+            Glass::Liquid => self.tint,
+            Glass::Live => self.live_tint.unwrap_or(self.tint),
+            Glass::Wallpaper => self.wallpaper_tint.unwrap_or(self.tint),
+        };
+        (0.95 - tint) / 0.65
+    }
+    pub fn set_sheer(&mut self, v: f32) {
+        let tint = 0.95 - 0.65 * v;
+        match self.glass {
+            Glass::Solid => {}
+            Glass::Liquid if !self.frosted() => self.liquid_tint = tint,
+            Glass::Liquid => {
+                // Until 2.5 the three had one in common.
+                self.live_tint.get_or_insert(self.tint);
+                self.wallpaper_tint.get_or_insert(self.tint);
+                self.tint = tint;
+            }
+            Glass::Live => self.live_tint = Some(tint),
+            Glass::Wallpaper => self.wallpaper_tint = Some(tint),
+        }
+    }
     pub fn palette(&self, dark: bool, accent: Color) -> Palette {
-        let p = Palette::new(dark, accent, self.tint);
+        if !self.own_sheer {
+            let mut p = Palette::new(dark, accent, self.tint);
+            p.tint.1.a = p.tint.1.a.min(0.97);
+            return if matches!(self.light(dark), Some(LightGlass::Strong | LightGlass::Soft)) { p.coloured() } else { p };
+        }
+        // The strongest tint covers all of it, like solid glass. Clear liquid glass has its colour in the shader and is covered apart.
+        let clear = self.glass == Glass::Liquid && !self.frosted();
+        let mut p = Palette::new(dark, accent, if clear || self.glass == Glass::Solid { 0.3 } else { 1.0 - self.sheer() * 0.7 });
+        p.cover = if clear { 1.0 - self.sheer() } else { 0.0 };
         if matches!(self.light(dark), Some(LightGlass::Strong | LightGlass::Soft)) { p.coloured() } else { p }
     }
 }
@@ -263,11 +301,24 @@ pub struct General {
     pub fan: bool,
     /// It goes on over the other displays.
     pub fan_all: bool,
+    /// The wheel that converts files: Shift, Ctrl or Alt while they are dragged.
+    pub wheel: bool,
     /// Only the tools: no bar, no capsule, nothing on the screen until one of them is called.
     pub only: bool,
     /// Of those that otherwise belong to the Windows key: Win+S for the search, and the Task Manager.
     pub search_key: bool,
     pub tasks: bool,
+    /// Windows stand side by side instead of over each other, with this much between them.
+    pub tiles: bool,
+    pub tiles_gap: f32,
+    /// The islands leave the top to them, as they do for a maximised window.
+    pub tiles_top: bool,
+    /// Keep the window in front over the others.
+    pub pin: bool,
+    /// Copy the words in a piece of the screen.
+    pub read: bool,
+    /// Screenshots of our own instead of those of Windows.
+    pub snap: bool,
     /// How wide and how tall the settings were made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<[f32; 2]>,
@@ -294,6 +345,12 @@ pub struct Look {
     pub light: LightGlass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    /// Every glass with its own transparency, as in Vitral 2.5. Otherwise all follow `tint`.
+    pub own_sheer: bool,
+    /// The same for clear liquid glass, and for the other two once they have one of their own. Only with `own_sheer`.
+    pub liquid_tint: f32,
+    pub live_tint: Option<f32>,
+    pub wallpaper_tint: Option<f32>,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -425,6 +482,8 @@ pub struct Alerts {
     /// When that ends by itself, in seconds of local time; 0 is never.
     pub quiet_until: i64,
     pub in_pill: bool,
+    /// What comes out there, Windows does not show in its corner as well.
+    pub once: bool,
     pub codes: bool,
     /// A code goes to the clipboard without a click.
     pub code_copy: bool,
@@ -508,10 +567,13 @@ pub struct Ai {
     /// Read what Orca knows.
     pub orca: bool,
     pub codex: bool,
+    /// Run `agy usage` (Antigravity CLI) to check account limits.
+    pub gemini: bool,
     /// Files and https addresses with numbers of one's own.
     pub sources: Vec<String>,
     pub number: Number,
     pub count: Count,
+    pub until: Until,
     pub detail: Detail,
     pub warn: bool,
     /// From how much used on, in per cent.
@@ -531,9 +593,13 @@ pub enum Cut {
     Clips,
     Tasks,
     Themes,
+    Pin,
+    Read,
+    /// Print Screen alone goes with it, see `keys`.
+    Snap,
 }
 impl Cut {
-    pub const ALL: [Cut; 7] = [Cut::Quick, Cut::Tray, Cut::Home, Cut::Clips, Cut::Walls, Cut::Tasks, Cut::Themes];
+    pub const ALL: [Cut; 10] = [Cut::Quick, Cut::Tray, Cut::Home, Cut::Clips, Cut::Walls, Cut::Tasks, Cut::Themes, Cut::Pin, Cut::Read, Cut::Snap];
     pub fn usual(self) -> Combo {
         Combo(match self {
             Cut::Walls => Combo::WIN | Combo::SHIFT | 0x46,
@@ -543,6 +609,9 @@ impl Cut {
             Cut::Clips => Combo::WIN | 0x56,
             Cut::Tasks => Combo::CTRL | Combo::SHIFT | Combo::ESC,
             Cut::Themes => Combo::WIN | Combo::SHIFT | 0x54,
+            Cut::Pin => Combo::WIN | Combo::SHIFT | 0x5A,
+            Cut::Read => Combo::WIN | Combo::SHIFT | 0x45,
+            Cut::Snap => Combo::WIN | Combo::SHIFT | 0x53,
         })
     }
 }
@@ -572,14 +641,22 @@ impl Combo {
     pub fn has(self, m: u32) -> bool {
         self.0 & m != 0
     }
+    /// Whether these are enough for a shortcut, with one more key.
+    pub fn enough(self) -> bool {
+        self.has(Self::WIN) || [Self::CTRL, Self::ALT, Self::SHIFT].iter().filter(|m| self.has(**m)).count() > 1
+    }
+    /// Those of them that are `held`, in the order in which they were pressed.
+    pub fn in_turn(before: &[u32], held: u32) -> Vec<u32> {
+        let new = [Self::WIN, Self::CTRL, Self::ALT, Self::SHIFT].into_iter().filter(|m| !before.contains(m));
+        before.iter().copied().chain(new).filter(|m| held & m != 0).collect()
+    }
     pub fn refused(self) -> Option<Refused> {
         let (win, alt) = (self.has(Self::WIN), self.has(Self::ALT));
-        let two = [Self::CTRL, Self::ALT, Self::SHIFT].iter().filter(|m| self.has(**m)).count() > 1;
         let plain = win && !alt && !self.has(Self::CTRL);
         // Not Shift and the like, the locks, Print Screen, or the keys for music.
         let key = matches!(self.key(), 0x08..=0x0D | 0x13 | 0x1B..=0x2B | 0x2D..=0x5A | 0x60..=0x87 | 0xBA..=0xE2);
         match self.key() {
-            _ if !key || !(win || two) => Some(Refused::Weak),
+            _ if !key || !self.enough() => Some(Refused::Weak),
             // Locks the computer whatever a program says, the switcher, and closing a window.
             0x4C if plain => Some(Refused::Windows),
             0x09 | 0x73 if alt => Some(Refused::Windows),
@@ -597,7 +674,8 @@ impl General {
     }
     /// Why this cannot be the shortcut for `c`. One that is switched off keeps its keys for when it is on again.
     pub fn refused(&self, c: Cut, k: Combo) -> Option<Refused> {
-        k.refused().or_else(|| Cut::ALL.into_iter().find(|o| *o != c && self.combo(*o) == k).map(Refused::Cut))
+        // What Windows has for its screenshots is there for ours.
+        k.refused().filter(|_| c != Cut::Snap || k != c.usual()).or_else(|| Cut::ALL.into_iter().find(|o| *o != c && self.combo(*o) == k).map(Refused::Cut))
     }
     pub fn rekey(&mut self, c: Cut, k: Combo) {
         if k == c.usual() {
@@ -608,7 +686,7 @@ impl General {
     }
     /// Nothing is asked for but what runs in processes of its own: listening for two shortcuts is enough.
     pub fn tiny(&self) -> bool {
-        self.only && !(self.search_key || self.peek || self.clips_key || self.alt_tab || self.desktop_menu || self.show_keys != ShowKeys::Off)
+        self.only && !(self.tiles || self.wheel || self.search_key || self.peek || self.clips_key || self.alt_tab || self.desktop_menu || self.show_keys != ShowKeys::Off || self.pin || self.read || self.snap)
     }
 }
 impl Default for General {
@@ -634,9 +712,16 @@ impl Default for General {
             show_keys: ShowKeys::Off,
             fan: true,
             fan_all: true,
+            wheel: false,
             only: false,
             search_key: true,
             tasks: true,
+            tiles: false,
+            tiles_gap: 10.0,
+            tiles_top: true,
+            pin: false,
+            read: false,
+            snap: false,
             settings: None,
             keys: BTreeMap::new(),
             alt_tab_groups: BTreeMap::new(),
@@ -657,6 +742,10 @@ impl Default for Look {
             bend: 1.0,
             light: LightGlass::Strong,
             tint: 0.3,
+            own_sheer: false,
+            liquid_tint: 0.3,
+            live_tint: None,
+            wallpaper_tint: None,
             accent: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
@@ -721,7 +810,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, quiet_until: 0, in_pill: true, codes: true, code_copy: false, seconds: 6, agents: Agents::Off, shots: false, muted: vec![], each: BTreeMap::new(), sounds: BTreeMap::new() }
+        Self { do_not_disturb: false, quiet_until: 0, in_pill: true, once: true, codes: true, code_copy: false, seconds: 6, agents: Agents::Off, shots: false, muted: vec![], each: BTreeMap::new(), sounds: BTreeMap::new() }
     }
 }
 impl Default for Widgets {
@@ -758,7 +847,7 @@ impl Default for Feeds {
 
 impl Default for Ai {
     fn default() -> Self {
-        Self { t3: false, orca: false, codex: false, sources: vec![], number: Number::Fullest, count: Count::Left, detail: Detail::Rings, warn: true, warn_at: 90, accounts: BTreeMap::new() }
+        Self { t3: false, orca: false, codex: false, gemini: false, sources: vec![], number: Number::Fullest, count: Count::Left, until: Until::Left, detail: Detail::Rings, warn: true, warn_at: 90, accounts: BTreeMap::new() }
     }
 }
 impl Ai {
@@ -843,7 +932,12 @@ impl Config {
             // Written by hand: one shortcut for two things.
             self.general.keys.clear();
         }
-        self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        // GlazeWM does this, and two of them would fight over the windows.
+        self.general.tiles = false;
+        let l = &mut self.look;
+        for t in [&mut l.tint, &mut l.liquid_tint].into_iter().chain(&mut l.live_tint).chain(&mut l.wallpaper_tint) {
+            *t = if t.is_finite() { t.clamp(0.3, 0.95) } else { 0.62 };
+        }
         self.look.across_gap = if self.look.across_gap.is_finite() { self.look.across_gap.clamp(0.0, 200.0) } else { 20.0 };
         let within = |v: f32, most: f32| if v.is_finite() { v.clamp(0.0, most) } else { 1.0 };
         (self.look.corners, self.look.bend) = (within(self.look.corners, 1.0), within(self.look.bend, crate::skin::BEND_MOST));
@@ -859,6 +953,7 @@ impl Config {
         for s in self.alerts.each.values_mut().chain([&mut self.alerts.seconds]) {
             *s = (*s).clamp(Alerts::SECONDS_MIN, Alerts::SECONDS_MAX);
         }
+        self.general.tiles_gap = if self.general.tiles_gap.is_finite() { self.general.tiles_gap.clamp(0.0, 60.0) } else { 10.0 };
         self.feeds.clipboard_kept = self.feeds.clipboard_kept.clamp(10, 1000);
         self.ai.warn_at = self.ai.warn_at.clamp(50, 99);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
@@ -896,6 +991,57 @@ mod tests {
         assert_eq!(look.body(), Body::Flat);
         look.set_glass(Glass::Liquid, false);
         assert_eq!(look.body(), Body::Slab);
+        // A tint from before is kept for the glass that has one, and does not cover the others.
+        look.set_glass(Glass::Liquid, true);
+        (look.own_sheer, look.tint) = (true, 0.95);
+        let veil = |l: &Look| l.palette(true, Color::WHITE).tint.0.a;
+        assert_eq!(veil(&look), 1.0);
+        look.set_glass(Glass::Liquid, false);
+        assert_eq!((veil(&look), look.palette(true, Color::WHITE).cover), (0.3, 0.0));
+    }
+    #[test]
+    fn the_glass_stays_as_it_was_until_asked() {
+        let seed = Color::parse("#fb923c").unwrap();
+        for (glass, liquid) in [("liquid", "clear"), ("liquid", "early"), ("live", "clear"), ("wallpaper", "clear")] {
+            for tint in [0.3, 0.5, 0.62, 0.95] {
+                let mut look = Config::parse(&format!("[look]\nglass = \"{glass}\"\nliquid = \"{liquid}\"\ntint = {tint}\n")).look;
+                for dark in [true, false] {
+                    let p = look.palette(dark, seed);
+                    let low = if dark { tint } else { (tint + 0.06).min(0.97) };
+                    assert!((p.tint.0.a - tint).abs() < 1e-6 && (p.tint.1.a - low).abs() < 1e-6, "{glass} {liquid} {tint} {dark}");
+                    assert_eq!((p.cover, p.held), (0.0, false));
+                }
+                let was = look.tint;
+                look.own_sheer = true;
+                look.set_sheer(0.1);
+                look.own_sheer = false;
+                if glass == "liquid" && liquid == "clear" {
+                    assert_eq!(look.tint, was, "trying it leaves the tint alone");
+                }
+            }
+        }
+    }
+    #[test]
+    fn the_tiling_of_vitral_cannot_be_switched_on() {
+        assert!(!Config::parse("[general]\ntiles = true\n").general.tiles);
+    }
+    #[test]
+    fn every_glass_has_its_own_transparency() {
+        let mut c = Config::parse("[look]\nglass = \"live\"\ntint = 0.625\nown_sheer = true\n");
+        let near = |a: f32, b: f32| (a - b).abs() < 0.001;
+        // Live had the common one until now, and keeps it when another gets a new one.
+        assert!(near(c.look.sheer(), 0.5));
+        c.look.set_glass(Glass::Liquid, true);
+        c.look.set_sheer(1.0);
+        c.look.set_glass(Glass::Liquid, false);
+        assert!(near(c.look.sheer(), 1.0), "liquid glass starts clear");
+        c.look.set_sheer(0.25);
+        assert!(near(c.look.palette(true, Color::WHITE).cover, 0.75));
+        let mut look = Config::parse(&toml::to_string(&c).unwrap()).look;
+        for (glass, frosted, v) in [(Glass::Liquid, false, 0.25), (Glass::Liquid, true, 1.0), (Glass::Live, false, 0.5), (Glass::Wallpaper, false, 0.5), (Glass::Solid, false, 0.0)] {
+            look.set_glass(glass, frosted);
+            assert!(near(look.sheer(), v), "{glass:?} {frosted} {}", look.sheer());
+        }
     }
     #[test]
     fn shortcuts_can_be_changed() {
@@ -918,6 +1064,7 @@ mod tests {
         ] {
             assert_eq!(g.refused(Cut::Walls, Combo(k)), Some(why), "{k:x}");
         }
+        assert_eq!(g.refused(Cut::Snap, Combo(Combo::WIN | 0x4C)), Some(R::Windows));
         // Two change places, by way of a third.
         let (a, f) = (Cut::Quick.usual(), Cut::Walls.usual());
         g.rekey(Cut::Quick, Combo(Combo::CTRL | Combo::ALT | 0x51));

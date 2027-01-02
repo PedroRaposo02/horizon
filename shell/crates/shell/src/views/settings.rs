@@ -2,7 +2,7 @@
 //! every change applies at once and shows. The pages are along the bottom.
 mod sets;
 use super::bar::{limit, utc};
-use super::stage;
+use super::{stage, tools};
 use crate::state::*;
 use crate::ui::{Kind, *};
 use vitral_core::config::*;
@@ -87,10 +87,18 @@ pub fn draw(ui: &mut Ui, p: Page) {
     ui.spot(q, &format!("Horizon {}", vitral_core::VERSION), 13.0, Act::Open(What::Settings(Page::General)));
     ui.center(version, q, 12.0, 500, if newer { c.accent } else { c.dim });
     head.cut_left(4.0);
-    ui.text(if find.is_some() { tr("Search") } else { page(p).1 }, head, 20.0, 600, c.text);
+    match st.tool.filter(|_| p == Page::Tools && find.is_none()) {
+        Some(t) => tools::path(ui, head, t),
+        None => ui.text(if find.is_some() { tr("Search") } else { page(p).1 }, head, 20.0, 600, c.text),
+    }
     a.cut_top(8.0);
     if find.is_none() {
-        if stage::wide(st, p) {
+        if p == Page::Tools {
+            let Some(t) = st.tool else { return tools::gallery(ui, a) };
+            let r = a.cut_left((a.w * 0.44).round());
+            tools::hero(ui, r, t);
+            a.cut_left(16.0);
+        } else if stage::wide(st, p) {
             let r = a.cut_top((a.h * 0.42).clamp(170.0, 280.0));
             stage::draw(ui, p, r);
             a.cut_top(6.0);
@@ -171,6 +179,8 @@ struct Tile<'x> {
     name: &'x str,
     sub: &'x str,
     on: bool,
+    /// How much shows through it can be chosen, right there once it is the one.
+    sheer: bool,
     act: Act,
 }
 enum Pic {
@@ -386,11 +396,15 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     fn pictured_parent(&mut self, title: &str, sub: &str, on: bool, f: fn(&mut Config), inside: impl FnOnce(&mut Self)) {
         self.pictured(title, sub, on, f);
         if on {
-            let meant = self.meant;
-            self.section(title);
-            inside(self);
-            self.meant = meant;
+            self.under_name(title, inside);
         }
+    }
+    /// Some rows under a name, within a section.
+    fn under_name(&mut self, name: &str, f: impl FnOnce(&mut Self)) {
+        let meant = self.meant;
+        self.section(name);
+        f(self);
+        self.meant = meant;
     }
     /// What an island has on it, as it looks there, and which edge the island is at.
     fn parts(&mut self, i: Island, sub: &str, parts: &[Part]) {
@@ -476,6 +490,18 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
             (s.detail, s.tip) = (island_name(i).into(), Some(name.into()));
         }
         room
+    }
+    /// How much shows through the glass that is chosen, in the place of what it says about itself. Whether it is that one.
+    fn sheer(&mut self, t: &Tile, q: Rect, tall: f32) -> bool {
+        if !(t.on && t.sheer) {
+            return false;
+        }
+        let (v, c) = (self.ui.st.cfg.look.sheer(), self.ui.c);
+        let a = rect(q.x + 14.0, q.y + tall + 36.0, q.w - 28.0, 20.0);
+        self.ui.text(tr("Transparency"), a, 12.5, 400, c.dim);
+        self.ui.right(&format!("{:.0} %", v * 100.0), a, 12.5, 600, c.text);
+        self.ui.slider(rect(a.x, a.bottom() + 3.0, a.w, 22.0), v, None, tr("Transparency"), Slide::Sheer);
+        true
     }
     /// Whether an island has something to choose, and whether that is still missing.
     fn options(&self, i: Island) -> Option<bool> {
@@ -645,7 +671,8 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     }
     /// Choices side by side, each with what it looks like. `one`: only one of them can be on.
     fn tiles(&mut self, title: &str, one: bool, all: Vec<Tile>) {
-        let words: Vec<_> = std::iter::once(title).chain(all.iter().flat_map(|t| [t.name, t.sub])).collect();
+        let sheer = [tr("Transparency"), tr("How much of what is behind shows")].into_iter().filter(|_| all.iter().any(|t| t.sheer));
+        let words: Vec<_> = std::iter::once(title).chain(all.iter().flat_map(|t| [t.name, t.sub])).chain(sheer).collect();
         if !self.wanted(&words) {
             return;
         }
@@ -657,12 +684,13 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
             }
         }
         // Five in rows of four would leave one alone.
-        let most = if self.a.w > 640.0 { if all.len() == 5 { 3 } else { 4 } } else if all.len() == 3 { 3 } else { 2 };
+        // Beside something large they are two by two.
+        let most = if self.a.w > 640.0 && self.columns.is_some() { if all.len() == 5 { 3 } else { 4 } } else if all.len() == 3 { 3 } else { 2 };
         for row in all.chunks(most) {
             // Two of them would be giants.
             let w = (self.a.w - GAP * (most.min(all.len()) - 1) as f32) / most.min(all.len()) as f32;
             let sh = self.ui.p.shared();
-            let below = row.iter().map(|t| if t.sub.is_empty() { 0.0 } else { sh.measure(t.sub, 12.0, 400, Some(w - 28.0)).1 + 8.0 }).fold(0.0, f32::max);
+            let below = row.iter().map(|t| if t.sub.is_empty() { 0.0 } else { sh.measure(t.sub, 12.0, 400, Some(w - 28.0)).1 + 8.0 }).fold(if row.iter().any(|t| t.sheer) { SHEER } else { 0.0 }, f32::max);
             let tall = (w * 0.56).min(150.0);
             let r = self.a.cut_top(tall + 40.0 + below + GAP);
             if self.dry {
@@ -676,6 +704,7 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
                 s.detail = [title, t.sub].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(", ");
                 if !self.ui.p.sees(q) {
                     self.knobs(t, q, tall);
+                    self.sheer(t, q, tall);
                     continue;
                 }
                 let c = self.ui.c;
@@ -697,7 +726,9 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
                 let room = 48.0 + self.knobs(t, q, tall);
                 let name = if matches!(t.pic, Pic::Island(Island::Ai)) && room > 80.0 { tr("AI") } else { t.name };
                 self.ui.text(name, rect(q.x + 38.0, q.y + tall + 6.0, q.w - room, 28.0), 13.5, if t.on { 600 } else { 400 }, if off { c.dim } else { c.text });
-                self.ui.para(t.sub, rect(q.x + 14.0, q.y + tall + 38.0, w - 28.0, below), 12.0, c.faint);
+                if !self.sheer(t, q, tall) {
+                    self.ui.para(t.sub, rect(q.x + 14.0, q.y + tall + 38.0, w - 28.0, below), 12.0, c.faint);
+                }
             }
         }
     }
@@ -705,6 +736,8 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
 
 /// The two edges an island can be at, the one where it is lit.
 const EDGES: f32 = 64.0;
+/// The room [`List::sheer`] takes under the name of a tile.
+const SHEER: f32 = 52.0;
 fn edges(ui: &mut Ui, i: Island, r: Rect) {
     let low = ui.st.cfg.bar.below.contains(&i);
     let r = r.center(EDGES, 28.0);
@@ -937,7 +970,7 @@ fn general_rows(l: &mut List) {
         l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
     }
     l.button(tr("What is new"), tr("What came with this version, with pictures"), tr("See it"), Act::Open(What::Welcome(super::welcome::NEWS)));
-    l.button(tr("Tour of Horizon"), tr("What you can do with it, with pictures"), tr("Open"), Act::Open(What::Welcome(super::welcome::GUIDE)));
+    l.button(tr("Tour of Horizon"), tr("All that it does, chapter by chapter"), tr("Open"), Act::Open(What::Welcome(super::welcome::GUIDE)));
     l.button(tr("Restart Horizon"), tr("If something looks wrong. Your programs stay open."), tr("Restart"), Act::Again);
     l.button(tr("Quit"), tr("The Windows taskbar comes back at once. To open Horizon again, look for Horizon on-off in the Start menu."), tr("Quit"), Act::Quit);
     l.section(tr("Privacy"));
@@ -984,10 +1017,10 @@ fn look_rows(l: &mut List) {
         l.toggle(tr("GlazeWM follows the look"), tr("Corners and border change with the look and the colour. Only in the settings that Horizon keeps for it."), cfg.tiling.dress, |c| c.tiling.dress ^= true);
     }
     l.section(tr("Colours"));
-    let theme = |pic, name, t: Theme| Tile { pic: Pic::Shown(pic), name, sub: "", on: cfg.look.theme == t, act: Act::Set(Rc::new(move |c| c.look.theme = t)) };
+    let theme = |pic, name, t: Theme| Tile { pic: Pic::Shown(pic), name, sub: "", on: cfg.look.theme == t, sheer: false, act: Act::Set(Rc::new(move |c| c.look.theme = t)) };
     l.tiles(tr("Theme"), true, vec![theme("dark", tr("Dark"), Theme::Dark), theme("light", tr("Light"), Theme::Light), theme("auto", tr("Like Windows"), Theme::Auto)]);
     accent(l);
-    let glass = |pic, name, sub, t: Glass, frosted: bool| Tile { pic: Pic::Shown(pic), name, sub, on: (cfg.look.glass, cfg.look.frosted()) == (t, frosted), act: Act::Set(Rc::new(move |c| c.look.set_glass(t, frosted))) };
+    let glass = |pic, name, sub, t: Glass, frosted: bool| Tile { pic: Pic::Shown(pic), name, sub, on: (cfg.look.glass, cfg.look.frosted()) == (t, frosted), sheer: cfg.look.own_sheer && t != Glass::Solid, act: Act::Set(Rc::new(move |c| c.look.set_glass(t, frosted))) };
     l.tiles(
         tr("Background"),
         true,
@@ -1009,17 +1042,20 @@ fn look_rows(l: &mut List) {
     if cfg.look.light(st.pal.dark).is_some() {
         l.pick(tr("Colour of light glass"), tr("How much of your colour it shows in the light theme"), picks!(cfg.look.light, look.light; tr("White") => LightGlass::White, tr("Soft") => LightGlass::Soft, tr("Intense") => LightGlass::Strong));
     }
-    if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 230.0) {
-        let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
-        l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
+    if !cfg.look.own_sheer {
+        if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 230.0) {
+            let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
+            l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
+        }
     }
+    l.toggle(tr("Each glass with its own transparency"), tr("The way of Vitral 2.5, to compare: clearer islands, and panels and menus with a thinner veil. Your tint comes back when you switch it off."), cfg.look.own_sheer, |c| c.look.own_sheer ^= true);
     l.section(tr("Letters and size"));
     l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
     l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
     l.section(tr("Motion"));
     let style = |springy: bool, name, sub| {
         let to = if springy { MotionStyle::Springy } else { MotionStyle::Calm };
-        Tile { pic: Pic::Motion(springy), name, sub, on: cfg.look.style == to, act: Act::Set(Rc::new(move |c| c.look.style = to)) }
+        Tile { pic: Pic::Motion(springy), name, sub, on: cfg.look.style == to, sheer: false, act: Act::Set(Rc::new(move |c| c.look.style = to)) }
     };
     let all = vec![
         style(true, tr("Springy"), tr("Panels, menus and the music open with a bounce, icons hop when you open an app and screenshots fly into the pill.")),
@@ -1115,7 +1151,7 @@ fn islands_rows(l: &mut List) {
     let free = || Island::ALL.iter().copied().filter(|i| !i.fixed());
     let tile = |i: Island| {
         let on = cfg.bar.order.contains(&i);
-        Tile { pic: Pic::Island(i), name: island_name(i), sub: "", on, act: Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })) }
+        Tile { pic: Pic::Island(i), name: island_name(i), sub: "", on, sheer: false, act: Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })) }
     };
     l.tiles("", false, free().map(tile).collect());
     if l.find.is_some() {
@@ -1184,6 +1220,14 @@ fn links_rows(l: &mut List) {
     }
     l.pic = Some("app-codex");
     l.toggle("Codex", tr("Reads what it writes down on this PC"), cfg.ai.codex, |c| c.ai.codex ^= true);
+    l.pic = Some("app-gemini");
+    let gemini_sub = match (cfg.ai.gemini, st.found.gemini) {
+        (false, _) => tr("Uses agy usage to check your account limits"),
+        (true, Some(false)) => tr("agy (Antigravity CLI) is not installed on this PC"),
+        (true, Some(true)) => tr("Reads your limits from agy usage"),
+        (true, None) => tr("Checking agy usage…"),
+    };
+    l.toggle("Gemini", gemini_sub, cfg.ai.gemini, |c| c.ai.gemini ^= true);
     let programs: [(&str, &str, Option<usize>, bool, fn(&mut Config)); 2] =
         [("app-orca", "Orca", st.found.orca, cfg.ai.orca, |c| c.ai.orca ^= true), ("app-t3", "T3 Code", st.found.t3, cfg.ai.t3, |c| c.ai.t3 ^= true)];
     for (pic, name, found, on, change) in programs {
@@ -1276,10 +1320,13 @@ fn alerts_rows(l: &mut List) {
     let quiet: Vec<Pick> = quiet.iter().map(|(name, on, set)| (name.as_str(), *on, set.clone())).collect();
     l.pick(tr("Do not disturb"), tr("The same as “Quiet” in the quick settings; new ones wait in the home panel"), &quiet);
     l.pictured(tr("Show in the pill"), tr("What other programs tell"), cfg.alerts.in_pill, |c| c.alerts.in_pill ^= true);
+    if cfg.alerts.in_pill {
+        l.toggle(tr("Without repeating them in Windows"), tr("Otherwise each one comes out twice: in the pill and at the bottom right"), cfg.alerts.once, |c| c.alerts.once ^= true);
+    }
     if cfg.feeds.clipboard && cfg.feeds.clipboard_pictures {
         l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
     } else {
-        l.button(tr("Screenshots"), tr("Needs “Remember what I copy”, with pictures"), tr("Tools"), Act::Open(What::Settings(Page::Tools)));
+        l.button(tr("Screenshots"), tr("Needs “Remember what I copy”, with pictures"), tr("Tools"), Act::Tool(Some(Tool::Clips)));
     }
     l.seconds(tr("The general time"), tr("How long screenshots stay, and the apps without a time of their own"), cfg.alerts.seconds, "", 0.0);
     l.pictured_parent(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true, |l| {
@@ -1325,11 +1372,10 @@ fn alerts_rows(l: &mut List) {
             }
         }
     }
-    l.section("Windows");
     if st.notes_denied {
+        l.section("Windows");
         l.button(tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"), tr("Open settings"), Act::Url("ms-settings:privacy-notifications".into()));
     }
-    l.button(tr("Windows shows its own banners too"), tr("You can switch them off there"), tr("Open settings"), Act::Url("ms-settings:notifications".into()));
 }
 fn search_rows(l: &mut List) {
     let cfg = &l.ui.st.cfg;
@@ -1360,64 +1406,108 @@ fn search_rows(l: &mut List) {
         l.pick(tr("Where"), "", picks!(cfg.general.menu_on, general.menu_on; tr("In both") => MenuOn::Everywhere, tr("Desktop") => MenuOn::Desktop, tr("Folders") => MenuOn::Folders));
     });
 }
-fn tools_rows(l: &mut List) {
-    let cfg = &l.ui.st.cfg;
-    if cfg.general.only || l.find.is_some() {
-        l.section(tr("Taken over from Windows"));
-    }
-    if cfg.general.only {
-        l.pictured(tr("Windows key"), tr("The search, also with Win+S; the Start button opens the menu of Windows"), cfg.general.search_key, |c| c.general.search_key ^= true);
-        l.toggle(&keys(l.ui.st, Cut::Tasks), tr("Task Manager"), cfg.general.tasks, |c| c.general.tasks ^= true);
-    } else {
-        l.pictured(tr("Windows key"), &tr("Start, Win+1–9, Win+S, {}").replace("{}", &[Cut::Quick, Cut::Tray, Cut::Home, Cut::Tasks, Cut::Themes].map(|c| keys(l.ui.st, c)).join(", ")), cfg.general.win_key, |c| c.general.win_key ^= true);
-    }
-    l.pictured(&keys(l.ui.st, Cut::Walls), tr("Choose wallpapers"), cfg.general.fan, |c| c.general.fan ^= true);
-    l.pick(
-        tr("Pressed keys"),
-        tr("What you press together with the Windows key lights up above the dock, on the main screen."),
-        picks!(cfg.general.show_keys, general.show_keys; tr("Off") => ShowKeys::Off, tr("On the desktop") => ShowKeys::Desktop, tr("Everywhere") => ShowKeys::Everywhere),
-    );
-    l.pictured_parent("Alt+Tab", tr("Live window switcher; type to filter, the X or Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true, |l| {
-        let sub = match cfg.general.alt_tab_style {
-            SwitchStyle::Scene => tr("Every look has its own: a ring round the black hole, targets of a ship, rows of light, or a painted season"),
-            SwitchStyle::Grid => tr("All windows as pictures, the latest first"),
-            SwitchStyle::Live => tr("The chosen one is seen where it is, the others wait below"),
-            SwitchStyle::Groups => tr("Tab goes from group to group, up and down within one; a click on a name changes it, and windows can be dragged to another group"),
-            SwitchStyle::Glass => tr("The screen breaks into panes, and every pane is an open window"),
+/// The programs the wheel uses: how much room they take, and the way to be rid of them.
+fn engine_rows(l: &mut List) {
+    use vitral_core::wheel::Engine;
+    for e in Engine::ALL {
+        let what = match e {
+            Engine::FFmpeg => tr("Films, sound and pictures"),
+            Engine::WordCraft => tr("Text documents"),
+            Engine::GridCraft => tr("Spreadsheets"),
+            Engine::PdfCraft => tr("From PDF to Word, if Word is not installed"),
         };
-        l.pick(
-            tr("What it looks like"),
-            sub,
-            picks!(cfg.general.alt_tab_style, general.alt_tab_style; tr("The scene of the look") => SwitchStyle::Scene, tr("Side by side") => SwitchStyle::Grid, tr("The real window") => SwitchStyle::Live, tr("In groups") => SwitchStyle::Groups, tr("As stained glass") => SwitchStyle::Glass),
-        );
-        if cfg.general.alt_tab_style == SwitchStyle::Scene && cfg.look.skin == Skin::Eclipse {
-            let sub = match cfg.general.alt_tab_eclipse {
-                EclipseScene::Aisle => tr("Rows of light round a covered sun, and the windows stand on both sides"),
-                EclipseScene::Totality => tr("The moon goes over the window, and the next one comes out from behind it"),
-                EclipseScene::Wheel => tr("The windows stand on the edge of a black sun, and it carries them round"),
-                EclipseScene::Walls => tr("The windows are the walls of a hypercube that turns round a covered sun"),
-            };
-            l.pick(
-                tr("The scene of Eclipse"),
-                sub,
-                picks!(cfg.general.alt_tab_eclipse, general.alt_tab_eclipse; tr("Fourth wall") => EclipseScene::Walls, tr("Corona wheel") => EclipseScene::Wheel, tr("Totality") => EclipseScene::Totality, tr("Rows of light") => EclipseScene::Aisle),
-            );
+        if l.ui.st.engines.contains(&e) {
+            l.button(e.name(), &format!("{what} · {}", bytes(crate::wheel::room(e))), tr("Remove"), Act::Unfetch(e));
+        } else {
+            l.row(e.name(), &format!("{what} · {}", tr("{} MB when it is needed").replace("{}", &e.mb().to_string())), 0.0);
         }
-    });
-    if !cfg.general.only {
-        l.pictured(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
     }
-    clips_rows(l);
 }
-fn clips_rows(l: &mut List) {
-    let cfg = &l.ui.st.cfg;
-    l.section(tr("What you copied"));
-    l.parent(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true, |l| {
-        l.pictured(&keys(l.ui.st, Cut::Clips), tr("What you copied, with pictures and a search"), cfg.general.clips_key, |c| c.general.clips_key ^= true);
-        l.toggle(tr("Pictures too"), tr("The last 60; screenshots need this"), cfg.feeds.clipboard_pictures, |c| c.feeds.clipboard_pictures ^= true);
-        l.pick(tr("How many texts and files"), tr("What you pin always stays"), picks!(cfg.feeds.clipboard_kept, feeds.clipboard_kept; "50" => 50, "150" => 150, "500" => 500));
-    });
-    l.note(tr("It stays on this PC and is never sent anywhere."));
+/// The page of one tool; while something is looked for all of them, each with its switch.
+fn tools_rows(l: &mut List) {
+    let st = l.ui.st;
+    if l.find.is_none() {
+        return st.tool.into_iter().for_each(|t| tool_rows(l, t));
+    }
+    for t in tools::all(st) {
+        let a = tools::about(st, t);
+        l.section(a.name);
+        l.toggle(a.name, &a.what, a.on, a.turn);
+        tool_rows(l, t);
+    }
+}
+fn tool_rows(l: &mut List, t: Tool) {
+    let st = l.ui.st;
+    let cfg = &st.cfg;
+    match t {
+        Tool::Start => {
+            l.pick(
+                tr("Pressed keys"),
+                tr("What you press together with the Windows key lights up above the dock, on the main screen."),
+                picks!(cfg.general.show_keys, general.show_keys; tr("Off") => ShowKeys::Off, tr("On the desktop") => ShowKeys::Desktop, tr("Everywhere") => ShowKeys::Everywhere),
+            );
+            // The others are of no use without the bar.
+            if !cfg.general.only && cfg.general.win_key {
+                l.under_name(tr("Shortcuts"), |l| {
+                    l.fixed(tr("Open or switch to an app on the bar"), &["Win", "1…9"]);
+                    [Cut::Quick, Cut::Tray, Cut::Home, Cut::Themes].into_iter().for_each(|c| l.cut(c));
+                    if cfg.general.tasks {
+                        l.cut(Cut::Tasks);
+                    }
+                });
+            }
+        }
+        Tool::Tabs => {
+            let now = cfg.general.alt_tab_style;
+            let tile = |pic, name, sub, s| Tile { pic: Pic::Shown(pic), name, sub, on: now == s, sheer: false, act: Act::Set(Rc::new(move |c| c.general.alt_tab_style = s)) };
+            let all = vec![
+                tile("alttab-scene", tr("The scene of the look"), tr("Every look has its own: a ring round the black hole, targets of a ship, rows of light, or a painted season"), SwitchStyle::Scene),
+                tile("alttab", tr("Side by side"), tr("All windows as pictures, the latest first"), SwitchStyle::Grid),
+                tile("alttab-live", tr("The real window"), tr("The chosen one is seen where it is, the others wait below"), SwitchStyle::Live),
+                tile("alttab-groups", tr("In groups"), tr("Tab goes from group to group, up and down within one; a click on a name changes it, and windows can be dragged to another group"), SwitchStyle::Groups),
+                tile("alttab-glass", tr("As stained glass"), tr("The screen breaks into panes, and every pane is an open window"), SwitchStyle::Glass),
+            ];
+            l.tiles(tr("What it looks like"), true, all);
+            if now == SwitchStyle::Scene && cfg.look.skin == Skin::Eclipse {
+                let sub = match cfg.general.alt_tab_eclipse {
+                    EclipseScene::Aisle => tr("Rows of light round a covered sun, and the windows stand on both sides"),
+                    EclipseScene::Totality => tr("The moon goes over the window, and the next one comes out from behind it"),
+                    EclipseScene::Wheel => tr("The windows stand on the edge of a black sun, and it carries them round"),
+                    EclipseScene::Walls => tr("The windows are the walls of a hypercube that turns round a covered sun"),
+                };
+                l.pick(
+                    tr("The scene of Eclipse"),
+                    sub,
+                    picks!(cfg.general.alt_tab_eclipse, general.alt_tab_eclipse; tr("Fourth wall") => EclipseScene::Walls, tr("Corona wheel") => EclipseScene::Wheel, tr("Totality") => EclipseScene::Totality, tr("Rows of light") => EclipseScene::Aisle),
+                );
+            }
+        }
+        // GlazeWM does this.
+        Tool::Tiles => {}
+        Tool::Pin => l.cut_as(Cut::Pin, tr("Its keys")),
+        Tool::Snap => {
+            l.toggle(tr("Take them with Horizon"), &tr("{} or Print Screen opens ours instead of the one of Windows: an area, a window, the whole screen or only its text. With the pencil you draw on it first.").replace("{}", &keys(st, Cut::Snap)), cfg.general.snap, |c| c.general.snap ^= true);
+            l.cut(Cut::Snap);
+            l.toggle(tr("Copy text from the screen"), &tr("{}, then draw a box over a picture or a video: its words are copied. Windows reads them on this PC.").replace("{}", &keys(st, Cut::Read)), cfg.general.read, |c| c.general.read ^= true);
+            l.cut_as(Cut::Read, tr("Copy text"));
+        }
+        Tool::Wheel => {
+            tools::wheel().into_iter().for_each(|(pic, key, name, what)| l.use_of(pic, key, name, what));
+            l.note(tr("When it converts or compresses, your file stays as it is: the new one lies beside it."));
+            l.under_name(tr("Programs it uses"), engine_rows);
+            l.note(tr("What Windows cannot convert is done by free programs: FFmpeg, from gyan.dev, and those of ArtCraft. Each is downloaded the first time it is needed, and you are asked before. If Microsoft Office is installed, it makes the PDFs."));
+        }
+        Tool::Clips => {
+            l.cut_as(Cut::Clips, tr("Its keys"));
+            l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
+            l.toggle(tr("Pictures too"), tr("The last 60; screenshots need this"), cfg.feeds.clipboard_pictures, |c| c.feeds.clipboard_pictures ^= true);
+            l.pick(tr("How many texts and files"), tr("What you pin always stays"), picks!(cfg.feeds.clipboard_kept, feeds.clipboard_kept; "50" => 50, "150" => 150, "500" => 500));
+            l.note(tr("It stays on this PC and is never sent anywhere."));
+        }
+        Tool::Walls => l.cut_as(Cut::Walls, tr("Its keys")),
+        Tool::Tasks => l.cut_as(Cut::Tasks, tr("Its keys")),
+        Tool::Volume => l.note(tr("There is nothing else to choose here.")),
+    }
 }
 /// The keys of a shortcut, as they are now.
 fn keys(st: &State, c: Cut) -> String {
@@ -1432,18 +1522,24 @@ fn cut_name(c: Cut) -> &'static str {
         Cut::Clips => tr("What you copied"),
         Cut::Tasks => tr("Task Manager"),
         Cut::Themes => tr("Choose a look"),
+        Cut::Pin => tr("Keep a window on top"),
+        Cut::Read => tr("Copy text from the screen"),
+        Cut::Snap => tr("Screenshot"),
     }
 }
 impl List<'_, '_, '_> {
     /// A shortcut that can be changed: a press on its keys, and then the new ones.
     fn cut(&mut self, c: Cut) {
+        self.cut_as(c, cut_name(c))
+    }
+    fn cut_as(&mut self, c: Cut, name: &str) {
         let st = self.ui.st;
         let g = &st.cfg.general;
-        let (now, name) = (g.combo(c), cut_name(c));
+        let now = g.combo(c);
         let asked = st.field == Some(Field::Cut(c));
         let sub = match st.refused.filter(|_| asked) {
             _ if !asked => String::new(),
-            None => tr("With the Windows key, or with two of Ctrl, Alt and Shift. Esc cancels.").into(),
+            None => tr("Combine keys: Windows and another one, or two of Ctrl, Alt and Shift together and another one. For example, Ctrl + Alt + K. Esc cancels.").into(),
             Some((k, why)) => {
                 let by = match why {
                     Refused::Weak => "",
@@ -1454,7 +1550,7 @@ impl List<'_, '_, '_> {
                 };
                 let k = super::caps::combo(k, "+");
                 if by.is_empty() {
-                    tr("{} is not enough: add the Windows key, or two of Ctrl, Alt and Shift.").replace("{}", &k)
+                    tr("{} is not enough. Hold the Windows key with it, or two of Ctrl, Alt and Shift together, like Ctrl + Alt + K.").replace("{}", &k)
                 } else {
                     format!("{} {by}", tr("{} is taken. It is for:").replace("{}", &k))
                 }
@@ -1463,14 +1559,76 @@ impl List<'_, '_, '_> {
         let label = if asked { tr("Press the new keys").into() } else { super::caps::combo(now, " + ") };
         // Its own keys may be those of another by now.
         let back = !asked && now != c.usual() && g.refused(c, c.usual()).is_none();
-        let w = self.ui.p.measure(&label, 13.0, 600) + 32.0;
+        // What is held so far, each key as it comes, and the one that is missing.
+        let caps: Vec<String> = st.holding.iter().filter(|_| asked).map(|m| super::caps::held(*m)).chain(["…".into()]).collect();
+        let wide: Vec<f32> = caps.iter().map(|k| (self.ui.p.measure(k, 13.0, 600) + 22.0).max(32.0)).collect();
+        let held = caps.len() > 1;
+        let keys = wide.iter().sum::<f32>() + 16.0 * (wide.len() - 1) as f32;
+        // Not less than the words before them, or the row would change its height with every key.
+        let w = (self.ui.p.measure(&label, 13.0, 600) + 32.0).max(if held { keys } else { 0.0 });
+        self.also = format!("{label} {}", super::caps::combo(now, "+"));
         let Some(q) = self.row(name, &sub, w + if back { 38.0 } else { 0.0 }) else { return };
         let r = rect(q.right() - w, q.cy() - 16.0, w, 32.0);
-        self.ui.button(r, None, &label, if asked { Kind::Primary } else { Kind::Normal }, Act::Field(Field::Cut(c))).detail = [name, &sub].join(", ");
+        if held {
+            let mut x = r.right() - keys;
+            for (i, (k, w)) in caps.iter().zip(wide).enumerate() {
+                let (cap, last) = (rect(x, r.y, w, r.h), i + 1 == caps.len());
+                self.ui.p.fill(cap, 10.0, if last { self.ui.c.track } else { self.ui.c.accent });
+                self.ui.center(k, cap, 13.0, 600, if last { self.ui.c.dim } else { self.ui.c.on_accent });
+                if !last {
+                    self.ui.center("+", rect(x + w, r.y, 16.0, r.h), 13.0, 600, self.ui.c.dim);
+                }
+                x += w + 16.0;
+            }
+            self.ui.spot(r, &caps.join(" + "), 10.0, Act::Field(Field::Cut(c)))
+        } else {
+            self.ui.button(r, None, &label, if asked { Kind::Primary } else { Kind::Normal }, Act::Field(Field::Cut(c)))
+        }
+        .detail = [name, &sub].join(", ");
         if back {
             let usual = tr("Back to {}").replace("{}", &super::caps::combo(c.usual(), "+"));
             let s = self.ui.icon_button(rect(r.x - 38.0, r.y, 32.0, 32.0), g::UNDO, &usual, Act::Set(Rc::new(move |k| k.general.rekey(c, c.usual()))));
             (s.detail, s.tip) = (name.into(), Some(usual));
+        }
+    }
+}
+impl List<'_, '_, '_> {
+    /// What something is good for, with a picture of it, and the key for it.
+    fn use_of(&mut self, pic: &str, key: &str, name: &str, what: &str) {
+        if !self.wanted(&[name, what, key]) {
+            return;
+        }
+        self.across();
+        let wide = (self.a.w * 0.34).min(190.0);
+        let w = self.a.w - wide - 40.0;
+        let sh = self.ui.p.shared();
+        let (top, high) = (sh.measure(name, 14.0, 600, Some(w - 64.0)).1, sh.measure(what, 12.5, 400, Some(w)).1);
+        let r = self.a.cut_top((wide / 1.875 + 12.0).max(top + high + 36.0) + 6.0).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        let c = self.ui.c;
+        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        stage::picture(self.ui, pic, rect(r.x + 6.0, r.cy() - wide / 3.75, wide, wide / 1.875), ROW_RADIUS - 5.0);
+        let q = rect(r.x + wide + 22.0, r.cy() - (top + high + 5.0) / 2.0, w, top + high + 5.0);
+        let k = self.ui.p.measure(key, 13.0, 600) + 18.0;
+        let cap = rect(r.right() - 16.0 - k, q.y + 10.0 - 13.0, k, 26.0);
+        self.ui.p.fill(cap, 8.0, c.track);
+        self.ui.center(key, cap, 13.0, 600, c.text);
+        self.ui.p.text(name, rect(q.x, q.y, w - 64.0, top + 2.0), vitral_compose::TextStyle { wrap: true, ..Ui::style(14.0, 600, c.text, vitral_compose::Align::Left) });
+        self.ui.para(what, rect(q.x, q.y + top + 5.0, w, high + 2.0), 12.5, c.dim);
+    }
+    /// Keys that are always the same.
+    fn fixed(&mut self, name: &str, keys: &[&str]) {
+        let w: Vec<f32> = keys.iter().map(|k| (self.ui.p.measure(k, 13.0, 600) + 18.0).max(28.0)).collect();
+        self.also = keys.join("+");
+        let Some(q) = self.row(name, "", w.iter().sum::<f32>() + 5.0 * (keys.len() - 1) as f32) else { return };
+        let mut x = q.right();
+        for (k, w) in keys.iter().zip(w).rev() {
+            let r = rect(x - w, q.cy() - 14.0, w, 28.0);
+            self.ui.p.fill(r, 8.0, self.ui.c.track);
+            self.ui.center(k, r, 13.0, 600, self.ui.c.text);
+            x -= w + 5.0;
         }
     }
 }
@@ -1480,7 +1638,7 @@ fn keys_rows(l: &mut List) {
     // Only those that work now, as in `take_keys`.
     let k = &cfg.general;
     let whole = k.win_key && !k.only;
-    for (c, on) in [(Cut::Walls, k.fan), (Cut::Themes, whole), (Cut::Quick, whole), (Cut::Tray, whole), (Cut::Home, whole), (Cut::Clips, k.clips_key && cfg.feeds.clipboard), (Cut::Tasks, (whole || k.only) && k.tasks)] {
+    for (c, on) in [(Cut::Walls, k.fan), (Cut::Themes, whole), (Cut::Quick, whole), (Cut::Tray, whole), (Cut::Home, whole), (Cut::Clips, k.clips_key && cfg.feeds.clipboard), (Cut::Tasks, (whole || k.only) && k.tasks), (Cut::Pin, k.pin), (Cut::Read, k.read), (Cut::Snap, k.snap)] {
         if on {
             l.cut(c);
         }
@@ -1559,6 +1717,7 @@ fn ai_rows(l: &mut List) {
     l.button(tr("Is one missing?"), tr("They are connected on a page of their own"), tr("Connections"), Act::Open(What::Settings(Page::Links)));
     l.section(tr("How to count"));
     l.pick(tr("Numbers and rings show"), "", picks!(cfg.ai.count, ai.count; tr("What is left") => Count::Left, tr("What is used") => Count::Used));
+    l.pick(tr("When it is back"), "", picks!(cfg.ai.until, ai.until; tr("In how long") => Until::Left, tr("At what time") => Until::Hour));
     l.pick(tr("Which limit"), "", picks!(cfg.ai.number, ai.number; tr("The most used") => Number::Fullest, tr("Session") => Number::Session, tr("Week") => Number::Week));
     l.button(tr("The island on the bar"), if cfg.bar.order.contains(&Island::Ai) { tr("It is on") } else { tr("It is off") }, tr("Islands"), Act::Open(What::Settings(Page::Islands)));
     l.section(tr("Notifications"));
@@ -1698,7 +1857,11 @@ mod tests {
             cfg.bar.order = Island::ALL.to_vec();
             let mut st = State::new(cfg, look);
             st.steps = Some(Field::Discord);
-            for p in Page::ALL.into_iter().filter(|p| there(&st, *p)) {
+            // The tools are a gallery, and the rows are in each of them.
+            let tools: Vec<_> = tools::all(&st).into_iter().map(|t| (Page::Tools, Some(t))).collect();
+            let pages: Vec<_> = Page::ALL.into_iter().filter(|p| *p != Page::Tools && there(&st, *p)).map(|p| (p, None)).collect();
+            for (p, tool) in pages.into_iter().chain(tools) {
+                st.tool = tool;
                 let strip = |y: f32| {
                     let mut out = vec![];
                     gfx.offscreen(600, 100, 1.0, |q| {
@@ -1711,7 +1874,8 @@ mod tests {
                     .unwrap();
                     out
                 };
-                assert!(p == Page::Keys || !strip(0.0).is_empty(), "{}", page(p).1);
+                // The wheel has its programs there, once they are downloaded.
+                assert!(p == Page::Keys || matches!(tool, Some(Tool::Volume | Tool::Wheel)) || !strip(0.0).is_empty(), "{} {tool:?}", page(p).1);
                 for y in (200..4000).step_by(200) {
                     assert_eq!(strip(0.0), strip(y as f32), "{} at {y}", page(p).1);
                 }

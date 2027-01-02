@@ -7,7 +7,7 @@ use vitral_compose::glass::{fade, go, scale, zoom};
 use vitral_compose::ink::Letters;
 use vitral_compose::parts::{glide, soft_edges, Caret, Frame, Karaoke, Lens, Marquee, Wave};
 use vitral_compose::play;
-use vitral_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
+use vitral_compose::{Backdrop, Gfx, Glass, GlassStyle, Layer, Shape};
 use vitral_core::color::{Color, Palette};
 use vitral_core::{rect, Rect};
 use vitral_motion::{Motion, Spring};
@@ -924,12 +924,15 @@ impl Page {
 }
 
 /// The colours of the glass. Panels hold more to read than islands, so they let less through.
-fn ground(cx: &Cx, w: &What) -> Palette {
-    let mut c = cx.st.pal;
-    if !matches!(w, What::Island(_)) {
-        for t in [&mut c.tint.0, &mut c.tint.1] {
-            t.a = (t.a + 0.21).min(1.0);
-        }
+fn ground(cx: &Cx, style: &GlassStyle, w: &What) -> Palette {
+    if matches!(w, What::Island(_)) { cx.st.pal } else { panel(cx.st.pal, cx.st.cfg.look.own_sheer, matches!(style.backdrop, Backdrop::Live)) }
+}
+pub fn panel(mut c: Palette, own_sheer: bool, live: bool) -> Palette {
+    if own_sheer {
+        return c.panel(live);
+    }
+    for t in [&mut c.tint.0, &mut c.tint.1] {
+        t.a = (t.a + 0.21).min(1.0);
     }
     c
 }
@@ -954,11 +957,11 @@ impl Surface {
             glass.over()?;
         }
         glass.bare();
-        glass.style(style, &ground(cx, what))?;
+        glass.style(style, &ground(cx, style, what))?;
         glass.as_card(views::depth(what, r) * cx.scale, views::radius(what, r).min(r.h / 2.0) * cx.scale)?;
         glass.shade(cx.st.cfg.look.shadow)?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, cx.ctx, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
         Ok(s)
@@ -971,7 +974,7 @@ impl Surface {
         if r != self.rect {
             self.glass.unhook()?;
         }
-        let key = views::key(cx.st, what);
+        let key = views::key(cx.st, cx.ctx, what);
         let mut change = views::change(&self.key, &key);
         let other = self.what != *what;
         if change == views::Change::InPlace && other && !views::flows(&self.what, what) {
@@ -1029,7 +1032,7 @@ impl Surface {
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
-        self.glass.style(style, &ground(cx, &self.what))?;
+        self.glass.style(style, &ground(cx, style, &self.what))?;
         self.glass.shade(cx.st.cfg.look.shadow)?;
         // Another look has other corners.
         self.glass.as_card(views::depth(&self.what, self.rect) * cx.scale, views::radius(&self.what, self.rect).min(self.rect.h / 2.0) * cx.scale)?;
@@ -1061,5 +1064,37 @@ impl Surface {
         let a = self.glass.tick(now).ok().flatten();
         let b = self.page.tick(now);
         self.old.iter().map(|o| o.1).chain(a).chain(b).min()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// What the glass looked like before Vitral 2.5 came in, in numbers of its own.
+    #[test]
+    fn the_veil_of_the_glass_is_the_one_from_before() {
+        use vitral_core::config::{Glass as Kind, Look};
+        let seed = vitral_core::color::rgb(0xf0a24c);
+        for tint in [0.3, 0.5, 0.62, 0.8, 0.95] {
+            for dark in [true, false] {
+                let mut look = Look { glass: Kind::Liquid, tint, ..Default::default() };
+                let least = if dark { 0.3 } else { 0.566 };
+                let was = |a: f32| ((a - least).max(0.0) / (0.95 - least)).powi(2).min(1.0);
+                let low = if dark { tint } else { (tint + 0.06).min(0.97) };
+                let pal = look.palette(dark, seed);
+                for live in [true, false] {
+                    let p = super::panel(pal, look.own_sheer, live);
+                    assert!(!p.held);
+                    for (p, more) in [(pal, 0.0), (p, 0.21)] {
+                        for (t, a) in [(p.tint.0, tint + more), (p.tint.1, low + more)] {
+                            assert!((t.a - a.min(1.0)).abs() < 1e-6, "{tint} {dark}");
+                            assert!((vitral_compose::glass::thin(t, &p).a - was(a.min(1.0))).abs() < 1e-5, "{tint} {dark}");
+                        }
+                    }
+                }
+                look.own_sheer = true;
+                let other = look.palette(dark, seed);
+                assert!(vitral_compose::glass::thin(other.tint.0, &other).a < 1e-5, "the other way starts clear");
+            }
+        }
     }
 }

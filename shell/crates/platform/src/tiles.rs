@@ -122,6 +122,28 @@ fn big(h: isize) -> std::io::Result<Option<bool>> {
         None => None,
     })
 }
+/// Tell GlazeWM, if it runs, that this window is kept over the others, or no longer is.
+pub fn keep(h: isize, up: bool) {
+    static TILED: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+    if !runs() {
+        return;
+    }
+    let tell = || -> std::io::Result<()> {
+        let mut s = shake(glaze::PORT)?;
+        let all = ask(&mut s, glaze::ASK)?;
+        let mut tiled = TILED.lock().unwrap();
+        let had = tiled.contains(&h);
+        tiled.retain(|t| *t != h);
+        if let Some(what) = glaze::kept(&all, h, up, had) {
+            if up && glaze::tiled(&all, h) {
+                tiled.push(h);
+            }
+            ask(&mut s, &what)?;
+        }
+        Ok(())
+    };
+    let _ = tell();
+}
 /// Its first answer.
 fn ask(s: &mut TcpStream, what: &str) -> std::io::Result<String> {
     s.write_all(&glaze::say(what))?;

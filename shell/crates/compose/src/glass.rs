@@ -153,6 +153,12 @@ pub struct Glass {
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
 
+/// Clear liquid glass takes its colour in the shader: only a stronger tint than the least covers it, and what one chose.
+pub fn thin(t: Color, p: &Palette) -> Color {
+    let least = if p.dark { 0.3 } else { 0.566 };
+    let a = ((t.a - least).max(0.0) / (0.95 - least)).powi(2).min(1.0);
+    t.alpha(a + (1.0 - a) * p.cover)
+}
 impl Glass {
     pub fn new(gfx: &Rc<Gfx>, overlay: (f32, f32)) -> Result<Glass> {
         let c = &gfx.compositor;
@@ -246,6 +252,10 @@ impl Glass {
         self.frost.replace(Some(v));
         Ok(())
     }
+    /// Whether there is such glass under it now. Without any, its own blur only takes away what is left to see of the desktop.
+    pub fn lies_on_glass(&self, on: bool) -> Result<()> {
+        self.frost.borrow().as_ref().map_or(Ok(()), |f| f.SetIsVisible(on))
+    }
     /// Something as large as the glass, wherever that goes.
     fn sheet(&self) -> Result<SpriteVisual> {
         let v = self.gfx.compositor.CreateSpriteVisual()?;
@@ -287,7 +297,11 @@ impl Glass {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
                     // Raw blur washes colours out; put some life back.
                     let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+                    let src = src.cast::<IGraphicsEffectSource>()?;
+                    let fx = match p.held {
+                        true => Effect::saturation(Effect::hold(src).cast()?, 1.9),
+                        false => Effect::saturation(src, if p.dark { 1.55 } else { 1.35 }),
+                    };
                     let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
                     brush.SetSourceParameter(h!("behind"), &behind)?;
                     self.backdrop.SetBrush(&brush)?;
@@ -322,9 +336,7 @@ impl Glass {
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        // Clear liquid glass takes its colour in the shader: only a stronger tint than the least covers it.
-        let least = if p.dark { 0.3 } else { 0.566 };
-        let thin = |t: Color| if matches!(s.backdrop, Backdrop::Liquid(_, true)) { t.alpha(((t.a - least).max(0.0) / (0.95 - least)).powi(2).min(1.0)) } else { t };
+        let thin = |t: Color| if matches!(s.backdrop, Backdrop::Liquid(_, true)) { thin(t, p) } else { t };
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(thin(p.tint.0)))?)?;
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(thin(p.tint.1)))?)?;
         self.tint.SetBrush(&tint)?;

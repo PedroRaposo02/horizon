@@ -13,6 +13,7 @@ pub mod quick;
 pub mod settings;
 pub mod song;
 pub mod stage;
+pub mod tools;
 pub mod start;
 pub mod scene;
 pub mod switcher;
@@ -20,6 +21,7 @@ pub mod themes;
 pub mod update;
 pub mod user;
 pub mod welcome;
+pub mod wheel;
 pub mod widgets;
 
 use crate::state::*;
@@ -59,6 +61,8 @@ pub mod topic {
     pub const PEEK: u32 = 1 << 26;
     /// The call in Discord.
     pub const CALL: u32 = 1 << 27;
+    /// What is offered for the files that are being dragged.
+    pub const WHEEL: u32 = 1 << 28;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -88,8 +92,10 @@ pub fn title(st: &State, w: &What) -> String {
         What::Settings(_) => tr("Settings").into(),
         What::Welcome(_) => vitral_core::APP.into(),
         What::Switcher => tr("Switch windows").into(),
+        What::Wheel => tr("What to do with the files").into(),
         What::Peek => st.peek.as_ref().map_or(String::new(), |p| p.name.clone()),
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
+        What::Menu(Menu::Fetch(e, ..)) => menu::fetching(e).0,
         What::Menu(Menu::Ask(s)) => menu::ask(*s).0.into(),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
@@ -132,6 +138,7 @@ pub fn topics(w: &What) -> u32 {
         What::Shot => PILL | LISTS | ICONS | VIEW,
         What::Update => UPDATE | VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
+        What::Wheel => WHEEL,
         What::Peek => PEEK,
         What::Quick(Quick::Only(b)) => topics(&What::Bead(*b, true)),
         What::Quick(_) => TRAY | ICONS | VIEW,
@@ -182,14 +189,15 @@ pub fn change(old: &Key, new: &Key) -> Change {
     }
 }
 
-pub fn key(st: &State, w: &What) -> Key {
+pub fn key(st: &State, ctx: Ctx, w: &What) -> Key {
     use vitral_core::config::Island as I;
     let (shell, content) = match w {
         What::Island(I::Pill) => (
             match st.pill() {
                 Pill::Media => format!("m{}", st.track.as_ref().map_or("", |t| t.title.as_str())),
                 Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
-                Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
+                // One line becomes several at the bottom; along the top the first two stay where they are.
+                Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}{}", t.note.id, t.note.title, st.unrolled == Some(ctx.monitor) && crate::layout::edge(st, ctx, I::Pill) != crate::layout::Edge::Top)),
                 p => format!("{p:?}"),
             },
             String::new(),
@@ -202,7 +210,7 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Start => ("start".into(), String::new()),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         What::Peek => (format!("peek{}", st.peek.as_ref().map_or("", |p| p.path.as_str())), String::new()),
-        What::Settings(p) => ("settings".into(), format!("{p:?}")),
+        What::Settings(p) => ("settings".into(), format!("{p:?}{:?}", st.tool)),
         // Windows that change places.
         What::Switcher => ("switcher".into(), st.switch_groups.iter().map(|g| format!("{}{:?}", g.key, g.wins)).collect()),
         w => (format!("{w:?}"), String::new()),
@@ -230,6 +238,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Shot => clips::shot_size(st),
         What::Update => update::size(st, sh, ctx),
         What::Switcher => switcher::size(st, ctx),
+        What::Wheel => (wheel::SIZE, wheel::SIZE),
         What::Peek => peek::size(st, ctx),
         What::Quick(q) => quick::size(st, ctx, *q),
         What::Bead(b, open) => quick::bead_size(st, ctx, *b, *open),
@@ -265,7 +274,7 @@ pub fn radius(w: &What, r: vitral_core::Rect) -> f32 {
         What::Music => music::radius(r),
         What::Start => 26.0,
         What::Carried(_) => 15.0,
-        What::Tip(_) | What::Nook(_) => h / 2.0,
+        What::Tip(_) | What::Nook(_) | What::Wheel => h / 2.0,
         What::Bead(..) => (h / 2.0).min(quick::HEAD / 2.0),
         What::Widget(_) | What::Share(_) | What::Graphics | What::Weather | What::Windows(_) => 24.0,
         _ => 28.0,
@@ -301,6 +310,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Shot => clips::shot(ui),
         What::Update => update::draw(ui),
         What::Switcher => switcher::draw(ui),
+        What::Wheel => wheel::draw(ui),
         What::Peek => peek::draw(ui),
         What::Quick(q) => quick::draw(ui, *q),
         What::Bead(b, open) => quick::bead(ui, *b, *open),
@@ -348,18 +358,19 @@ mod tests {
     fn only_the_list_changes_under_the_same_chrome() {
         let look = vitral_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, spanish: false, accent: None };
         let mut st = State::new(Default::default(), look);
-        let home = key(&st, &What::Home);
+        let ctx = Ctx { apps: 0, monitor: 1, w: 1920.0, h: 1080.0 };
+        let home = key(&st, ctx, &What::Home);
         st.tab = Tab::Todo;
-        let todo = key(&st, &What::Home);
+        let todo = key(&st, ctx, &What::Home);
         assert_eq!(change(&home, &todo), Change::Content);
         st.month = true;
-        assert_eq!(change(&todo, &key(&st, &What::Home)), Change::InPlace);
-        assert_eq!(change(&key(&st, &What::Settings(Page::General)), &key(&st, &What::Settings(Page::Look))), Change::Content);
-        let clips = key(&st, &What::Clips);
+        assert_eq!(change(&todo, &key(&st, ctx, &What::Home)), Change::InPlace);
+        assert_eq!(change(&key(&st, ctx, &What::Settings(Page::General)), &key(&st, ctx, &What::Settings(Page::Look))), Change::Content);
+        let clips = key(&st, ctx, &What::Clips);
         st.sort = vitral_core::stash::Sort::Pictures;
-        assert_eq!(change(&clips, &key(&st, &What::Clips)), Change::Content);
-        assert_eq!(change(&key(&st, &What::Bead(Bead::Net, false)), &key(&st, &What::Bead(Bead::Net, true))), Change::Page);
-        assert_eq!(change(&key(&st, &What::Welcome(0)), &key(&st, &What::Welcome(1))), Change::Page);
-        assert_eq!(change(&home, &key(&st, &What::Settings(Page::General))), Change::Page);
+        assert_eq!(change(&clips, &key(&st, ctx, &What::Clips)), Change::Content);
+        assert_eq!(change(&key(&st, ctx, &What::Bead(Bead::Net, false)), &key(&st, ctx, &What::Bead(Bead::Net, true))), Change::Page);
+        assert_eq!(change(&key(&st, ctx, &What::Welcome(0)), &key(&st, ctx, &What::Welcome(1))), Change::Page);
+        assert_eq!(change(&home, &key(&st, ctx, &What::Settings(Page::General))), Change::Page);
     }
 }

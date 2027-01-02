@@ -15,7 +15,7 @@ struct Scene {
     pal: vitral_core::color::Palette,
 }
 
-/// `glass folder [wall=picture.jpg] [accent=#rrggbb] [skin=eclipse] [mood=winter] [light] [with=home,only-sound,tray] [bend=1.0] [scale=1.0] [cost]`
+/// `glass folder [wall=picture.jpg] [accent=#rrggbb] [skin=eclipse] [mood=winter] [light] [tint=0.5] [sheer=1.0] [with=home,only-sound,tray] [bend=1.0] [scale=1.0] [cost]`
 pub fn sample(args: &[String]) -> Result<()> {
     let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
     let num = |f: &str| val(f).and_then(|s| s.parse::<f32>().ok()).unwrap_or(1.0);
@@ -36,7 +36,8 @@ pub fn sample(args: &[String]) -> Result<()> {
     let bright = gfx.offscreen(px.0, px.1, scale, page)?;
 
     let with: Vec<&str> = val("with").unwrap_or("home,only-sound,tray").split(',').collect();
-    let made = scene(&gfx, look, !has("light"), accent, &with, px, scale)?;
+    let sheer = val("sheer").and_then(|s| s.parse().ok());
+    let made = scene(&gfx, look, (!has("light"), val("tint").and_then(|s| s.parse().ok()), sheer), accent, &with, px, scale)?;
     let theme = (if made.pal.dark { vitral_compose::liquid::Shade::Dark } else { vitral_compose::liquid::Shade::White }, made.pal.accent, false, num("bend"));
     if has("cost") {
         for mut t in Table::on_cards(px, scale)? {
@@ -72,11 +73,16 @@ pub fn sample(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn scene(gfx: &Rc<Gfx>, look: Skin, dark: bool, accent: Color, with: &[&str], (w, h): (u32, u32), scale: f32) -> Result<Scene> {
+fn scene(gfx: &Rc<Gfx>, look: Skin, (dark, tint, sheer): (bool, Option<f32>, Option<f32>), accent: Color, with: &[&str], (w, h): (u32, u32), scale: f32) -> Result<Scene> {
     let made = |name: &str| {
         let mut st = demo(dark, None, Some(accent));
         look.put_on(&mut st.cfg.look);
         st.cfg.look.wear();
+        st.cfg.look.tint = tint.unwrap_or(st.cfg.look.tint);
+        if let Some(v) = sheer {
+            st.cfg.look.own_sheer = true;
+            st.cfg.look.set_sheer(v);
+        }
         gfx.shared.set_family(&st.cfg.look.font);
         st.pal = look.dye(st.cfg.look.palette(dark, st.pal.accent));
         let list = pick(&mut st, name).unwrap_or_default();
@@ -115,11 +121,8 @@ fn scene(gfx: &Rc<Gfx>, look: Skin, dark: bool, accent: Color, with: &[&str], (w
         }
     }
     let pieces = all.iter().map(|(_, what, r)| {
-        // As `ground` in surface.rs and `thin` in glass.rs have it.
-        let a = (pal.tint.0.a + if matches!(what, What::Island(_)) { 0.0 } else { 0.21 }).min(1.0);
-        let least = if dark { 0.3 } else { 0.566 };
-        let a = ((a - least).max(0.0) / (0.95 - least)).powi(2).min(1.0);
-        (crate::surface::px(*r, scale), views::radius(what, *r).min(r.h / 2.0) * scale, Cover { body: Body::Now, top: pal.tint.0.alpha(a), low: pal.tint.1 })
+        let p = if matches!(what, What::Island(_)) { pal } else { crate::surface::panel(pal, sheer.is_some(), false) };
+        (crate::surface::px(*r, scale), views::radius(what, *r).min(r.h / 2.0) * scale, Cover { body: Body::Now, top: vitral_compose::glass::thin(p.tint.0, &p), low: p.tint.1 })
     });
     Ok(Scene { pieces: pieces.collect(), deep: all.iter().map(|(_, w, r)| views::depth(w, *r) * scale).collect(), names: all.iter().map(|(_, w, _)| format!("{w:?}")).collect(), content, pal })
 }

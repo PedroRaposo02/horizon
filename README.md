@@ -192,7 +192,18 @@ Four themes and a small plugin that changes them along with Horizon. It also ope
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> | Task Manager |
 | <kbd>Space</kbd> | Look at the chosen file |
 
-Seven of them can be changed under *Settings > Shortcuts*.
+Nine of them, with those of the tools below, can be changed under *Settings > Shortcuts*.
+
+**Tools that are off until you switch them on** in *Settings > Tools*. They come from Vitral 2.5.
+
+| | |
+|---|---|
+| <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> or <kbd>Print Screen</kbd> | Screenshot of an area, a window or the screen, with a pencil |
+| <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> | Copy the words in a piece of the screen |
+| <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> | Keep the window in front on top |
+| <kbd>Shift</kbd>, <kbd>Ctrl</kbd> or <kbd>Alt</kbd> while you drag a file | The file wheel: convert, compress or send it |
+
+What Windows cannot convert is done by programs that the wheel downloads the first time, after a yes. Vitral's own tiling is left out, because GlazeWM does that here.
 
 **Tiling**
 
